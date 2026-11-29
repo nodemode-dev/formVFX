@@ -823,12 +823,42 @@ fn av1_encoder() -> Option<&'static str> {
     first_listed(encoders(), &AV1_ENCODERS)
 }
 
-fn source_at(project: &Project, output: &str) -> Option<String> {
-    let out = std::fs::canonicalize(output).ok()?;
-    project.items.iter().find_map(|it| match &it.kind {
-        ItemKind::Footage(f) if !f.path.is_empty() && std::fs::canonicalize(&f.path).ok().as_ref() == Some(&out) => Some(f.path.clone()),
-        _ => None,
-    })
+fn file_id(path: &Path) -> Option<String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let m = std::fs::metadata(path).ok()?;
+        Some(format!("{}:{}", m.dev(), m.ino()))
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::canonicalize(path).ok().map(|c| c.to_string_lossy().to_lowercase())
+    }
+}
+
+fn used_files(project: &Project) -> Vec<(String, String)> {
+    let mut out = vec![];
+    for it in &project.items {
+        let ItemKind::Footage(f) = &it.kind else { continue };
+        let proxy = it.proxy.as_ref().map(|p| &p.footage);
+        for f in std::iter::once(f).chain(proxy) {
+            for p in std::iter::once(&f.path).chain(f.sequence.iter()).filter(|p| !p.is_empty()) {
+                if let Some(id) = file_id(Path::new(p)) {
+                    out.push((id, p.clone()));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn source_at(used: &[(String, String)], output: &str) -> Option<String> {
+    let id = file_id(Path::new(output))?;
+    used.iter().find(|(u, _)| *u == id).map(|(_, p)| p.clone())
+}
+
+fn overwrites_source(path: &str, src: &str) -> String {
+    format!("{path} is footage this project uses ({src}); choose another output file")
 }
 
 fn bitrate_kbps(w: usize, h: usize, fps: f64, q: f64, bits_per_pixel: f64) -> u64 {
@@ -974,6 +1004,7 @@ struct Writer {
     sink: Sink,
     skip_existing: bool,
     wav: Option<PathBuf>,
+    used: Vec<(String, String)>,
 }
 
 impl Writer {
@@ -1035,6 +1066,10 @@ impl Writer {
                 for t in tries {
                     if let Some(dir) = t {
                         path = Path::new(dir).join(Path::new(&path).file_name().unwrap_or_default()).to_string_lossy().to_string();
+                    }
+                    if let Some(src) = source_at(&self.used, &path) {
+                        last = overwrites_source(&path, &src);
+                        continue;
                     }
                     let r = write_still(&self.m, &shown, &path, premul);
                     match r {
@@ -1116,7 +1151,8 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
     if let Some(dir) = Path::new(&path).parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let mut wr = Writer { m: m.clone(), path: path.clone(), proc, bg, sink: Sink::Seq, skip_existing, wav: None };
+    let used = used_files(project);
+    let mut wr = Writer { m: m.clone(), path: path.clone(), proc, bg, sink: Sink::Seq, skip_existing, wav: None, used: vec![] };
     let has_audio = audio::comp_has_audio(project, comp_id);
     let wants_audio = match m.audio.as_str() {
         "off" => false,
@@ -1124,10 +1160,10 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
         _ => has_audio,
     };
     let mono = m.audio_channels == "mono";
-    if !is_seq(&m.format)
-        && let Some(src) = source_at(project, &path)
-    {
-        return Err(format!("{path} is footage this project uses ({src}); choose another output file"));
+    if is_seq(&m.format) {
+        wr.used = used;
+    } else if let Some(src) = source_at(&used, &path) {
+        return Err(overwrites_source(&path, &src));
     }
     if is_audio(&m.format) {
         let frames = ((span.1 - span.0) * m.sample_rate as f64) as usize;

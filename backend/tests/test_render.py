@@ -226,6 +226,24 @@ def test_a_render_never_writes_over_footage_the_project_uses(core, tmp_path):
     queue(core, "wav", source)
     before = source.read_bytes()
     core.run("file.import", paths=[str(source)])
-    result = queue(core, "wav", source)
-    assert source.read_bytes() == before
+    alias = tmp_path / "alias.wav"
+    alias.symlink_to(source)
+    spellings = [source, alias, tmp_path / "sub" / ".." / "voice.wav"]
+    if (tmp_path / "VOICE.wav").exists():
+        spellings.append(tmp_path / "VOICE.wav")
+    for output in spellings:
+        result = queue(core, "wav", output)
+        assert source.read_bytes() == before, output
+        assert "footage this project uses" in json.dumps(result), output
+
+
+@needs_ffmpeg
+def test_an_image_sequence_render_never_writes_over_frames_the_project_uses(core, tmp_path):
+    build(core)
+    queue(core, "png", tmp_path / "plate_[#####].png")
+    frame = tmp_path / "plate_00002.png"
+    before = frame.read_bytes()
+    core.run("file.import", paths=[str(frame)])
+    result = queue(core, "png", tmp_path / "plate_[#####].png")
+    assert frame.read_bytes() == before
     assert "footage this project uses" in json.dumps(result)

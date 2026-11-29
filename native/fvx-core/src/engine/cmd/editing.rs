@@ -925,11 +925,25 @@ pub fn edit_original(e: &mut Engine, p: &Json) -> Res {
     if !Path::new(&f).exists() {
         return Err(format!("{f} is missing"));
     }
+    if runs_as_program(&f) {
+        return Err(format!("{f} is a program or script, not media; open it yourself if you mean to run it"));
+    }
     if std::env::var_os("FORMVFX_NO_REVEAL").is_some() || pb(p, "dryRun").unwrap_or(false) {
         return Ok(json!({"path": f, "opened": false}));
     }
     open_in_default_app(&f).map_err(|x| format!("could not open {f}: {x}"))?;
     Ok(json!({"path": f, "opened": true}))
+}
+
+const PROGRAM_ENDINGS: [&str; 26] = [
+    "exe", "com", "bat", "cmd", "scr", "pif", "cpl", "msi", "msc", "ps1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta", "lnk", "url", "reg", "jar", "app", "command", "tool", "sh", "workflow",
+];
+
+fn runs_as_program(f: &str) -> bool {
+    let lower = f.to_ascii_lowercase();
+    let name = lower.trim_end_matches([' ', '.']);
+    let name = name.strip_suffix("::$data").unwrap_or(name).trim_end_matches([' ', '.']);
+    Path::new(name).extension().and_then(|e| e.to_str()).is_some_and(|e| PROGRAM_ENDINGS.contains(&e))
 }
 
 #[cfg(target_os = "windows")]
@@ -1708,4 +1722,19 @@ pub fn scene_edit_detection(e: &mut Engine, p: &Json) -> Res {
         });
         Ok(apply)
     })
+}
+
+#[cfg(test)]
+mod edit_original_tests {
+    use super::runs_as_program;
+
+    #[test]
+    fn programs_and_scripts_are_not_opened_as_media() {
+        for f in ["C:\\clips\\run.cmd", "C:\\clips\\RUN.BAT", "C:\\clips\\tool.exe.", "C:\\clips\\tool.exe ", "C:\\clips\\x.ps1::$DATA", "/clips/Thing.app", "/clips/go.command"] {
+            assert!(runs_as_program(f), "{f}");
+        }
+        for f in ["C:\\clips\\Tom&Jerry.mp4", "/clips/voice.wav", "/clips/plate.exr", "/clips/anim.json", "/clips/noext"] {
+            assert!(!runs_as_program(f), "{f}");
+        }
+    }
 }
