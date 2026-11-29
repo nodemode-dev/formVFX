@@ -40,7 +40,8 @@
     "externalBin": ["binaries/formvfx-engine"],
     "resources": {
       "../LICENSE": "LICENSE",
-      "../NOTICE.md": "NOTICE.md"
+      "../NOTICE.md": "NOTICE.md",
+      "../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
     },
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
     "linux": {

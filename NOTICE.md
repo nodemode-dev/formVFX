@@ -1,6 +1,6 @@
 # formvfx notices
 
-formvfx is licensed under the Apache License 2.0 (`LICENSE`). It includes or depends on the following work.
+formvfx is licensed under the Apache License 2.0 (`LICENSE`). It includes or depends on the following work. This file is the human list, with the reason each component is there; the full licence texts (copyright lines, conditions and disclaimers) of everything that ships are in `THIRD-PARTY-NOTICES.txt`, written by `python3 setup/notices.py` and checked in CI by `setup/notices.py --check`. The installers carry it beside `LICENSE` and this file, the engine carries it too, and the app shows it under About FormVFX, Third-party notices.
 
 | Component | Use | License |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ formvfx is licensed under the Apache License 2.0 (`LICENSE`). It includes or dep
 
 ## Python packages frozen into the engine
 
-The engine is frozen with PyInstaller `--onefile` (`setup/freeze_backend`). These packages are installed in `backend/venv` from `backend/requirements.txt` and are collected by the freeze, directly or as dependencies of fastapi and uvicorn[standard]; each licence is read from the package's installed metadata. "Frozen in" is inferred from the freeze flags and imports, not from a built bundle. maturin is a build tool and is not frozen.
+The engine is frozen with PyInstaller `--onefile` (`setup/freeze_backend`). These packages are installed in `backend/venv` from `backend/requirements.txt` (`backend/requirements_macos.txt` on macOS) and are collected by the freeze, directly or as dependencies of fastapi and uvicorn[standard]; each licence is read from the package's metadata. `THIRD-PARTY-NOTICES.txt` names the version and the platforms of each. "Frozen in" is inferred from the freeze flags and imports, not from a built bundle. maturin is a build tool and is not frozen.
 
 | Package | Licence |
 | --- | --- |
@@ -51,10 +51,15 @@ The engine is frozen with PyInstaller `--onefile` (`setup/freeze_backend`). Thes
 | typing_extensions | PSF-2.0 |
 | PyInstaller 6.22.3 (its bootloader is the executable stub of the frozen engine) | GPL-2.0-or-later with the PyInstaller exception that permits distributing the frozen program under another licence (PyPI metadata for 6.22.3) |
 | pydantic, pydantic_core, annotated-types, annotated-doc, typing-inspection, anyio, h11, httptools, PyYAML, watchfiles | MIT |
+| opentelemetry-api (a dependency of fastapi) | Apache-2.0 |
+| cryptography (Linux, through SecretStorage) | Apache-2.0 OR BSD-3-Clause |
+| cffi (Linux, through cryptography) | MIT-0 |
+| pycparser (Linux, through cffi) | BSD-3-Clause |
 | uvloop | MIT or Apache-2.0 |
 | click, idna, python-dotenv, websockets | BSD-3-Clause |
 | keyring 25.7.0 (keeps the key that seals the agent allow list in the system keychain), jaraco.classes, jaraco.context, jaraco.functools, more-itertools, jeepney (Linux) | MIT |
 | SecretStorage (Linux), pywin32-ctypes (Windows), keychain access for keyring | BSD-3-Clause |
+| pywinpty 3.0.5 (Windows) | MIT |
 | fvx-core (formvfx's own compositing engine) | Apache-2.0 |
 
 certifi is not installed in the engine's environment and is not frozen.
@@ -65,7 +70,7 @@ Tauri links these crates unedited (no `[patch]` and no vendored copy):
 
 | Crate | Licence | Why it is there |
 | --- | --- | --- |
-| cssparser, selectors, dtoa-short, option-ext | MPL-2.0 | Tauri's HTML handling (tauri-utils); used unmodified, source at crates.io |
+| cssparser, cssparser-macros, selectors, dtoa-short, option-ext | MPL-2.0 | Tauri's HTML handling (tauri-utils); used unmodified, source at crates.io |
 | ring | Apache-2.0 AND ISC | TLS for the updater (rustls) |
 | webpki-root-certs | CDLA-Permissive-2.0 | root certificates for the updater's TLS |
 | r-efi | MIT OR Apache-2.0 OR LGPL-2.1-or-later | used under MIT |
