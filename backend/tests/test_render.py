@@ -217,3 +217,15 @@ def test_a_background_render_keeps_its_results_for_polling(core, tmp_path):
         time.sleep(0.05)
     assert finished and finished[0]["ok"] is True, listing
     assert len(list(tmp_path.glob("f_*.png"))) == FRAMES
+
+
+@needs_ffmpeg
+def test_a_render_never_writes_over_footage_the_project_uses(core, tmp_path):
+    build(core)
+    source = tmp_path / "voice.wav"
+    queue(core, "wav", source)
+    before = source.read_bytes()
+    core.run("file.import", paths=[str(source)])
+    result = queue(core, "wav", source)
+    assert source.read_bytes() == before
+    assert "footage this project uses" in json.dumps(result)
