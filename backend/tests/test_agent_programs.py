@@ -152,3 +152,26 @@ def test_the_windows_command_interpreter_still_takes_plain_and_quoted_words(tmp_
     other = tmp_path / "custom.cmd"
     other.write_text("@echo off\r\nrun.exe %*\r\n", encoding="utf-8")
     assert agent_lookup.start_argv([str(other), "plain"], {"COMSPEC": "cmd.exe"}, "win32") == ["cmd.exe", "/c", str(other), "plain"]
+
+
+@pytest.mark.parametrize("ending", [".CMD", ".bat.", ".cmd ", ".Bat::$DATA"])
+def test_every_spelling_of_a_batch_file_goes_through_the_same_checks(tmp_path, ending):
+    from app.agent import agent_lookup
+
+    batch = tmp_path / "agent.bat"
+    batch.write_text("@echo off\r\n", encoding="utf-8")
+    with pytest.raises(agent_lookup.UnsafeArgument):
+        agent_lookup.start_argv([str(batch)[:-4] + ending, "-p", "a&b"], {"COMSPEC": "cmd.exe"}, "win32")
+
+
+@pytest.mark.parametrize("word", ["fade in & out", "two words", "plain&joined"])
+def test_a_batch_file_in_a_folder_with_a_space_takes_only_words_that_need_no_quotes(tmp_path, word):
+    from app.agent import agent_lookup
+
+    folder = tmp_path / "Program Files"
+    folder.mkdir()
+    batch = folder / "agent.bat"
+    batch.write_text("@echo off\r\n", encoding="utf-8")
+    with pytest.raises(agent_lookup.UnsafeArgument):
+        agent_lookup.start_argv([str(batch), "-p", word], {"COMSPEC": "cmd.exe"}, "win32")
+    assert agent_lookup.start_argv([str(batch), "--version"], {"COMSPEC": "cmd.exe"}, "win32") == ["cmd.exe", "/c", str(batch), "--version"]

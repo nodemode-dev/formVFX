@@ -391,14 +391,34 @@ def shim_target(shim: str | os.PathLike, env: dict | None = None) -> list[str] |
     return [node, str(target)] if node else None
 
 
+def _quoted(word: str) -> bool:
+    return word == "" or " " in word or "\t" in word
+
+
+def _windows_name(program: str) -> str:
+    return str(program).lower().rstrip(" .").removesuffix("::$data").rstrip(" .")
+
+
+def is_batch(program: str) -> bool:
+    """Whether Windows runs this file through the command interpreter: a .cmd or .bat, in any case, also with the trailing dots,
+    spaces or ::$DATA stream name that Windows drops from a file name."""
+    return _windows_name(program).endswith((".cmd", ".bat"))
+
+
 def cmd_safe(words: list[str]) -> list[str]:
     """Words for `cmd.exe /c`, refused when one has a control character (a newline among them), a percent sign or a quote
-    mark, or a command interpreter character in a word that will not be quoted (only a word with a space or a tab is)."""
-    for word in words:
-        quoted = word == "" or " " in word or "\t" in word
-        if _CONTROL.search(word) or "%" in word or '"' in word or (not quoted and _CMD_SPECIAL & set(word)):
+    mark, or a command interpreter character in a word that will not be quoted (only a word with a space or a tab is).
+    When the program path itself is quoted and more quote marks follow, `cmd /c` drops the first and the last quote mark of
+    the line, so then no word may need quotes or carry a command interpreter character."""
+    program_quoted = _quoted(words[0])
+    for i, word in enumerate(words):
+        quoted = _quoted(word)
+        special = bool(_CMD_SPECIAL & set(word))
+        if (_CONTROL.search(word) or "%" in word or '"' in word or (special and (program_quoted or not quoted))
+                or (program_quoted and i and quoted)):
             raise UnsafeArgument("This text cannot be passed to the program through the Windows command interpreter (it has a line break, "
-                                 "a quote mark, a percent sign or one of & | < > ^ ( ) !). Install the program's own .exe, or leave those out.")
+                                 "a quote mark, a percent sign or one of & | < > ^ ( ) !, or the program's folder has a space). "
+                                 "Install the program's own .exe, or leave those out.")
     return words
 
 
@@ -409,9 +429,9 @@ def start_argv(cmd: list, env: dict | None = None, platform: str | None = None) 
     words = [str(c) for c in cmd]
     env = os.environ if env is None else env
     if windows(platform):
-        if not words[0].lower().endswith((".cmd", ".bat")):
+        if not is_batch(words[0]):
             return words
-        direct = shim_target(words[0], env) if words[0].lower().endswith(".cmd") else None
+        direct = shim_target(words[0], env) if _windows_name(words[0]).endswith(".cmd") else None
         if direct:
             return [*direct, *words[1:]]
         return [env.get("COMSPEC") or "cmd.exe", "/c", *cmd_safe(words)]
