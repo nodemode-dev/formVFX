@@ -799,7 +799,6 @@
 .fx-cf-row { display: flex; gap: var(--space-2); min-width: 0; }
 .fx-cf-row .cv-input { flex: 1 1 auto; min-width: 0; }
 .fx-cf-note { min-height: 1.45em; color: var(--text-muted); font-size: var(--fs-11, 11px); line-height: 1.45; }
-.fx-cf-note:empty { min-height: 0; }
 .fx-cf-slots, .fx-cf-form { display: grid; gap: var(--space-2); }
 .fx-cf-form[hidden] { display: none; }
 .fx-cf-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }

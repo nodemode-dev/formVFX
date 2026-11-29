@@ -150,6 +150,7 @@ class App {
           { label: 'Start Antigravity', run: () => void this.tdock.program('antigravity') },
           { label: 'Agents', run: () => this.dock.show('agents') },
           { label: 'Live Link', run: () => this.dock.show('dynamicLink') },
+          { label: 'Generate with Comfy', run: () => this.dock.show('comfy') },
           { label: 'Command Palette...', shortcut: 'Cmd+K', run: () => void this.palette.open() },
           { label: 'Maximize Panel', shortcut: '`', run: () => this.dock.toggleMaximizeFocused() },
         ],

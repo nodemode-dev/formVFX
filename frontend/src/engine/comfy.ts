@@ -60,6 +60,7 @@ export interface ComfyJobAnswer {
   job: ComfyJob;
   preview?: { step: number; steps: number; image: string };
   landed?: { items: number[]; layers: number[] };
+  error?: string;
 }
 
 export type ComfySource = { layer: number; comp: number; range: [number, number] } | { path: string };

@@ -4,21 +4,26 @@ import type { UiState } from '../engine/types';
 import type { Panel } from '../ui/dock';
 import { el, escapeHtml, patchList, q, setClass, setDisabled, setHidden, setText, setValue, swapMedia } from '../ui/dom';
 import { icon } from '../ui/icons';
+import { t } from '../ui/i18n';
 
-const MEDIA = new Set(['image', 'mask', 'frames', 'movie', 'video', 'keyframes']);
+const MEDIA = new Set(['image', 'mask', 'frames', 'movie', 'video', 'keyframes', 'media']);
 const POLL_MS = 1500;
 
+const tf = (english: string, vars: Record<string, string | number> = {}): string =>
+  t(english).replace(/\{(\w+)\}/g, (all, k: string) => (k in vars ? String(vars[k]) : all));
+
 function readinessWords(r: ComfyReadiness): string {
-  if (r.ready) return 'Ready to run.';
+  if (r.ready) return t('Ready to run.');
   const parts: string[] = [];
   const packs = r.packs.filter((p) => !p.present).map((p) => p.name);
-  if (packs.length) parts.push(`Install these node packs into ComfyUI's custom_nodes: ${packs.join(', ')}.`);
+  if (packs.length) parts.push(tf("Install these node packs into ComfyUI's custom_nodes: {list}.", { list: packs.join(', ') }));
   const nodes = r.nodes.filter((n) => !n.present).length;
-  if (nodes && !packs.length) parts.push(`${nodes} node type(s) are missing on the server.`);
+  if (nodes && !packs.length) parts.push(tf('{n} node type(s) are missing on the server.', { n: nodes }));
   for (const m of r.models.filter((x) => !x.present)) {
-    parts.push(`Missing model ${m.file} (${Math.round(m.size_mb)} MB from ${m.source}${m.gated ? ', accept its terms first' : ''}); put it in ${m.place}.`);
+    const v = { file: m.file, mb: Math.round(m.size_mb), source: m.source, place: m.place };
+    parts.push(m.gated ? tf('Missing model {file} ({mb} MB from {source}, accept its terms first); put it in {place}.', v) : tf('Missing model {file} ({mb} MB from {source}); put it in {place}.', v));
   }
-  return parts.join(' ') || 'Not ready yet.';
+  return parts.join(' ') || t('Not ready yet.');
 }
 
 const stateWords: Record<ComfyJob['state'], string> = {
@@ -33,6 +38,7 @@ interface SlotForm {
   root: HTMLElement;
   read: () => Record<string, unknown>;
   media: string[];
+  masks: string[];
 }
 
 export class ComfyPanel implements Panel {
@@ -128,22 +134,21 @@ export class ComfyPanel implements Panel {
   }
 
   private async test(save: boolean): Promise<void> {
-    this.note('server', 'Checking the server...');
+    this.note('server', t('Checking the server...'));
     try {
       if (save) await comfy.saveSettings({ address: this.address.value.trim() });
       const h = await comfy.handshake();
       if (!h.installed) {
-        this.note('server', h.message || 'Comfy answers, but Comfy-FormBridge-Suite is not installed. Install it into ComfyUI\'s custom_nodes and restart the server.');
+        this.note('server', h.message || t("Comfy answers, but Comfy-FormBridge-Suite is not installed. Install it into ComfyUI's custom_nodes and restart the server."));
         this.setWorkflows([]);
         return;
       }
       if (h.supported === false || h.comfyui?.supported === false) {
-        this.note('server', h.message || `This Comfy server is too old. The pack needs version ${h.comfyui?.minimum ?? 'newer'} or later.`);
+        this.note('server', h.message || tf('This Comfy server is too old. The pack needs version {v} or later.', { v: h.comfyui?.minimum ?? '?' }));
         this.setWorkflows([]);
         return;
       }
-      const dev = h.device ? `, ${h.device.name}` : '';
-      this.note('server', `Connected: Comfy ${h.comfyui?.version ?? ''}, ${h.pack?.name ?? 'pack'} ${h.pack?.version ?? ''}${dev}.`);
+      this.note('server', tf('Connected: Comfy {comfy}, {pack} {version}, {device}.', { comfy: h.comfyui?.version ?? '', pack: h.pack?.name ?? '', version: h.pack?.version ?? '', device: h.device?.name ?? '' }));
       const w = await comfy.workflows();
       this.setWorkflows(w.workflows.filter((x) => x.id !== 'formbridge.selftest'));
     } catch (e) {
@@ -161,7 +166,7 @@ export class ComfyPanel implements Panel {
       update: (node, w) => {
         const o = node as HTMLOptionElement;
         if (o.value !== w.id) o.value = w.id;
-        setText(o, w.ready === false ? `${w.title} (not ready)` : w.title);
+        setText(o, w.ready === false ? tf('{title} (not ready)', { title: w.title }) : w.title);
       },
     });
     if (list.some((w) => w.id === keep)) this.picker.value = keep;
@@ -185,7 +190,7 @@ export class ComfyPanel implements Panel {
       this.forms.set(w.id, f);
       this.slotsHost.appendChild(f.root);
     }
-    this.note('ready', 'Checking what this workflow needs...');
+    this.note('ready', t('Checking what this workflow needs...'));
     try {
       const r = await comfy.readiness(w.id);
       if (this.current()?.id === w.id) this.note('ready', readinessWords(r));
@@ -198,8 +203,9 @@ export class ComfyPanel implements Panel {
     const root = el(`<div class="fx-cf-form" data-automation-id="comfy.form.${escapeHtml(w.id)}"></div>`);
     const readers: Array<() => [string, unknown] | null> = [];
     const media: string[] = [];
+    const masks: string[] = [];
     for (const s of w.slots) {
-      if (MEDIA.has(s.type)) { media.push(s.name); continue; }
+      if (MEDIA.has(s.type)) { (s.type === 'mask' ? masks : media).push(s.name); continue; }
       const { row, read } = this.slotField(w.id, s);
       root.appendChild(row);
       readers.push(read);
@@ -207,6 +213,7 @@ export class ComfyPanel implements Panel {
     return {
       root,
       media,
+      masks,
       read: () => Object.fromEntries(readers.map((r) => r()).filter((x): x is [string, unknown] => x !== null)),
     };
   }
@@ -258,9 +265,9 @@ export class ComfyPanel implements Panel {
     };
   }
 
-  private source(st: UiState | null): { layer: number; comp: number; range: [number, number]; name: string } | null {
+  private source(st: UiState | null, index = 0): { layer: number; comp: number; range: [number, number]; name: string } | null {
     const comp = this.ctx.store.comp;
-    const id = st?.selection.layers[0];
+    const id = st?.selection.layers[index];
     if (!comp || id === undefined) return null;
     const layer = this.ctx.store.layer(id);
     if (!layer) return null;
@@ -272,12 +279,17 @@ export class ComfyPanel implements Panel {
   private sourceLine(st: UiState | null): void {
     const w = this.current();
     const f = w ? this.forms.get(w.id) : undefined;
-    if (!w || (f && !f.media.length) || (!f && !w.slots.some((s) => MEDIA.has(s.type)))) {
+    if (!w || (f && !f.media.length && !f.masks.length) || (!f && !w.slots.some((s) => MEDIA.has(s.type)))) {
       this.note('source', '');
       return;
     }
     const src = this.source(st);
-    this.note('source', src ? `Source: ${src.name}, frames ${src.range[0]} to ${src.range[1]} (the work area).` : 'Select a layer in the Timeline to use as the source.');
+    let line = src ? tf('Source: {name}, frames {a} to {b} (the work area).', { name: src.name, a: src.range[0], b: src.range[1] }) : t('Select a layer in the Timeline to use as the source.');
+    if (f?.masks.length) {
+      const m = this.source(st, 1);
+      line += ' ' + (m ? tf('Mask: {name}.', { name: m.name }) : t('Select the mask layer as the second selected layer.'));
+    }
+    this.note('source', line);
   }
 
   private busy(): boolean {
@@ -293,13 +305,19 @@ export class ComfyPanel implements Panel {
     const f = w ? this.forms.get(w.id) : undefined;
     if (!w || !f) return;
     const sources: Record<string, ComfySource> = {};
-    if (f.media.length) {
-      const src = this.source(this.ctx.store.state);
-      if (!src) { this.note('status', 'Select a layer in the Timeline to use as the source.'); return; }
+    const st = this.ctx.store.state;
+    if (f.media.length || f.masks.length) {
+      const src = this.source(st);
+      if (!src) { this.note('status', t('Select a layer in the Timeline to use as the source.')); return; }
       for (const name of f.media) sources[name] = { layer: src.layer, comp: src.comp, range: src.range };
     }
+    if (f.masks.length) {
+      const m = this.source(st, 1);
+      if (!m) { this.note('status', t('Select the mask layer as the second selected layer.')); return; }
+      for (const name of f.masks) sources[name] = { layer: m.layer, comp: m.comp, range: m.range };
+    }
     this.note('result', '');
-    this.note('status', 'Preparing the source and sending it...');
+    this.note('status', t('Preparing the source and sending it...'));
     setDisabled(this.runBtn, true);
     try {
       const a = await comfy.run({ workflow: w.id, slots: f.read(), sources, reuse: true, land: true });
@@ -352,7 +370,7 @@ export class ComfyPanel implements Panel {
       const a = await comfy.job(j.id);
       if (this.job?.id !== j.id) return;
       this.apply(a);
-      if (!this.finished(a.job) || (a.job.state === 'done' && !a.landed)) this.schedule();
+      if (!a.error && (!this.finished(a.job) || (a.job.state === 'done' && !a.landed))) this.schedule();
     } catch (e) {
       this.note('status', comfyError(e));
       this.schedule();
@@ -367,22 +385,24 @@ export class ComfyPanel implements Panel {
     const p = j.progress && j.progress.max > 0 ? j.progress.value / j.progress.max : 0;
     const width = `${Math.round((j.state === 'done' ? 1 : p) * 100)}%`;
     if (fill.style.width !== width) fill.style.width = width;
-    let words = stateWords[j.state];
-    if (j.state === 'queued' && j.queue_position !== undefined) words += `, position ${j.queue_position}`;
-    if (j.state === 'running' && j.progress) words += `, step ${j.progress.value} of ${j.progress.max}`;
-    if (j.cached) words += ' (reused an earlier result)';
-    if (j.retried) words += ' (ran again after the server ran out of memory)';
+    let words = t(stateWords[j.state]);
+    if (j.state === 'queued' && j.queue_position !== undefined) words += tf(', position {n}', { n: j.queue_position });
+    if (j.state === 'running' && j.progress) words += tf(', step {v} of {max}', { v: j.progress.value, max: j.progress.max });
+    if (j.cached) words += ' ' + t('(reused an earlier result)');
+    if (j.retried) words += ' ' + t('(ran again after the server ran out of memory)');
     if (j.state === 'failed' && j.error) words += `: ${j.error.message}`;
-    if (j.seed_used !== undefined) words += `. Seed ${j.seed_used}`;
+    if (j.seed_used !== undefined) words += '. ' + tf('Seed {n}', { n: j.seed_used });
     this.note('status', `${words}.`);
     if (a.preview?.image) {
       if (this.preview.src !== a.preview.image) void swapMedia(this.preview, a.preview.image).then(() => setHidden(this.preview, false), () => undefined);
     }
-    if (a.landed) {
+    if (a.error) {
+      this.note('result', a.error);
+    } else if (a.landed) {
       const n = a.landed.layers.length;
-      this.note('result', n ? `Added ${n} layer${n === 1 ? '' : 's'} above the source layer.` : `Imported ${a.landed.items.length} item(s) into the project.`);
+      this.note('result', n ? tf('Added {n} layer(s) above the source layer.', { n }) : tf('Imported {n} item(s) into the project.', { n: a.landed.items.length }));
     } else if (j.state === 'done') {
-      this.note('result', 'Bringing the result into the project...');
+      this.note('result', t('Bringing the result into the project...'));
     }
     setDisabled(this.runBtn, !done || !this.current());
     setDisabled(this.cancelBtn, done);
