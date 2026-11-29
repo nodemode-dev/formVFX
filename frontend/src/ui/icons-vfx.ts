@@ -104,6 +104,7 @@ const VFX: Record<string, string> = {
   plusSmall: s('<path d="M12 6v12M6 12h12"/>'),
   rulers: s('<path d="M3 3h18v5H8v13H3z"/><path d="M8 3v2.5M12 3v2.5M16 3v2.5M3 12h2.5M3 16h2.5"/>', 1.4),
   showSnap: s('<path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.5"/>'),
+  cfGenerate: s('<rect x="3" y="5" width="13" height="14" rx="1.5"/><path d="M3 15l4-4 3 3 2-2 4 4"/><path d="M19 3v4M17 5h4M20 10v3M18.5 11.5h3"/>'),
 };
 
 for (const [k, v] of Object.entries(VFX)) ICONS[k] = v;
