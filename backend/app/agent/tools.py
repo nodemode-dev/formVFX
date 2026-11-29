@@ -54,7 +54,7 @@ GUIDES = {
 }
 
 RENDER_WAIT_SECONDS = 600
-COMFY_MEDIA = frozenset({"image", "mask", "frames", "movie", "video", "keyframes"})
+COMFY_MEDIA = frozenset({"image", "mask", "frames", "movie", "video", "keyframes", "media"})
 REPLACING_ACTIONS = ("new", "open", "close", "demo")
 REPLACING_COMMANDS = frozenset({"file.newProject", "file.open", "file.closeProject", "file.openRecent", "file.openDemoProject", "templates.create"})
 RENDER_NEXT = "The render runs in the engine, independent of this call: call wait {timeout} until it is done, or execute renderQueue.list for progress and renderQueue.stop to cancel."

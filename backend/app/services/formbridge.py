@@ -7,6 +7,7 @@ import json
 import mimetypes
 import os
 import random
+import re
 import secrets
 import shutil
 import socket
@@ -32,9 +33,18 @@ NOT_INSTALLED = "The FormBridge pack is not installed on this ComfyUI server: in
 STILL_EXT = {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".exr"}
 MOVIE_EXT = {".mp4", ".mov", ".mkv", ".webm"}
 STILL_SLOTS = {"image", "mask"}
+MEDIA_SLOTS = {"image", "mask", "frames", "movie", "video", "media", "keyframes"}
 MATTE_KINDS = {"matte", "mask"}
 PICTURE_KINDS = {"image", "frames", "movie"}
 FINAL = {"done", "failed", "cancelled"}
+JOB_ID = re.compile(r"^job_[0-9a-f]{24}$")
+FILE_ID = re.compile(r"^f_[0-9a-f]{32}$")
+MAX_WS_FRAME = 4 << 20
+MAX_WS_MESSAGE = 8 << 20
+MAX_WS_HEAD = 16 << 10
+MAX_POLL_FAILURES = 40
+READINESS_TIMEOUT = 10.0
+KEYFRAME_STEP = 8
 
 pool = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="formvfx-comfy")
 
@@ -62,6 +72,12 @@ def clean_address(value: Any) -> str:
         raise BridgeError("The ComfyUI address must start with http:// or https:// and name a host, for example http://127.0.0.1:8188.", 400, "bad_address")
     if parts.query or parts.fragment or parts.username or parts.password:
         raise BridgeError("The ComfyUI address must be a plain server address, without a query, a fragment or a user name.", 400, "bad_address")
+    try:
+        port = parts.port
+    except ValueError:
+        port = -1
+    if port is not None and not 0 < port < 65536:
+        raise BridgeError("The ComfyUI address has a port that is not a number from 1 to 65535.", 400, "bad_address")
     return f"{parts.scheme}://{parts.netloc}{parts.path.rstrip('/')}"
 
 
@@ -97,6 +113,13 @@ class _SameHost(urllib.request.HTTPRedirectHandler):
 
 
 _opener = urllib.request.build_opener(_SameHost)
+_direct = urllib.request.build_opener(urllib.request.ProxyHandler({}), _SameHost)
+
+
+def _opener_for(url: str):
+    from ..core.security import loopback
+
+    return _direct if loopback(urllib.parse.urlsplit(url).hostname or "") else _opener
 
 
 def _headers(extra: dict | None = None) -> dict:
@@ -106,7 +129,7 @@ def _headers(extra: dict | None = None) -> dict:
     return h
 
 
-def _plain(exc: BaseException, address: str) -> BridgeError:
+def _plain(exc: Exception, address: str) -> BridgeError:
     if isinstance(exc, BridgeError):
         return exc
     if isinstance(exc, (socket.timeout, TimeoutError)):
@@ -129,7 +152,7 @@ def _error_from(status: int, body: bytes) -> BridgeError:
     return BridgeError(message, status if 400 <= status < 600 else 502, code, err.get("detail"))
 
 
-def request(method: str, path: str, *, address: str | None = None, body: Any = None, data: bytes | None = None, content_type: str | None = None, timeout: float = STATUS_TIMEOUT, raw: bool = False) -> Any:
+def request(method: str, path: str, *, address: str | None = None, body: Any = None, data: Any = None, length: int | None = None, content_type: str | None = None, timeout: float = STATUS_TIMEOUT, raw: bool = False) -> Any:
     base = address or load_settings()["address"]
     url = base + PREFIX + path
     extra = {}
@@ -138,15 +161,17 @@ def request(method: str, path: str, *, address: str | None = None, body: Any = N
         content_type = "application/json"
     if content_type:
         extra["Content-Type"] = content_type
+    if length is not None:
+        extra["Content-Length"] = str(length)
     req = urllib.request.Request(url, data=data, method=method, headers=_headers(extra))
     try:
-        resp = _opener.open(req, timeout=timeout)
+        resp = _opener_for(url).open(req, timeout=timeout)
     except urllib.error.HTTPError as exc:
         payload = exc.read() if exc.fp else b""
         if exc.code == 404 and path == "/handshake":
             raise BridgeError(NOT_INSTALLED, 404, "not_installed") from None
         raise _error_from(exc.code, payload) from None
-    except BaseException as exc:
+    except Exception as exc:
         raise _plain(exc, base) from None
     if raw:
         return resp
@@ -192,8 +217,8 @@ def workflow(wid: str, address: str | None = None) -> dict:
     return request("GET", f"/workflows/{urllib.parse.quote(wid, safe='.')}", address=address)
 
 
-def readiness(wid: str, address: str | None = None) -> dict:
-    return request("GET", f"/workflows/{urllib.parse.quote(wid, safe='.')}/readiness", address=address)
+def readiness(wid: str, address: str | None = None, timeout: float = STATUS_TIMEOUT) -> dict:
+    return request("GET", f"/workflows/{urllib.parse.quote(wid, safe='.')}/readiness", address=address, timeout=timeout)
 
 
 def readiness_words(ready: dict) -> str:
@@ -213,19 +238,30 @@ def readiness_words(ready: dict) -> str:
     return ("Not ready: " + "; ".join(parts) + ".") if parts else "Not ready."
 
 
-def _multipart(fields: dict, files: list[Path]) -> tuple[bytes, str]:
+def _multipart(fields: dict, files: list[Path]) -> tuple[Any, int, str]:
     boundary = "formvfx" + secrets.token_hex(12)
-    chunks: list[bytes] = []
+    parts: list[Any] = []
     for k, v in fields.items():
-        chunks.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
     for f in files:
         ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
-        name = f.name.replace('"', "_")
-        chunks.append(f'--{boundary}\r\nContent-Disposition: form-data; name="files"; filename="{name}"\r\nContent-Type: {ctype}\r\n\r\n'.encode())
-        chunks.append(f.read_bytes())
-        chunks.append(b"\r\n")
-    chunks.append(f"--{boundary}--\r\n".encode())
-    return b"".join(chunks), f"multipart/form-data; boundary={boundary}"
+        name = f.name.replace('"', "_").replace("\r", "_").replace("\n", "_")
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="files"; filename="{name}"\r\nContent-Type: {ctype}\r\n\r\n'.encode())
+        parts.append(f)
+        parts.append(b"\r\n")
+    parts.append(f"--{boundary}--\r\n".encode())
+    length = sum(p.stat().st_size if isinstance(p, Path) else len(p) for p in parts)
+
+    def stream():
+        for p in parts:
+            if isinstance(p, Path):
+                with open(p, "rb") as fh:
+                    while chunk := fh.read(1 << 20):
+                        yield chunk
+            else:
+                yield p
+
+    return stream(), length, f"multipart/form-data; boundary={boundary}"
 
 
 def upload(kind: str, files: list[Path], address: str, fps: float | None = None, first_frame: int | None = None) -> dict:
@@ -234,18 +270,31 @@ def upload(kind: str, files: list[Path], address: str, fps: float | None = None,
         fields["fps"] = str(fps)
     if first_frame is not None:
         fields["first_frame"] = str(first_frame)
-    data, ctype = _multipart(fields, files)
-    return request("POST", "/inputs", address=address, data=data, content_type=ctype, timeout=TRANSFER_TIMEOUT).get("input") or {}
+    data, length, ctype = _multipart(fields, files)
+    return request("POST", "/inputs", address=address, data=data, length=length, content_type=ctype, timeout=TRANSFER_TIMEOUT).get("input") or {}
 
 
 def download(file_id: str, dest: Path, address: str) -> Path:
-    resp = request("GET", f"/files/{urllib.parse.quote(file_id)}", address=address, timeout=TRANSFER_TIMEOUT, raw=True)
+    if not isinstance(file_id, str) or not FILE_ID.match(file_id):
+        raise BridgeError("The FormBridge pack named a result file with an id formvfx does not accept.", 502, "bad_answer")
+    resp = request("GET", f"/files/{urllib.parse.quote(file_id, safe='')}", address=address, timeout=TRANSFER_TIMEOUT, raw=True)
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_name(dest.name + ".part")
-    with resp, open(tmp, "wb") as out:
-        shutil.copyfileobj(resp, out, 1 << 20)
-    os.replace(tmp, dest)
+    try:
+        with resp, open(tmp, "wb") as out:
+            shutil.copyfileobj(resp, out, 1 << 20)
+        os.replace(tmp, dest)
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
     return dest
+
+
+def safe_name(value: Any) -> str:
+    name = str(value or "").replace("\\", "/").split("/")[-1].strip().replace("\x00", "")
+    if name in ("", ".", ".."):
+        raise BridgeError("The FormBridge pack named a result file formvfx cannot save safely.", 502, "bad_answer")
+    return name
 
 
 class Follower:
@@ -254,8 +303,6 @@ class Follower:
         self.client_id = client_id
         self.progress: dict[str, dict] = {}
         self.preview: dict[str, dict] = {}
-        self.state: dict[str, str] = {}
-        self.connected = False
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._loop, name="formvfx-comfy-ws", daemon=True)
         self._thread.start()
@@ -269,7 +316,6 @@ class Follower:
                 self._session()
             except Exception:
                 pass
-            self.connected = False
             self._stop.wait(RECONNECT_SECONDS)
 
     def _session(self) -> None:
@@ -286,13 +332,12 @@ class Follower:
             head = b""
             while b"\r\n\r\n" not in head:
                 chunk = sock.recv(4096)
-                if not chunk:
+                if not chunk or len(head) + len(chunk) > MAX_WS_HEAD:
                     return
                 head += chunk
             status, _, rest = head.partition(b"\r\n\r\n")
             if b" 101 " not in status.split(b"\r\n", 1)[0] + b" ":
                 return
-            self.connected = True
             sock.settimeout(1.0)
             reader = _FrameReader(sock, rest)
             while not self._stop.is_set():
@@ -322,8 +367,6 @@ class Follower:
             self.progress[job] = {"value": data.get("value"), "max": data.get("max"), "node": data.get("node")}
         elif kind == "formbridge.preview" and data.get("image"):
             self.preview[job] = {"step": data.get("step"), "steps": data.get("steps"), "width": data.get("width"), "height": data.get("height"), "image": f"data:{data.get('mime') or 'image/jpeg'};base64,{data['image']}"}
-        elif kind == "formbridge.state":
-            self.state[job] = str(data.get("state") or "")
 
 
 class _FrameReader:
@@ -331,49 +374,63 @@ class _FrameReader:
         self.sock = sock
         self.buf = pending
         self.parts: list[bytes] = []
+        self.binary = False
 
-    def _take(self, n: int) -> bytes | None:
-        while len(self.buf) < n:
-            chunk = self.sock.recv(65536)
-            if not chunk:
+    def _frame(self) -> tuple[int, int, bytes] | None | bool:
+        buf = self.buf
+        if len(buf) < 2:
+            return None
+        fin, op, n = buf[0] & 0x80, buf[0] & 0x0F, buf[1] & 0x7F
+        at = 2
+        if n == 126:
+            if len(buf) < 4:
                 return None
-            self.buf += chunk
-        out, self.buf = self.buf[:n], self.buf[n:]
-        return out
+            n, at = struct.unpack("!H", buf[2:4])[0], 4
+        elif n == 127:
+            if len(buf) < 10:
+                return None
+            n, at = struct.unpack("!Q", buf[2:10])[0], 10
+        if n > MAX_WS_FRAME:
+            return False
+        mask = None
+        if buf[1] & 0x80:
+            if len(buf) < at + 4:
+                return None
+            mask, at = buf[at:at + 4], at + 4
+        if len(buf) < at + n:
+            return None
+        payload, self.buf = buf[at:at + n], buf[at + n:]
+        if mask:
+            payload = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+        return fin, op, payload
 
     def next(self) -> str | None:
         while True:
-            head = self._take(2)
-            if head is None:
+            got = self._frame()
+            if got is False:
                 return None
-            fin, op, n = head[0] & 0x80, head[0] & 0x0F, head[1] & 0x7F
-            masked = head[1] & 0x80
-            if n == 126:
-                ext = self._take(2)
-                if ext is None:
+            if got is None:
+                chunk = self.sock.recv(65536)
+                if not chunk:
                     return None
-                n = struct.unpack("!H", ext)[0]
-            elif n == 127:
-                ext = self._take(8)
-                if ext is None:
-                    return None
-                n = struct.unpack("!Q", ext)[0]
-            mask = self._take(4) if masked else None
-            payload = self._take(n) if n else b""
-            if payload is None:
-                return None
-            if mask:
-                payload = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+                self.buf += chunk
+                continue
+            fin, op, payload = got
             if op == 8:
                 return None
             if op == 9:
                 self._send(10, payload)
                 continue
             if op in (0, 1, 2):
+                if op in (1, 2):
+                    self.binary = op == 2
+                    self.parts = []
                 self.parts.append(payload)
+                if sum(len(p) for p in self.parts) > MAX_WS_MESSAGE:
+                    return None
                 if fin:
                     data, self.parts = b"".join(self.parts), []
-                    if op == 2:
+                    if self.binary:
                         continue
                     return data.decode("utf-8", "replace")
 
@@ -389,6 +446,7 @@ class Jobs:
         self.records: dict[str, dict] = {}
         self._follower: Follower | None = None
         self._lock = threading.Lock()
+        self.tasks: set[asyncio.Task] = set()
 
     def follower(self, address: str) -> Follower:
         with self._lock:
@@ -397,6 +455,14 @@ class Jobs:
                     self._follower.stop()
                 self._follower = Follower(address, self.client_id)
             return self._follower
+
+    def settle(self) -> None:
+        if any(r["job"].get("state") not in FINAL for r in self.records.values()):
+            return
+        with self._lock:
+            if self._follower is not None:
+                self._follower.stop()
+                self._follower = None
 
     def view(self, jid: str) -> dict:
         rec = self.records.get(jid)
@@ -476,8 +542,10 @@ async def _layer_info(src: dict) -> tuple[dict, dict]:
 def _frame_range(src: dict, info: dict, row: dict) -> tuple[int, int]:
     fps = float(info.get("frameRate") or 30)
     rng = src.get("range") or src.get("frames")
-    if isinstance(rng, list) and len(rng) == 2:
-        return int(rng[0]), int(rng[1])
+    if rng is not None:
+        if not (isinstance(rng, list) and len(rng) == 2 and all(isinstance(v, int) and not isinstance(v, bool) for v in rng) and rng[0] <= rng[1]):
+            raise BridgeError("The frame range must be two whole frame numbers, first then last.", 400, "bad_source")
+        return rng[0], rng[1]
     wa = info.get("workArea")
     if isinstance(wa, list) and len(wa) == 2:
         start, end = float(wa[0]), float(wa[1])
@@ -502,8 +570,46 @@ async def _render_range(info: dict, first: int, last: int, folder: Path, exr: bo
     return files
 
 
-async def _plate(slot_type: str, src: dict, folder: Path, address: str, exr: bool) -> tuple[str, dict]:
+def _check_count(count: int, limits: dict) -> None:
+    for key, words in (("max_frames", "frames"), ("max_files_per_input", "files in one input")):
+        cap = limits.get(key)
+        if isinstance(cap, int) and cap > 0 and count > cap:
+            raise BridgeError(f"The plate has {count} frames, and this ComfyUI server takes at most {cap} {words}: shorten the range.", 413, "too_large")
+
+
+def _movie_refused(slot: str) -> BridgeError:
+    return BridgeError(f"The {slot} slot needs a movie file: pick a movie footage layer or a movie file as its source.", 400, "bad_source")
+
+
+async def _direct_footage(row: dict, info: dict, first: int, last: int) -> Path | None:
+    if row.get("type") != "Footage" or row.get("source") is None or row.get("effects") or row.get("masks") or row.get("animated"):
+        return None
+    if abs(float(row.get("stretch") or 100) - 100) > 1e-6 or abs(float(row.get("in") or 0) - float(row.get("start") or 0)) > 1e-6:
+        return None
+    found, item = _item_path(await _engine_project(), row["source"])
+    if not found or not Path(found).is_file():
+        return None
+    fps = float(info.get("frameRate") or 30)
+    length = float(item.get("duration") or 0)
+    if abs(float(row.get("out") or 0) - float(row.get("in") or 0) - length) > 0.5 / fps:
+        return None
+    if first != round(float(row.get("in") or 0) * fps) or last != round(float(row.get("out") or 0) * fps) - 1:
+        return None
+    return Path(found)
+
+
+async def _save_still(info: dict, frame: int, path: Path) -> Path:
+    fps = float(info.get("frameRate") or 30)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    await _engine("comp.saveFrameAs", {"path": str(path), "time": frame / fps, **({"comp": info["id"]} if info.get("id") is not None else {})})
+    if not path.is_file():
+        raise BridgeError("The engine did not write the still for the plate.", 500, "plate_failed")
+    return path
+
+
+async def _plate(slot: str, slot_type: str, src: dict, folder: Path, address: str, exr: bool, limits: dict) -> tuple[Any, dict]:
     still = slot_type in STILL_SLOTS
+    ext = "exr" if exr else "png"
     if src.get("file") or src.get("path"):
         p = Path(str(src.get("file") or src.get("path"))).expanduser()
         if p.is_dir():
@@ -514,33 +620,48 @@ async def _plate(slot_type: str, src: dict, folder: Path, address: str, exr: boo
             raise BridgeError(f"There is no file at {p}.", 400, "bad_source")
         if not files:
             raise BridgeError(f"There are no frames in {p}.", 400, "bad_source")
-        kind = "movie" if files[0].suffix.lower() in MOVIE_EXT else "still" if still else "sequence"
-        if still:
+        movie = files[0].suffix.lower() in MOVIE_EXT
+        if slot_type == "movie" and not movie:
+            raise _movie_refused(slot)
+        if movie and (still or slot_type in ("frames", "keyframes")):
+            raise BridgeError(f"The {slot} slot takes still frames, not a movie file.", 400, "bad_source")
+        if still or slot_type == "keyframes":
             files = files[:1]
+        _check_count(len(files), limits)
+        kind = "movie" if movie else "still" if still or slot_type == "keyframes" else "sequence"
         made = await _io(upload, kind, files, address)
-        return made.get("id"), {"files": [str(f) for f in files]}
+        value: Any = [{"frame": 0, "input": made.get("id")}] if slot_type == "keyframes" else made.get("id")
+        return value, {"files": [str(f) for f in files]}
     info, row = await _layer_info(src)
     first, last = _frame_range(src, info, row)
     fps = float(info.get("frameRate") or 30)
-    meta = {"comp": info.get("id"), "layer": row.get("id"), "index": row.get("index"), "start": row.get("start") or 0, "first": first, "last": last, "fps": fps}
+    meta = {"comp": info.get("id"), "layer": row.get("id"), "index": row.get("index"), "start": row.get("start") or 0, "first": first, "last": last, "fps": fps, "rendered": True}
     if still:
-        path = folder / f"plate_{first:05d}.{'exr' if exr else 'png'}"
-        folder.mkdir(parents=True, exist_ok=True)
-        await _engine("comp.saveFrameAs", {"path": str(path), "time": first / fps, **({"comp": info["id"]} if info.get("id") is not None else {})})
+        path = await _save_still(info, first, folder / f"plate_{first:05d}.{ext}")
         made = await _io(upload, "still", [path], address)
         return made.get("id"), meta
+    if slot_type == "keyframes":
+        keys = []
+        for n in range(first, last + 1, KEYFRAME_STEP):
+            path = await _save_still(info, n, folder / f"key_{n:05d}.{ext}")
+            made = await _io(upload, "still", [path], address)
+            keys.append({"frame": n - first, "input": made.get("id")})
+        return keys, meta
+    _check_count(last - first + 1, limits)
+    direct = await _direct_footage(row, info, first, last)
     files: list[Path] = []
-    if row.get("type") in ("footage", "Footage", "video", "AV") and row.get("source") is not None and not row.get("effects") and not row.get("masks"):
-        proj = await _engine_project()
-        found, _ = _item_path(proj, row["source"])
-        if found and Path(found).is_file():
-            path = Path(found)
-            if path.suffix.lower() in MOVIE_EXT:
-                made = await _io(upload, "movie", [path], address)
-                return made.get("id"), meta
-            if path.suffix.lower() in STILL_EXT:
-                files = _sequence_files(path)
-    if not files:
+    if direct is not None and direct.suffix.lower() in MOVIE_EXT and slot_type != "frames":
+        made = await _io(upload, "movie", [direct], address)
+        return made.get("id"), {**meta, "rendered": False}
+    if slot_type == "movie":
+        raise _movie_refused(slot)
+    if direct is not None and direct.suffix.lower() in STILL_EXT:
+        files = _sequence_files(direct)
+        if len(files) != last - first + 1:
+            files = []
+    if files:
+        meta["rendered"] = False
+    else:
         files = await _render_range(info, first, last, folder / "plate", exr)
     made = await _io(lambda: upload("sequence", files, address, fps, first))
     return made.get("id"), meta
@@ -561,7 +682,8 @@ async def run(params: dict) -> dict:
     wid = str(params.get("workflow") or "")
     if not wid:
         raise BridgeError("Pick a workflow to run.", 400, "bad_request")
-    await _io(_ensure_ready, address)
+    shake = await _io(_ensure_ready, address)
+    limits = shake.get("limits") if isinstance(shake.get("limits"), dict) else {}
     entry = await _io(workflow, wid, address)
     entry = entry.get("workflow", entry) if isinstance(entry, dict) else {}
     types = {s.get("name"): s.get("type") for s in entry.get("slots") or []}
@@ -572,14 +694,19 @@ async def run(params: dict) -> dict:
     tag = secrets.token_hex(6)
     work = config.data_dir() / "comfy" / "plates" / tag
     first_meta: dict | None = None
+    picture_layers = {(s.get("comp"), s.get("layer")) for n, s in sources.items() if isinstance(s, dict) and s.get("layer") is not None and types.get(n) not in ("mask", None)}
     for name, src in sources.items():
         if not isinstance(src, dict):
             raise BridgeError(f"The source for {name} must name a layer or a file.", 400, "bad_source")
         kind = types.get(name)
         if kind is None:
             raise BridgeError(f"The workflow {wid} has no slot named {name}.", 400, "bad_slot")
-        input_id, meta = await _plate(str(kind), src, work / name, address, exr)
-        slots[name] = input_id
+        if kind not in MEDIA_SLOTS:
+            raise BridgeError(f"The {name} slot takes a value, not a layer or a file.", 400, "bad_slot")
+        if kind == "mask" and src.get("layer") is not None and (src.get("comp"), src.get("layer")) in picture_layers:
+            raise BridgeError(f"The {name} slot needs a mask: select a mask layer (white where the change goes) as that slot's source.", 400, "bad_source")
+        value, meta = await _plate(name, str(kind), src, work / name, address, exr, limits)
+        slots[name] = value
         if first_meta is None and "layer" in meta:
             first_meta = meta
     jobs.follower(address)
@@ -587,25 +714,41 @@ async def run(params: dict) -> dict:
     made = await _io(lambda: request("POST", "/jobs", address=address, body=body, timeout=30))
     job = made.get("job") or {}
     jid = job.get("id")
-    if not jid:
-        raise BridgeError("The FormBridge pack did not return a job.", 502, "bad_answer")
+    if not isinstance(jid, str) or not JOB_ID.match(jid):
+        jobs.settle()
+        raise BridgeError("The FormBridge pack did not return a job id formvfx accepts.", 502, "bad_answer")
     jobs.records[jid] = {"job": job, "request": {"workflow": wid, "slots": {k: v for k, v in (params.get("slots") or {}).items()}, "sources": sources, "reuse": params.get("reuse", True), "land": params.get("land", True) is not False}, "source": first_meta, "landed": None, "error": None, "address": address, "entry": entry}
-    asyncio.get_running_loop().create_task(_follow(jid))
+    task = asyncio.get_running_loop().create_task(_follow(jid))
+    jobs.tasks.add(task)
+    task.add_done_callback(jobs.tasks.discard)
     return {"job": job}
+
+
+def _fail_job(rec: dict, code: str, message: str) -> None:
+    rec["error"] = message
+    rec["job"] = {**rec["job"], "state": "failed", "error": {"code": code, "message": message}}
 
 
 async def _follow(jid: str) -> None:
     rec = jobs.records[jid]
     address = rec["address"]
-    while rec["job"].get("state") not in FINAL:
-        await asyncio.sleep(POLL_SECONDS)
-        try:
-            rec["job"] = (await _io(lambda: request("GET", f"/jobs/{jid}", address=address))).get("job") or rec["job"]
-        except BridgeError as exc:
-            if exc.status == 404:
-                rec["error"] = "ComfyUI no longer knows this job (was it restarted?)."
-                rec["job"] = {**rec["job"], "state": "failed", "error": {"code": "not_found", "message": rec["error"]}}
-                return
+    failures = 0
+    try:
+        while rec["job"].get("state") not in FINAL:
+            await asyncio.sleep(POLL_SECONDS)
+            try:
+                rec["job"] = (await _io(lambda: request("GET", f"/jobs/{jid}", address=address))).get("job") or rec["job"]
+                failures = 0
+            except BridgeError as exc:
+                if exc.status == 404:
+                    _fail_job(rec, "not_found", "ComfyUI no longer knows this job (was it restarted?).")
+                    return
+                failures += 1
+                if failures >= MAX_POLL_FAILURES:
+                    _fail_job(rec, "unreachable", f"Lost touch with ComfyUI while the job ran: {exc}")
+                    return
+    finally:
+        jobs.settle()
     if rec["job"].get("state") == "done" and rec["request"].get("land"):
         try:
             rec["landed"] = await land(jid)
@@ -625,11 +768,11 @@ async def land(jid: str) -> dict:
         files = out.get("files") or []
         if not files:
             continue
-        sub = folder / str(out.get("name") or kind)
+        sub = folder / safe_name(out.get("name") or kind)
         paths = []
         for f in files:
-            name = Path(str(f.get("name") or f.get("file_id"))).name
-            paths.append(await _io(download, f["file_id"], sub / name, address))
+            name = safe_name(f.get("name") or f.get("file_id"))
+            paths.append(await _io(download, f.get("file_id"), sub / name, address))
         if kind == "text":
             texts.extend(p.read_text(encoding="utf-8", errors="replace") for p in paths)
             continue
@@ -640,14 +783,12 @@ async def land(jid: str) -> dict:
         return {"items": [], "layers": [], "folder": str(folder), "text": texts}
     src = rec.get("source") or {}
     fps = float(src.get("fps") or (pictures or mattes)[0][2].get("fps") or 30)
-    time_at = float(src.get("start") or 0)
+    time_at = float(src.get("first") or 0) / fps if src.get("rendered") else float(src.get("start") or 0)
     index = src.get("index")
     comp = src.get("comp")
     steps: list[dict] = []
-    order: list[str] = []
     for label, path, out in mattes + pictures:
         steps.append({"command": "file.import", "params": {"paths": [str(path)], "sequence": (out.get("frames") or 1) > 1, "sequenceFrameRate": out.get("fps") or fps}})
-        order.append(label)
     n = len(steps)
     layer_step: dict[str, int] = {}
     for i, (label, _, _) in enumerate(mattes + pictures):
@@ -665,7 +806,6 @@ async def land(jid: str) -> dict:
             if comp is not None:
                 sm["comp"] = comp
             steps.append({"command": "layer.setTrackMatte", "params": sm})
-            break
     made = await _engine("engine.batch", {"steps": steps, "label": f"ComfyUI: {rec['entry'].get('title') or rec['request']['workflow']}"})
     results = made.get("results") if isinstance(made, dict) else []
     items = [((results[i] or {}).get("items") or [None])[0] for i in range(n)]
@@ -688,6 +828,8 @@ async def retry(jid: str) -> dict:
 
 
 async def cancel(jid: str) -> dict:
+    if not JOB_ID.match(jid or ""):
+        raise BridgeError(f"{jid} is not a ComfyUI job id.", 400, "bad_request")
     rec = jobs.records.get(jid)
     address = rec["address"] if rec else load_settings()["address"]
     job = (await _io(lambda: request("POST", f"/jobs/{jid}/cancel", address=address, body={}))).get("job") or {}

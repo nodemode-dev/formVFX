@@ -48,7 +48,7 @@ async def workflows() -> dict:
 
     async def one(entry: dict) -> dict:
         try:
-            ready = await asyncio.get_running_loop().run_in_executor(fb.pool, fb.readiness, entry.get("id"))
+            ready = await asyncio.get_running_loop().run_in_executor(fb.pool, lambda: fb.readiness(entry.get("id"), None, fb.READINESS_TIMEOUT))
             return {**entry, "ready": bool(ready.get("ready")), "readiness": ready, "readinessText": fb.readiness_words(ready)}
         except fb.BridgeError as exc:
             return {**entry, "ready": False, "readinessText": str(exc)}
