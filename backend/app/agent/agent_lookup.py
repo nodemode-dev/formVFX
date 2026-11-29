@@ -24,9 +24,9 @@ import sys
 import threading
 import time
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 PROGRAMS: dict = {
     "claude": {"title": "Claude Code", "names": ("claude",), "setting": "claudeBin",
                "install": "curl -fsSL https://claude.ai/install.sh | bash", "install_windows": "irm https://claude.ai/install.ps1 | iex",
@@ -359,13 +359,62 @@ def _quote(word: str, fish: bool) -> str:
     return "'" + word.replace("'", "'\"'\"'") + "'"
 
 
+class UnsafeArgument(ValueError):
+    """A word that the Windows command interpreter would read as something other than one plain argument."""
+
+
+_SHIM_TARGET = re.compile(r'"%~?dp0%?\\?([^"%\r\n]+?\.(?:js|cjs|mjs|exe))"', re.I)
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+_CMD_SPECIAL = frozenset('&|<>^()!')
+
+
+def shim_target(shim: str | os.PathLike, env: dict | None = None) -> list[str] | None:
+    """The program an npm style .cmd shim starts, as words to run without the command interpreter: the .exe it names, or
+    node (the one beside the shim, else node on PATH) and the script it names. None when the shim is of another kind."""
+    env = os.environ if env is None else env
+    try:
+        with open(shim, encoding="utf-8", errors="replace") as f:
+            text = f.read(65536)
+    except OSError:
+        return None
+    found = [f for f in _SHIM_TARGET.findall(text) if PureWindowsPath(f).name.lower() != "node.exe"]
+    if not found:
+        return None
+    folder = Path(shim).parent
+    target = folder.joinpath(*PureWindowsPath(found[-1]).parts)
+    if not target.is_file():
+        return None
+    if target.suffix.lower() == ".exe":
+        return [str(target)]
+    beside = folder / "node.exe"
+    node = str(beside) if beside.is_file() else shutil.which("node", path=env.get("PATH"))
+    return [node, str(target)] if node else None
+
+
+def cmd_safe(words: list[str]) -> list[str]:
+    """Words for `cmd.exe /c`, refused when one has a control character (a newline among them), a percent sign or a quote
+    mark, or a command interpreter character in a word that will not be quoted (only a word with a space or a tab is)."""
+    for word in words:
+        quoted = word == "" or " " in word or "\t" in word
+        if _CONTROL.search(word) or "%" in word or '"' in word or (not quoted and _CMD_SPECIAL & set(word)):
+            raise UnsafeArgument("This text cannot be passed to the program through the Windows command interpreter (it has a line break, "
+                                 "a quote mark, a percent sign or one of & | < > ^ ( ) !). Install the program's own .exe, or leave those out.")
+    return words
+
+
 def start_argv(cmd: list, env: dict | None = None, platform: str | None = None) -> list[str]:
     """How a program is started, the same for a tab, Chat and a check: through the person's login shell on macOS and Linux
-    (exec, so the process is the program), directly on Windows with the command interpreter in front of a .cmd or .bat."""
+    (exec, so the process is the program), directly on Windows. A .cmd shim is followed to the program it starts; any other
+    .cmd or .bat goes through the command interpreter, which takes only words it cannot misread."""
     words = [str(c) for c in cmd]
     env = os.environ if env is None else env
     if windows(platform):
-        return [env.get("COMSPEC") or "cmd.exe", "/c", *words] if words[0].lower().endswith((".cmd", ".bat")) else words
+        if not words[0].lower().endswith((".cmd", ".bat")):
+            return words
+        direct = shim_target(words[0], env) if words[0].lower().endswith(".cmd") else None
+        if direct:
+            return [*direct, *words[1:]]
+        return [env.get("COMSPEC") or "cmd.exe", "/c", *cmd_safe(words)]
     shell = login_shell(env, platform)
     fish = Path(shell).name == "fish"
     return [shell, "-l", "-c", "exec " + " ".join(_quote(w, fish) for w in words)]

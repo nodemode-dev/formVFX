@@ -98,3 +98,57 @@ def test_connecting_antigravity_writes_one_entry_and_keeps_the_rest(tmp_path, mo
     assert connect.install(["antigravity"])[1].endswith("has a server named formvfx that formvfx did not write; left alone")
     assert json.loads(cfg.read_text(encoding="utf-8"))["mcpServers"]["formvfx"] == {"command": "/elsewhere/tool", "args": ["serve"]}
     assert connect.install(["nope"]) == ["unknown client nope (claude, codex, cursor or antigravity)"]
+
+
+NPM_SHIM = (
+    '@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n\r\n'
+    'IF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n  SET PATHEXT=%PATHEXT:;.JS;=;%\r\n)\r\n\r\n'
+    'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@scope\\agent\\{target}" %*\r\n'
+)
+
+
+def _shim(tmp_path, target):
+    from app.agent import agent_lookup
+
+    folder = tmp_path / "npm"
+    script = folder.joinpath("node_modules", "@scope", "agent", *target.split("/"))
+    script.parent.mkdir(parents=True)
+    script.write_text("", encoding="utf-8")
+    (folder / "node.exe").write_bytes(b"")
+    shim = folder / "claude.cmd"
+    shim.write_text(NPM_SHIM.replace("{target}", target.replace("/", "\\")), encoding="utf-8")
+    return agent_lookup, folder, shim, script
+
+
+def test_a_windows_npm_shim_runs_its_script_with_node_and_no_command_interpreter(tmp_path):
+    agent_lookup, folder, shim, script = _shim(tmp_path, "cli.js")
+    prompt = 'Fix the title\n\n[context: composition "a" & b %PATH%]'
+    argv = agent_lookup.start_argv([str(shim), "-p", prompt, "--verbose"], {"PATH": ""}, "win32")
+    assert argv == [str(folder / "node.exe"), str(script), "-p", prompt, "--verbose"]
+
+
+def test_a_windows_npm_shim_for_a_program_runs_that_program(tmp_path):
+    agent_lookup, _folder, shim, exe = _shim(tmp_path, "bin/claude.exe")
+    assert agent_lookup.start_argv([str(shim), "--version"], {"PATH": ""}, "win32") == [str(exe), "--version"]
+
+
+@pytest.mark.parametrize("word", ["two\nlines", "carriage\rreturn", "tab\tand\x7f", "50%", "%USERPROFILE%", 'say "hi"', "a&b", "x|y", "in<out", "up^", "(group)", "bang!"])
+def test_the_windows_command_interpreter_gets_no_word_it_could_misread(tmp_path, word):
+    from app.agent import agent_lookup
+
+    batch = tmp_path / "agent.bat"
+    batch.write_text("@echo off\r\n", encoding="utf-8")
+    with pytest.raises(agent_lookup.UnsafeArgument):
+        agent_lookup.start_argv([str(batch), "-p", word], {"COMSPEC": "cmd.exe"}, "win32")
+
+
+def test_the_windows_command_interpreter_still_takes_plain_and_quoted_words(tmp_path):
+    from app.agent import agent_lookup
+
+    batch = tmp_path / "agent.bat"
+    batch.write_text("@echo off\r\n", encoding="utf-8")
+    words = [str(batch), "-p", "fade in & out", "--flag", "", "C:/Program Files (x86)/x"]
+    assert agent_lookup.start_argv(words, {"COMSPEC": "cmd.exe"}, "win32") == ["cmd.exe", "/c", *words]
+    other = tmp_path / "custom.cmd"
+    other.write_text("@echo off\r\nrun.exe %*\r\n", encoding="utf-8")
+    assert agent_lookup.start_argv([str(other), "plain"], {"COMSPEC": "cmd.exe"}, "win32") == ["cmd.exe", "/c", str(other), "plain"]
