@@ -928,15 +928,27 @@ pub fn edit_original(e: &mut Engine, p: &Json) -> Res {
     if std::env::var_os("FORMVFX_NO_REVEAL").is_some() || pb(p, "dryRun").unwrap_or(false) {
         return Ok(json!({"path": f, "opened": false}));
     }
-    let spawned = if cfg!(target_os = "macos") {
-        std::process::Command::new("open").arg(&f).spawn()
-    } else if cfg!(target_os = "windows") {
-        std::process::Command::new("cmd").args(["/C", "start", "", &f]).spawn()
-    } else {
-        std::process::Command::new("xdg-open").arg(&f).spawn()
-    };
-    spawned.map_err(|x| format!("could not open {f}: {x}"))?;
+    open_in_default_app(&f).map_err(|x| format!("could not open {f}: {x}"))?;
     Ok(json!({"path": f, "opened": true}))
+}
+
+#[cfg(target_os = "windows")]
+fn open_in_default_app(f: &str) -> std::io::Result<std::process::Child> {
+    use std::os::windows::process::CommandExt;
+    if f.contains('"') || f.chars().any(char::is_control) {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "the file name has a character Windows cannot pass on"));
+    }
+    std::process::Command::new("explorer").raw_arg(format!("\"{f}\"")).spawn()
+}
+
+#[cfg(target_os = "macos")]
+fn open_in_default_app(f: &str) -> std::io::Result<std::process::Child> {
+    std::process::Command::new("open").arg(f).spawn()
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+fn open_in_default_app(f: &str) -> std::io::Result<std::process::Child> {
+    std::process::Command::new("xdg-open").arg(f).spawn()
 }
 
 fn work_area_edit(e: &mut Engine, p: &Json, extract: bool) -> Res {
