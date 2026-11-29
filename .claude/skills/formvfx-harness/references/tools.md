@@ -37,10 +37,11 @@ Note: read-only.
 
 ## execute
 
-Runs one formvfx command by id with its parameters (see describe_command) and returns its result. Undoable commands are one step in the person's History.
+Runs one formvfx command by id with its parameters (see describe_command) and returns its result. Undoable commands are one step in the person's History. Commands that replace the open project (file.newProject, file.open, file.closeProject, file.openRecent, file.openDemoProject, templates.create) refuse while it has unsaved changes unless discard is true.
 
 - `command`: string; required
 - `params`: object; The command's parameters.
+- `discard`: boolean; default false; replace an open project that has unsaved changes
 
 ## batch
 
@@ -49,6 +50,7 @@ Runs several commands as one undo step. Each step is {command, params}; a string
 - `steps`: array; required
 - `label`: string
 - `atomic`: boolean; default true
+- `discard`: boolean; default false; replace an open project that has unsaved changes
 
 ## get_comp
 
@@ -221,7 +223,7 @@ Project files: new, open (path), save (path for the first save), saveAs (path), 
 
 - `action`: string (new | open | save | saveAs | close | demo); required
 - `path`: string
-- `discard`: boolean; default false; new, open, close, demo: replace a project that has unsaved changes
+- `discard`: boolean; default false; replace an open project that has unsaved changes
 
 Note: replaces or removes.
 

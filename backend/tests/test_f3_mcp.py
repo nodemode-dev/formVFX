@@ -137,9 +137,13 @@ def test_the_project_tool_keeps_unsaved_changes_unless_told_to_discard(client, t
     assert not call("project", {"action": "new", "discard": True}).get("isError")
     assert not call("project", {"action": "saveAs", "path": str(saved)}).get("isError")
     assert not call("execute", {"command": "comp.new", "params": {"name": "Unsaved work"}}).get("isError")
-    for args in ({"action": "new"}, {"action": "close"}, {"action": "demo"}, {"action": "open", "path": str(saved)}):
-        refused = call("project", args)
-        assert refused.get("isError"), args
+    attempts = [("project", args) for args in ({"action": "new"}, {"action": "close"}, {"action": "demo"}, {"action": "open", "path": str(saved)})]
+    attempts += [("execute", {"command": "file.newProject"}), ("execute", {"command": "file.open", "params": {"path": str(saved)}}),
+                 ("execute", {"command": "file.openRecent", "params": {"index": 0}}), ("execute", {"command": "file.closeProject", "discard": "yes"}),
+                 ("batch", {"steps": [{"command": "comp.new", "params": {}}, {"command": "file.newProject"}]})]
+    for name, args in attempts:
+        refused = call(name, args)
+        assert refused.get("isError"), (name, args)
         assert "unsaved changes" in refused["content"][0]["text"]
     status = json.loads(call("status", {})["content"][0]["text"])
     assert "Unsaved work" in [c["name"] for c in status["project"]["compositions"]]
