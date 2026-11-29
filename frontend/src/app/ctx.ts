@@ -4,9 +4,12 @@ import { FrameStream } from '../engine/frames';
 import { Playback } from '../engine/playback';
 import { Store } from '../engine/store';
 import type { CommandSpec, EffectSpec } from '../engine/types';
+import { askSaveChanges } from '../ui/dialogs';
 import { pickFiles } from '../ui/file-dialog';
 import { commandForm, prefill } from '../ui/forms';
 import { toast } from '../ui/toast';
+
+const REPLACES_PROJECT = new Set(['file.open', 'file.newProject', 'file.closeProject', 'file.openRecent', 'file.openDemoProject', 'templates.create']);
 
 export type ToolId =
   | 'selection' | 'hand' | 'zoom' | 'rotation' | 'orbit' | 'pan3d' | 'dolly' | 'panBehind'
@@ -140,7 +143,22 @@ export class Ctx {
     this.ui.emit('tool', t);
   }
 
+  async keepChanges(): Promise<boolean> {
+    const st = this.store.state;
+    if (!st?.dirty) return true;
+    const name = st.path ? st.path.split(/[\\/]/).pop() ?? 'Untitled Project' : 'Untitled Project';
+    const choice = await askSaveChanges(name);
+    if (choice === 'cancel') return false;
+    if (choice === 'save') return (await this.invoke('file.save')) !== undefined;
+    return true;
+  }
+
   async run<T = unknown>(command: string, params: Record<string, unknown> = {}, quiet = false): Promise<T | undefined> {
+    if (REPLACES_PROJECT.has(command) && !(await this.keepChanges())) return undefined;
+    return this.runChecked<T>(command, params, quiet);
+  }
+
+  private async runChecked<T = unknown>(command: string, params: Record<string, unknown>, quiet = false): Promise<T | undefined> {
     try {
       return await this.client.exec<T>(command, params);
     } catch (e) {
@@ -160,6 +178,7 @@ export class Ctx {
 
   async invoke(command: string, params: Record<string, unknown> | null = null): Promise<unknown> {
     if (!command) return undefined;
+    if (REPLACES_PROJECT.has(command) && !(await this.keepChanges())) return undefined;
     const p: Record<string, unknown> = { ...(params || {}) };
     const empty = Object.keys(p).length === 0;
     const picker = PICKERS[command];
@@ -173,15 +192,15 @@ export class Ctx {
       if (importSpec) {
         const r = await commandForm(importSpec, { ...p, importAs: 'footage' });
         if (!r) return undefined;
-        return this.run(command, { ...r.params, [picker.key]: p[picker.key] });
+        return this.runChecked(command, { ...r.params, [picker.key]: p[picker.key] });
       }
-      return this.run(command === 'file.save' ? 'file.saveAs' : command, p);
+      return this.runChecked(command === 'file.save' ? 'file.saveAs' : command, p);
     }
     const spec = this.specs.get(command);
     if (empty && spec && FORM_FIRST.has(command)) {
       const r = await commandForm(spec, prefill(command, this.store.state));
       if (!r) return undefined;
-      return this.run(command, r.params);
+      return this.runChecked(command, r.params);
     }
     if (command === 'renderQueue.render' && p.wait === undefined) {
       p.wait = false;
@@ -193,7 +212,7 @@ export class Ctx {
       const msg = e instanceof RpcFailure ? e.message : String(e);
       if (spec && /invalid parameters|missing|required|needs/i.test(msg) && spec.params && spec.params !== '{}') {
         const r = await commandForm(spec, { ...prefill(command, this.store.state), ...p });
-        if (r) return this.run(command, r.params);
+        if (r) return this.runChecked(command, r.params);
         return undefined;
       }
       toast(msg, 'error');
