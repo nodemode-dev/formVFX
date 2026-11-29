@@ -811,9 +811,58 @@ fn encoders() -> &'static String {
     E.get_or_init(|| Command::new(media::tool("ffmpeg")).args(["-hide_banner", "-encoders"]).output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default())
 }
 
+const H264_ENCODERS: [&str; 7] = ["libx264", "h264_videotoolbox", "h264_mf", "libopenh264", "h264_nvenc", "h264_qsv", "h264_amf"];
+const HEVC_ENCODERS: [&str; 6] = ["libx265", "hevc_videotoolbox", "hevc_mf", "hevc_nvenc", "hevc_qsv", "hevc_amf"];
+const AV1_ENCODERS: [&str; 3] = ["libsvtav1", "libaom-av1", "librav1e"];
+
+fn first_listed(listing: &str, names: &[&'static str]) -> Option<&'static str> {
+    names.iter().copied().find(|n| listing.lines().any(|l| l.split_whitespace().nth(1) == Some(*n)))
+}
+
 fn av1_encoder() -> Option<&'static str> {
-    let e = encoders();
-    ["libsvtav1", "libaom-av1", "librav1e"].into_iter().find(|n| e.contains(n))
+    first_listed(encoders(), &AV1_ENCODERS)
+}
+
+fn file_id(path: &Path) -> Option<String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let m = std::fs::metadata(path).ok()?;
+        Some(format!("{}:{}", m.dev(), m.ino()))
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::canonicalize(path).ok().map(|c| c.to_string_lossy().to_lowercase())
+    }
+}
+
+fn used_files(project: &Project) -> Vec<(String, String)> {
+    let mut out = vec![];
+    for it in &project.items {
+        let ItemKind::Footage(f) = &it.kind else { continue };
+        let proxy = it.proxy.as_ref().map(|p| &p.footage);
+        for f in std::iter::once(f).chain(proxy) {
+            for p in std::iter::once(&f.path).chain(f.sequence.iter()).filter(|p| !p.is_empty()) {
+                if let Some(id) = file_id(Path::new(p)) {
+                    out.push((id, p.clone()));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn source_at(used: &[(String, String)], output: &str) -> Option<String> {
+    let id = file_id(Path::new(output))?;
+    used.iter().find(|(u, _)| *u == id).map(|(_, p)| p.clone())
+}
+
+fn overwrites_source(path: &str, src: &str) -> String {
+    format!("{path} is footage this project uses ({src}); choose another output file")
+}
+
+fn bitrate_kbps(w: usize, h: usize, fps: f64, q: f64, bits_per_pixel: f64) -> u64 {
+    ((w * h) as f64 * fps.max(1.0) * bits_per_pixel * (0.35 + 0.65 * q) / 1000.0).round().max(500.0) as u64
 }
 
 fn ext80(v: f64) -> [u8; 10] {
@@ -955,6 +1004,7 @@ struct Writer {
     sink: Sink,
     skip_existing: bool,
     wav: Option<PathBuf>,
+    used: Vec<(String, String)>,
 }
 
 impl Writer {
@@ -1016,6 +1066,10 @@ impl Writer {
                 for t in tries {
                     if let Some(dir) = t {
                         path = Path::new(dir).join(Path::new(&path).file_name().unwrap_or_default()).to_string_lossy().to_string();
+                    }
+                    if let Some(src) = source_at(&self.used, &path) {
+                        last = overwrites_source(&path, &src);
+                        continue;
                     }
                     let r = write_still(&self.m, &shown, &path, premul);
                     match r {
@@ -1097,7 +1151,8 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
     if let Some(dir) = Path::new(&path).parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let mut wr = Writer { m: m.clone(), path: path.clone(), proc, bg, sink: Sink::Seq, skip_existing, wav: None };
+    let used = used_files(project);
+    let mut wr = Writer { m: m.clone(), path: path.clone(), proc, bg, sink: Sink::Seq, skip_existing, wav: None, used: vec![] };
     let has_audio = audio::comp_has_audio(project, comp_id);
     let wants_audio = match m.audio.as_str() {
         "off" => false,
@@ -1105,6 +1160,11 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
         _ => has_audio,
     };
     let mono = m.audio_channels == "mono";
+    if is_seq(&m.format) {
+        wr.used = used;
+    } else if let Some(src) = source_at(&used, &path) {
+        return Err(overwrites_source(&path, &src));
+    }
     if is_audio(&m.format) {
         let frames = ((span.1 - span.0) * m.sample_rate as f64) as usize;
         let pcm = audio::mix_comp(project, media, comp_id, span.0, frames, m.sample_rate);
@@ -1162,13 +1222,20 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
     };
     match m.format.as_str() {
         "h264" => {
-            cmd.args(["-vf", &pad, "-c:v", "libx264", "-preset", "medium"]);
-            rate(&mut cmd, 14.0, 32.0);
+            let enc = first_listed(encoders(), &H264_ENCODERS).ok_or("this FFmpeg has no H.264 encoder (libx264, h264_videotoolbox, h264_mf, libopenh264, h264_nvenc, h264_qsv or h264_amf)")?;
+            cmd.args(["-vf", &pad, "-c:v", enc]);
+            if enc == "libx264" {
+                cmd.args(["-preset", "medium"]);
+                rate(&mut cmd, 14.0, 32.0);
+            } else {
+                let kbps = if m.bitrate > 0 { m.bitrate as u64 } else { bitrate_kbps(w2, h2, fps, q, 0.15) };
+                cmd.args(["-b:v", &format!("{kbps}k"), "-maxrate", &format!("{}k", kbps * 3 / 2), "-bufsize", &format!("{}k", kbps * 2)]);
+            }
             cmd.args(["-pix_fmt", "yuv420p", "-movflags", "+faststart"]);
-            if m.profile == "high" {
+            if m.profile == "high" && enc != "libopenh264" {
                 cmd.args(["-profile:v", "high"]);
             }
-            if interlaced {
+            if interlaced && enc == "libx264" {
                 cmd.args(["-flags", "+ildct+ilme"]);
             }
             if wr.wav.is_some() {
@@ -1176,9 +1243,19 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
             }
         }
         "hevc" => {
-            cmd.args(["-vf", &pad, "-c:v", "libx265"]);
-            rate(&mut cmd, 16.0, 34.0);
-            cmd.args(["-pix_fmt", if deep { "yuv420p10le" } else { "yuv420p" }, "-tag:v", "hvc1"]);
+            let enc = first_listed(encoders(), &HEVC_ENCODERS).ok_or("this FFmpeg has no HEVC encoder (libx265, hevc_videotoolbox, hevc_mf, hevc_nvenc, hevc_qsv or hevc_amf)")?;
+            cmd.args(["-vf", &pad, "-c:v", enc]);
+            if enc == "libx265" {
+                rate(&mut cmd, 16.0, 34.0);
+            } else {
+                let kbps = if m.bitrate > 0 { m.bitrate as u64 } else { bitrate_kbps(w2, h2, fps, q, 0.1) };
+                cmd.args(["-b:v", &format!("{kbps}k"), "-maxrate", &format!("{}k", kbps * 3 / 2), "-bufsize", &format!("{}k", kbps * 2)]);
+            }
+            let ten_bit = match enc {
+                "libx265" => "yuv420p10le",
+                _ => "p010le",
+            };
+            cmd.args(["-pix_fmt", if deep { ten_bit } else { "yuv420p" }, "-tag:v", "hvc1"]);
             if wr.wav.is_some() {
                 aac(&mut cmd);
             }
@@ -1425,4 +1502,37 @@ fn write_log(it: &RenderItem, cname: &str, lines: &[String], err: Option<&str>) 
     }
     let safe: String = cname.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { '_' }).collect();
     let _ = std::fs::write(dir.join(format!("{safe} Render Log.txt")), text);
+}
+
+#[cfg(test)]
+mod encoder_tests {
+    use super::*;
+
+    const LGPL_MAC: &str = " V....D h264_videotoolbox    VideoToolbox H.264 Encoder (codec h264)\n V....D hevc_videotoolbox    VideoToolbox H.265 Encoder (codec hevc)\n V....D libvpx-vp9           libvpx VP9 (codec vp9)\n A....D aac                  AAC (Advanced Audio Coding)\n";
+    const FULL: &str = " V....D libx264              libx264 H.264 / AVC (codec h264)\n V....D libx264rgb           libx264 H.264 RGB (codec h264)\n V....D h264_videotoolbox    VideoToolbox H.264 Encoder (codec h264)\n V....D libx265              libx265 H.265 / HEVC (codec hevc)\n";
+
+    #[test]
+    fn h264_and_hevc_fall_back_to_an_encoder_the_ffmpeg_has() {
+        assert_eq!(first_listed(FULL, &H264_ENCODERS), Some("libx264"));
+        assert_eq!(first_listed(FULL, &HEVC_ENCODERS), Some("libx265"));
+        assert_eq!(first_listed(LGPL_MAC, &H264_ENCODERS), Some("h264_videotoolbox"));
+        assert_eq!(first_listed(LGPL_MAC, &HEVC_ENCODERS), Some("hevc_videotoolbox"));
+        assert_eq!(first_listed(LGPL_MAC, &AV1_ENCODERS), None);
+        assert_eq!(first_listed("", &H264_ENCODERS), None);
+    }
+
+    #[test]
+    fn an_encoder_name_matches_only_as_a_whole_word() {
+        let listing = " V....D libx264rgb           libx264 H.264 RGB (codec h264)\n";
+        assert_eq!(first_listed(listing, &H264_ENCODERS), None);
+    }
+
+    #[test]
+    fn the_bitrate_follows_size_rate_and_quality() {
+        let low = bitrate_kbps(1920, 1080, 30.0, 0.0, 0.15);
+        let high = bitrate_kbps(1920, 1080, 30.0, 1.0, 0.15);
+        assert!(low < high);
+        assert!(bitrate_kbps(16, 16, 1.0, 0.5, 0.15) >= 500);
+        assert!(bitrate_kbps(3840, 2160, 30.0, 0.8, 0.15) > bitrate_kbps(1920, 1080, 30.0, 0.8, 0.15));
+    }
 }

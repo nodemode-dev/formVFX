@@ -126,7 +126,7 @@ export class NativeMenus {
             await api.PredefinedMenuItem.new({ item: 'HideOthers' }),
             await api.PredefinedMenuItem.new({ item: 'ShowAll' }),
             await sep(),
-            await api.PredefinedMenuItem.new({ item: 'Quit' }),
+            await item(`Quit ${this.appName}`, 'Cmd+Q', true, undefined, () => void this.ctx.invoke('app.quit')),
           ] as never[],
         }),
       ];

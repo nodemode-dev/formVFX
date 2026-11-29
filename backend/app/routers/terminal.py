@@ -79,7 +79,7 @@ async def open_claude(request: Request) -> dict:
     try:
         session = await _off(terminals.open_claude, _base(request), str(body.get("prompt") or ""), str(body.get("resume") or ""), cols, rows)
         return session.describe()
-    except terminals.NotInstalled as e:
+    except (terminals.NotInstalled, ValueError) as e:
         raise HTTPException(400, str(e)) from e
 
 

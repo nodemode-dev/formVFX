@@ -1,3 +1,4 @@
+import contextlib
 import os
 import shutil
 import socket
@@ -48,8 +49,8 @@ def free_port():
         return s.getsockname()[1]
 
 
-@pytest.fixture(scope="module")
-def engine():
+@contextlib.contextmanager
+def started_engine():
     assert (DIST / "index.html").is_file(), f"build the window first: {DIST} has no index.html (npm run build)"
     port = free_port()
     sandbox = Path(tempfile.mkdtemp(prefix=f"{APP_ID}-window-"))
@@ -80,6 +81,18 @@ def engine():
     except subprocess.TimeoutExpired:
         proc.kill()
     shutil.rmtree(sandbox, ignore_errors=True)
+
+
+@pytest.fixture(scope="module")
+def engine():
+    with started_engine() as base:
+        yield base
+
+
+@pytest.fixture
+def own_engine():
+    with started_engine() as base:
+        yield base
 
 
 def ignored(url):
@@ -115,3 +128,37 @@ def test_window_loads_throttled_without_shift_errors_or_refusals(engine, path):
     assert not failed, f"failed requests: {failed}"
     assert not errors, f"console errors: {errors}"
     assert cls <= CLS_LIMIT, f"layout shift {cls}: {shifts}"
+
+
+
+def post(base, path, body, extra=None):
+    import json
+
+    req = urllib.request.Request(base + path, data=json.dumps(body).encode(), method="POST", headers={"x-formvfx-local": "1", "content-type": "application/json", **(extra or {})})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read().decode("utf-8") or "null")
+
+
+def test_new_project_asks_before_unsaved_changes_are_replaced(own_engine):
+    engine = own_engine
+    from playwright.sync_api import sync_playwright
+
+    key = post(engine, "/api/window/key", {})["key"]
+    run = lambda command, params: post(engine, "/api/rpc", {"jsonrpc": "2.0", "id": 1, "method": "command.execute", "params": {"command": command, "params": params}}, {"x-formvfx-window-key": key})["result"]
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.add_init_script(f"window.__FORMVFX_WINDOW_KEY = {key!r};")
+        page.goto(engine + "/", wait_until="load", timeout=120_000)
+        page.wait_for_load_state("networkidle", timeout=120_000)
+        run("comp.new", {"name": "Unsaved work"})
+        page.wait_for_timeout(1000)
+        page.keyboard.press("Meta+Alt+N" if sys.platform == "darwin" else "Control+Alt+N")
+        dialog = page.locator(".cv-savechanges")
+        dialog.wait_for(state="visible", timeout=10_000)
+        dialog.get_by_role("button", name="Cancel").click()
+        page.wait_for_timeout(500)
+        summary = run("project.summary", {})
+        browser.close()
+    assert summary["dirty"] is True
+    assert "Unsaved work" in [i["name"] for i in summary["items"]]

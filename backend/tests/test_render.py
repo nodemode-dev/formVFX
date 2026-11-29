@@ -217,3 +217,33 @@ def test_a_background_render_keeps_its_results_for_polling(core, tmp_path):
         time.sleep(0.05)
     assert finished and finished[0]["ok"] is True, listing
     assert len(list(tmp_path.glob("f_*.png"))) == FRAMES
+
+
+@needs_ffmpeg
+def test_a_render_never_writes_over_footage_the_project_uses(core, tmp_path):
+    build(core)
+    source = tmp_path / "voice.wav"
+    queue(core, "wav", source)
+    before = source.read_bytes()
+    core.run("file.import", paths=[str(source)])
+    alias = tmp_path / "alias.wav"
+    alias.symlink_to(source)
+    spellings = [source, alias, tmp_path / "sub" / ".." / "voice.wav"]
+    if (tmp_path / "VOICE.wav").exists():
+        spellings.append(tmp_path / "VOICE.wav")
+    for output in spellings:
+        result = queue(core, "wav", output)
+        assert source.read_bytes() == before, output
+        assert "footage this project uses" in json.dumps(result), output
+
+
+@needs_ffmpeg
+def test_an_image_sequence_render_never_writes_over_frames_the_project_uses(core, tmp_path):
+    build(core)
+    queue(core, "png", tmp_path / "plate_[#####].png")
+    frame = tmp_path / "plate_00002.png"
+    before = frame.read_bytes()
+    core.run("file.import", paths=[str(frame)])
+    result = queue(core, "png", tmp_path / "plate_[#####].png")
+    assert frame.read_bytes() == before
+    assert "footage this project uses" in json.dumps(result)

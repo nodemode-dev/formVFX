@@ -19,8 +19,9 @@ import { TimelinePanel } from '../panels/timeline';
 import { TrackerPanel } from '../panels/tracker';
 import { editTarget, trackerOptions } from '../panels/tracker-controls';
 import { ViewerPanel } from '../panels/viewer';
-import { askSaveChanges, Dialog } from '../ui/dialogs';
+import { Dialog } from '../ui/dialogs';
 import { buildDemo, DEMO_NAMES, DEMOS, type DemoId } from './demos';
+import { guardWindowClose, quit } from './leave';
 import { Dock, WORKSPACES } from '../ui/dock';
 import { el, q, revealApp, setClass, setText } from '../ui/dom';
 import { HomeScreen, HOME_PRESETS } from '../ui/home';
@@ -232,6 +233,7 @@ class App {
     ctx.ui.on('showPanel', (id) => this.showPanel(id));
     ctx.ui.on('focusPanel', (id) => this.dock.focus(id));
     ctx.start();
+    guardWindowClose(ctx);
     this.formext.onChange = () => {
       this.extPanel?.render();
       this.native?.schedule(0);
@@ -595,7 +597,7 @@ class App {
         ctx.ui.emit('find', String(params.query ?? ''));
         return;
       case 'app.quit':
-        window.close();
+        void quit(ctx);
         return;
       case 'playback.toggle':
         void ctx.playback.toggle();
@@ -675,13 +677,7 @@ class App {
 
   private async openDemo(id: DemoId): Promise<void> {
     if (this.demoBusy || !DEMOS.some((dm) => dm.id === id)) return;
-    const st = ctx.store.state;
-    if (st?.dirty) {
-      const name = st.path ? st.path.split(/[\\/]/).pop() ?? 'Untitled Project' : 'Untitled Project';
-      const choice = await askSaveChanges(name);
-      if (choice === 'cancel') return;
-      if (choice === 'save' && (await ctx.invoke('file.save')) === undefined) return;
-    }
+    if (!(await ctx.keepChanges())) return;
     this.demoBusy = true;
     toast(`Opening the ${DEMO_NAMES[id]} demo...`);
     try {

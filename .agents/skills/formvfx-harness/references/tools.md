@@ -37,10 +37,11 @@ Note: read-only.
 
 ## execute
 
-Runs one formvfx command by id with its parameters (see describe_command) and returns its result. Undoable commands are one step in the person's History.
+Runs one formvfx command by id with its parameters (see describe_command) and returns its result. Undoable commands are one step in the person's History. Commands that replace the open project (file.newProject, file.open, file.closeProject, file.openRecent, file.openDemoProject, templates.create) refuse while it has unsaved changes unless discard is true.
 
 - `command`: string; required
 - `params`: object; The command's parameters.
+- `discard`: boolean; default false; replace an open project that has unsaved changes
 
 ## batch
 
@@ -49,6 +50,7 @@ Runs several commands as one undo step. Each step is {command, params}; a string
 - `steps`: array; required
 - `label`: string
 - `atomic`: boolean; default true
+- `discard`: boolean; default false; replace an open project that has unsaved changes
 
 ## get_comp
 
@@ -217,10 +219,11 @@ Live Link: another app (formcut, an editor, a script) uses a composition as a li
 
 ## project
 
-Project files: new, open (path), save (path for the first save), saveAs (path), close. formvfx projects are .fvxproj JSON; projects saved as .ecproj by earlier formvfx releases open as imports.
+Project files: new, open (path), save (path for the first save), saveAs (path), close. formvfx projects are .fvxproj JSON; projects saved as .ecproj by earlier formvfx releases open as imports. new, open, close and demo replace the open project and clear its undo history, so they refuse while it has unsaved changes: save first, or pass discard: true only when the person agreed to lose them.
 
 - `action`: string (new | open | save | saveAs | close | demo); required
 - `path`: string
+- `discard`: boolean; default false; replace an open project that has unsaved changes
 
 Note: replaces or removes.
 

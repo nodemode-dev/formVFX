@@ -108,7 +108,7 @@ class _Side:
 
         engine = failed = None
         try:
-            engine = native.module().Engine()
+            engine = native.module().Engine(recent=False)
         except BaseException as exc:
             failed = exc
         while True:
