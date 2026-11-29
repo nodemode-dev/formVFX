@@ -128,3 +128,34 @@ def test_the_render_tool_renders_in_the_background_and_reports_the_output(client
     body = json.loads(result["content"][0]["text"])
     assert body["result"]["results"][0]["ok"] is True, body
     assert len(list(tmp_path.glob("t_*.png"))) == 5
+
+
+def test_the_project_tool_keeps_unsaved_changes_unless_told_to_discard(client, tmp_path):
+    token = {TOKEN_HEADER: inapp_token()}
+    call = lambda name, args: client.post(MCP_PATH, json={"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": {"name": name, "arguments": args}}, headers=token).json()["result"]
+    saved = tmp_path / "kept.fvxproj"
+    assert not call("project", {"action": "new", "discard": True}).get("isError")
+    assert not call("project", {"action": "saveAs", "path": str(saved)}).get("isError")
+    assert not call("execute", {"command": "comp.new", "params": {"name": "Unsaved work"}}).get("isError")
+    for args in ({"action": "new"}, {"action": "close"}, {"action": "demo"}, {"action": "open", "path": str(saved)}):
+        refused = call("project", args)
+        assert refused.get("isError"), args
+        assert "unsaved changes" in refused["content"][0]["text"]
+    status = json.loads(call("status", {})["content"][0]["text"])
+    assert "Unsaved work" in [c["name"] for c in status["project"]["compositions"]]
+    assert not call("project", {"action": "open", "path": str(saved), "discard": True}).get("isError")
+    status = json.loads(call("status", {})["content"][0]["text"])
+    assert status["project"]["unsaved"] is False
+    assert "Unsaved work" not in [c["name"] for c in status["project"]["compositions"]]
+
+
+def test_a_default_render_output_never_replaces_an_earlier_render(tmp_path):
+    from app.agent.tools import _unused_render_path
+
+    assert _unused_render_path(tmp_path, "Main", "mp4") == tmp_path / "Main.mp4"
+    (tmp_path / "Main.mp4").write_bytes(b"earlier")
+    assert _unused_render_path(tmp_path, "Main", "mp4") == tmp_path / "Main 2.mp4"
+    (tmp_path / "Main 2.mp4").write_bytes(b"earlier")
+    assert _unused_render_path(tmp_path, "Main", "mp4") == tmp_path / "Main 3.mp4"
+    (tmp_path / "Seq_00001.png").write_bytes(b"frame")
+    assert _unused_render_path(tmp_path, "Seq", "png") == tmp_path / "Seq 2.png"

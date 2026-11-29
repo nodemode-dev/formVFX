@@ -217,10 +217,11 @@ Live Link: another app (formcut, an editor, a script) uses a composition as a li
 
 ## project
 
-Project files: new, open (path), save (path for the first save), saveAs (path), close. formvfx projects are .fvxproj JSON; projects saved as .ecproj by earlier formvfx releases open as imports.
+Project files: new, open (path), save (path for the first save), saveAs (path), close. formvfx projects are .fvxproj JSON; projects saved as .ecproj by earlier formvfx releases open as imports. new, open, close and demo replace the open project and clear its undo history, so they refuse while it has unsaved changes: save first, or pass discard: true only when the person agreed to lose them.
 
 - `action`: string (new | open | save | saveAs | close | demo); required
 - `path`: string
+- `discard`: boolean; default false; new, open, close, demo: replace a project that has unsaved changes
 
 Note: replaces or removes.
 

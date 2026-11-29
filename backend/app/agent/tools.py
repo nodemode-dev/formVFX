@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import glob
 import json
 import struct
 import zlib
@@ -52,6 +53,7 @@ GUIDES = {
 }
 
 RENDER_WAIT_SECONDS = 600
+REPLACING_ACTIONS = ("new", "open", "close", "demo")
 RENDER_NEXT = "The render runs in the engine, independent of this call: call wait {timeout} until it is done, or execute renderQueue.list for progress and renderQueue.stop to cancel."
 PROMPTS = [{"name": "workflow", "title": "How to build in formvfx", "description": "The loop for compositions, layers, animation, effects, looking at the result and rendering.", "arguments": []}]
 
@@ -109,8 +111,8 @@ TOOLS = [
           {"comp": _COMP, "format": {"type": "string", "default": "h264"}, "output": {"type": "string"}, "wait": {"type": "boolean", "default": True}}),
     _tool("dynamic_link", "Live Link: another app (formcut, an editor, a script) uses a composition as a live clip with no render. export writes a .fvxlink descriptor beside the saved project (or at path) naming the project, the comp and the frame and audio URLs; the editor fetches GET /api/link/frame.png?project=&comp=&time= and /api/link/audio with the x-formvfx-local: 1 header, so every saved change shows up on its next frame (the open project serves its unsaved state too). info reads a comp's size, rate and duration from any saved project file, and frame renders one of its frames, both without opening that project in the window. Links survive a moved or renamed project (found again by its project id or file name beside the .fvxlink, in the project's old folder or among recent projects) and a renumbered comp (found again by name). check reads a .fvxlink (path), reports whether it resolves, was relinked, or was written by a newer formvfx, and with write: true rewrites it to the new location; render renders the linked comp to a movie beside the project (Render and Replace for the editor); status lists the projects being served and the recent link requests.",
           {"action": {"type": "string", "enum": ["export", "info", "frame", "check", "render", "status"]}, "project": {"type": "string", "description": "absolute project path, .fvxproj or .ecproj (default the open project)"}, "comp": _COMP, "path": {"type": "string", "description": "export: where to write the .fvxlink; check and render: the .fvxlink to read"}, "write": {"type": "boolean", "default": False}, "format": {"type": "string", "enum": ["prores", "h264", "hevc", "webm"], "default": "prores"}, "output": {"type": "string"}, "time": _TIME, "max_size": {"type": "integer", "minimum": 64, "maximum": 2048, "default": 960}}, ["action"]),
-    _tool("project", "Project files: new, open (path), save (path for the first save), saveAs (path), close. formvfx projects are .fvxproj JSON; projects saved as .ecproj by earlier formvfx releases open as imports.",
-          {"action": {"type": "string", "enum": ["new", "open", "save", "saveAs", "close", "demo"]}, "path": {"type": "string"}}, ["action"], destructive=True),
+    _tool("project", "Project files: new, open (path), save (path for the first save), saveAs (path), close. formvfx projects are .fvxproj JSON; projects saved as .ecproj by earlier formvfx releases open as imports. new, open, close and demo replace the open project and clear its undo history, so they refuse while it has unsaved changes: save first, or pass discard: true only when the person agreed to lose them.",
+          {"action": {"type": "string", "enum": ["new", "open", "save", "saveAs", "close", "demo"]}, "path": {"type": "string"}, "discard": {"type": "boolean", "default": False, "description": "new, open, close, demo: replace a project that has unsaved changes"}}, ["action"], destructive=True),
     _tool("import_files", "Imports footage, images, audio, PSD, SVG, PDF, Lottie or 3D models (absolute paths) into the project; addToComp also places them in the active composition.",
           {"paths": {"type": "array", "items": {"type": "string"}, "minItems": 1}, "addToComp": {"type": "boolean", "default": False}}, ["paths"]),
     _tool("run_script", "Runs a JavaScript program against the project (app.project, items.addComp, CompItem, layers.addSolid/addText/addNull/addShape, layer.property('Transform').property('Position').setValueAtTime(t, v), effects through property('Effects').addProperty, File, app.settings, ScriptUI windows). The whole script is one undo step. Returns {ok, result, output (writeLn, alert and $.writeln), error: {message, line}}.", {"code": {"type": "string"}}, ["code"]),
@@ -130,6 +132,17 @@ READ_ONLY = {t["name"] for t in TOOLS if t["annotations"]["readOnlyHint"]}
 def text(value: Any) -> dict:
     body = value if isinstance(value, str) else json.dumps(value, indent=1, ensure_ascii=False)
     return {"content": [{"type": "text", "text": body}]}
+
+
+def _unused_render_path(folder: Path, stem: str, ext: str) -> Path:
+    def taken(name: str) -> bool:
+        return (folder / f"{name}.{ext}").exists() or any(folder.glob(f"{glob.escape(name)}_[0-9]*.{ext}"))
+
+    name, n = stem, 1
+    while taken(name):
+        n += 1
+        name = f"{stem} {n}"
+    return folder / f"{name}.{ext}"
 
 
 def fail(message: str) -> dict:
@@ -419,7 +432,7 @@ async def _call(name: str, a: dict, source: str) -> dict:
             ci = await ex("comp.info", _comp_param(a), source)
             ext = {"h264": "mp4", "hevc": "mp4", "av1": "mp4", "prores": "mov", "webm": "webm", "gif": "gif", "png": "png", "jpeg": "jpg", "tiff": "tif", "exr": "exr", "wav": "wav", "aiff": "aif"}.get(fmt, "mp4")
             safe = "".join(ch if ch.isalnum() or ch in "-_ " else "_" for ch in str(ci.get("name") or "render")).strip() or "render"
-            output = str(ensure() / "renders" / f"{safe}.{ext}")
+            output = str(_unused_render_path(ensure() / "renders", safe, ext))
         params["output"] = output
         added = await ex("renderQueue.add", params, source)
         started = await ex("renderQueue.render", {"wait": False}, source)
@@ -434,6 +447,10 @@ async def _call(name: str, a: dict, source: str) -> dict:
         p = {"path": path} if path else {}
         if action in ("open", "saveAs") and not path:
             return fail(f"{action} needs an absolute path")
+        if action in REPLACING_ACTIONS and not a.get("discard"):
+            summary = await ex("project.summary", {}, source)
+            if summary.get("dirty"):
+                return fail(f"The open project has unsaved changes, and {action} would replace it with no undo. Save it first (project save), or pass discard: true if the person agreed to lose the changes.")
         return text({"result": await ex(cmd, p, source), "revision": host.revision})
     if name == "import_files":
         p = {"paths": a.get("paths") or []}
