@@ -20,7 +20,9 @@ Window > Chat with Claude (Alt+Cmd or Ctrl+J) opens a chat that answers in forma
 
 ## The tools
 
-`status`, `list_commands`, `describe_command`, `execute`, `batch`, `get_comp`, `get_layer`, `get_property`, `set_property`, `set_keyframes`, `apply_effect`, `list_effects`, `text_preset`, `shapes_from_svg`, `planar_track`, `object_matte`, `render_frame`, `contact_sheet`, `render`, `dynamic_link`, `project`, `import_files`, `history`, `ui`, `wait`, `run_script`, `guide`, `extensions_list`, `extension_command`. The full reference is `.claude/skills/formvfx-harness/references/tools.md`.
+`status`, `list_commands`, `describe_command`, `execute`, `batch`, `get_comp`, `get_layer`, `get_property`, `set_property`, `set_keyframes`, `apply_effect`, `list_effects`, `text_preset`, `shapes_from_svg`, `planar_track`, `object_matte`, `render_frame`, `contact_sheet`, `render`, `dynamic_link`, `project`, `import_files`, `history`, `ui`, `wait`, `run_script`, `guide`, `extensions_list`, `extension_command`, `comfy_status`, `comfy_workflows`, `comfy_run`, `comfy_job`. The full reference is `.claude/skills/formvfx-harness/references/tools.md`.
+
+The four `comfy_` tools drive the Generate with Comfy panel's loop against the ComfyUI server saved in the panel's address field. `comfy_status`, `comfy_workflows` and `comfy_job` only read and never ask; `comfy_run` asks once in the formvfx window like any change, sends the selected layer over the work area (or the layers and frame ranges it is given), and returns a job to follow with `comfy_job` until it is done, failed or cancelled. A finished job has landed footage above the source layer as one undo step. No tool takes a server address or a file path, so an agent cannot point formvfx at another server or send a file from disk; `guide comfy` explains the loop.
 
 ## Command line
 

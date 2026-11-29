@@ -78,7 +78,7 @@
 <table>
   <tr>
     <td width="33%" valign="top"><h4>306 effects</h4>Keying · Color Grade · OCIO transforms · Blur and Sharpen · Distort · Particles and simulations · 3D Channel passes · Cryptomatte · 13 audio effects</td>
-    <td width="33%" valign="top"><h4>Animate and build</h4>Text animators with 169 presets · Shape layers · Masks · Roto Paint · Puppet pins · 3D cameras and lights · Tracking and stabilizing · Expressions · Scripts · Render Queue</td>
+    <td width="33%" valign="top"><h4>Animate and build</h4>Text animators with 169 presets · Shape layers · Masks · Roto Paint · Puppet pins · 3D cameras and lights · Tracking and stabilizing · Expressions · Scripts · Render Queue · Generate with Comfy</td>
     <td width="33%" valign="top"><h4>Formats</h4>Opens: stills, image sequences, OpenEXR, PSD, PDF and .ai, Lottie, <code>.mogrt</code>, <code>.aep</code> · Saves: H.264, HEVC, AV1, ProRes 4444, WebM, GIF, PNG, TIFF, EXR, WAV · Native: <code>.fvxproj</code></td>
   </tr>
 </table>
@@ -107,6 +107,7 @@ Version 0.60.1 · Apache-2.0 · compositing engine: FormVFX's own, in Rust (`nat
 - **Engine:** `native/fvx-core` is the compositing engine, Rust with PyO3, loaded by the engine service as the `fvx_core` extension.
 - **Service:** a FastAPI engine service in `backend`, with the MCP server and the embedded terminal.
 - **Interface:** TypeScript and Vite in `frontend`, in 26 languages, with a Tauri 2 desktop shell in `src-tauri`.
+- **Generate with Comfy:** a panel and four agent tools send a layer to a ComfyUI server you run, through the Comfy-FormBridge-Suite pack, and bring the result back as footage layers above it; the engine service does the network work, and nothing leaves your machine except to the address you set.
 - **Color:** 8, 16 and 32-bit projects with colour management, OCIO and ACES.
 - **Tested:** backend and desktop-shell test suites under `backend/tests` and `frontend/tests`.
 
