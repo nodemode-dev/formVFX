@@ -30,6 +30,7 @@ pub struct Session {
     pub last_effect: Option<String>,
     pub effect_clip: Vec<crate::model::Group>,
     pub param_shortcuts: Vec<(String, String, Json)>,
+    pub private: bool,
 }
 
 fn store() -> PathBuf {
@@ -40,16 +41,33 @@ pub fn clock() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
 }
 
+fn stored_lists() -> (Vec<String>, Vec<String>) {
+    let j: Json = std::fs::read_to_string(store()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Json::Null);
+    let list = |k: &str| -> Vec<String> { j.get(k).and_then(Json::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).take(KEEP).collect()).unwrap_or_default() };
+    (list("projects"), list("footage"))
+}
+
 impl Session {
     pub fn load() -> Session {
-        let j: Json = std::fs::read_to_string(store()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Json::Null);
-        let list = |k: &str| -> Vec<String> { j.get(k).and_then(Json::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).take(KEEP).collect()).unwrap_or_default() };
-        Session { recent_projects: list("projects"), recent_footage: list("footage"), ..Session::default() }
+        let (recent_projects, recent_footage) = stored_lists();
+        Session { recent_projects, recent_footage, ..Session::default() }
     }
 
-    fn save(&self) {
+    fn change(&mut self, f: impl FnOnce(&mut Session)) {
+        if self.private {
+            f(self);
+            return;
+        }
+        (self.recent_projects, self.recent_footage) = stored_lists();
+        f(self);
         let _ = std::fs::create_dir_all(data_dir());
-        let _ = std::fs::write(store(), serde_json::to_string_pretty(&json!({"projects": self.recent_projects, "footage": self.recent_footage})).unwrap_or_default());
+        let body = serde_json::to_string_pretty(&json!({"projects": self.recent_projects, "footage": self.recent_footage})).unwrap_or_default();
+        static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let tmp = store().with_extension(format!("json.{}.{n}.tmp", std::process::id()));
+        if std::fs::write(&tmp, body).is_ok() && std::fs::rename(&tmp, store()).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
     }
 }
 
@@ -60,16 +78,16 @@ fn push(list: &mut Vec<String>, path: &str) {
 }
 
 pub fn note_project(e: &mut Engine, path: &str) {
-    push(&mut e.session.recent_projects, path);
     e.session.autosave.mark = clock();
-    e.session.save();
+    e.session.change(|s| push(&mut s.recent_projects, path));
 }
 
 pub fn note_footage(e: &mut Engine, paths: &[String]) {
-    for p in paths.iter().rev() {
-        push(&mut e.session.recent_footage, p);
-    }
-    e.session.save();
+    e.session.change(|s| {
+        for p in paths.iter().rev() {
+            push(&mut s.recent_footage, p);
+        }
+    });
 }
 
 fn pick(list: &[String], p: &Json, what: &str) -> Result<String, String> {
@@ -83,8 +101,7 @@ fn pick(list: &[String], p: &Json, what: &str) -> Result<String, String> {
 pub fn open_recent(e: &mut Engine, p: &Json) -> Res {
     let path = pick(&e.session.recent_projects, p, "projects")?;
     if !Path::new(&path).is_file() {
-        e.session.recent_projects.retain(|x| *x != path);
-        e.session.save();
+        e.session.change(|s| s.recent_projects.retain(|x| *x != path));
         return Err(format!("{path} is no longer there; it is taken off Open Recent"));
     }
     super::file::open(e, &json!({"path": path}))
@@ -93,24 +110,27 @@ pub fn open_recent(e: &mut Engine, p: &Json) -> Res {
 pub fn import_recent(e: &mut Engine, p: &Json) -> Res {
     let path = pick(&e.session.recent_footage, p, "footage")?;
     if !Path::new(&path).exists() {
-        e.session.recent_footage.retain(|x| *x != path);
-        e.session.save();
+        e.session.change(|s| s.recent_footage.retain(|x| *x != path));
         return Err(format!("{path} is no longer there; it is taken off Import Recent Footage"));
     }
     super::file::import(e, &json!({"paths": [path]}))
 }
 
 pub fn clear_recent(e: &mut Engine, _: &Json) -> Res {
-    let n = e.session.recent_projects.len();
-    e.session.recent_projects.clear();
-    e.session.save();
+    let mut n = 0;
+    e.session.change(|s| {
+        n = s.recent_projects.len();
+        s.recent_projects.clear();
+    });
     Ok(json!({"cleared": n}))
 }
 
 pub fn clear_recent_footage(e: &mut Engine, _: &Json) -> Res {
-    let n = e.session.recent_footage.len();
-    e.session.recent_footage.clear();
-    e.session.save();
+    let mut n = 0;
+    e.session.change(|s| {
+        n = s.recent_footage.len();
+        s.recent_footage.clear();
+    });
     Ok(json!({"cleared": n}))
 }
 
@@ -194,7 +214,14 @@ fn folder(e: &Engine) -> PathBuf {
 }
 
 fn stem(e: &Engine) -> String {
-    e.path.as_deref().and_then(|p| Path::new(p).file_stem()).and_then(|s| s.to_str()).unwrap_or("Untitled Project").to_string()
+    let name = e.path.as_deref().and_then(|p| Path::new(p).file_stem()).and_then(|s| s.to_str()).unwrap_or("Untitled Project");
+    let custom = pref(e, "autoSave.folder").as_str().is_some_and(|s| !s.trim().is_empty());
+    if !custom && e.path.is_some() {
+        return name.to_string();
+    }
+    let key = if e.project.uid.is_empty() { e.path.as_deref().unwrap_or("") } else { e.project.uid.as_str() };
+    let tag = key.bytes().fold(0x811c_9dc5_u32, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193));
+    format!("{name} {tag:08x}")
 }
 
 fn versions(e: &Engine) -> Vec<(u64, PathBuf)> {

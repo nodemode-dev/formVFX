@@ -29,8 +29,11 @@ pub struct Engine {
 #[pymethods]
 impl Engine {
     #[new]
-    fn new() -> Self {
-        Engine { e: engine::Engine::new(), gesture: 0 }
+    #[pyo3(signature = (recent = true))]
+    fn new(recent: bool) -> Self {
+        let mut e = engine::Engine::new();
+        e.session.private = !recent;
+        Engine { e, gesture: 0 }
     }
 
     fn execute(&mut self, py: Python<'_>, id: &str, params: &str) -> PyResult<String> {
