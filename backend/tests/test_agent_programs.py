@@ -132,26 +132,59 @@ def test_a_windows_npm_shim_for_a_program_runs_that_program(tmp_path):
     assert agent_lookup.start_argv([str(shim), "--version"], {"PATH": ""}, "win32") == [str(exe), "--version"]
 
 
-@pytest.mark.parametrize("word", ["two\nlines", "carriage\rreturn", "tab\tand\x7f", "50%", "%USERPROFILE%", 'say "hi"', "a&b", "x|y", "in<out", "up^", "(group)", "bang!"])
+CMD_REFUSED = ["two\nlines", "carriage\rreturn", "tab\tand", "del\x7f", "nul\x00", "esc\x1b", "50%", "%USERPROFILE%", 'say "hi"',
+               "a&b", "x|y", "in<out", "out>in", "up^", "(group)", "bang!"]
+
+
+@pytest.mark.parametrize("word", CMD_REFUSED + [f"fade in {c} out" for c in "&|<>^()!%\""])
 def test_the_windows_command_interpreter_gets_no_word_it_could_misread(tmp_path, word):
     from app.agent import agent_lookup
 
     batch = tmp_path / "agent.bat"
     batch.write_text("@echo off\r\n", encoding="utf-8")
-    with pytest.raises(agent_lookup.UnsafeArgument):
+    with pytest.raises(agent_lookup.UnsafeArgument, match="standard input or a file"):
         agent_lookup.start_argv([str(batch), "-p", word], {"COMSPEC": "cmd.exe"}, "win32")
 
 
-def test_the_windows_command_interpreter_still_takes_plain_and_quoted_words(tmp_path):
+def test_the_windows_command_interpreter_still_takes_plain_words(tmp_path):
     from app.agent import agent_lookup
 
     batch = tmp_path / "agent.bat"
     batch.write_text("@echo off\r\n", encoding="utf-8")
-    words = [str(batch), "-p", "fade in & out", "--flag", "", "C:/Program Files (x86)/x"]
+    words = [str(batch), "-p", "fade in and out", "--flag", "", "C:/Projects/title one.fvxproj"]
     assert agent_lookup.start_argv(words, {"COMSPEC": "cmd.exe"}, "win32") == ["cmd.exe", "/c", *words]
     other = tmp_path / "custom.cmd"
     other.write_text("@echo off\r\nrun.exe %*\r\n", encoding="utf-8")
     assert agent_lookup.start_argv([str(other), "plain"], {"COMSPEC": "cmd.exe"}, "win32") == ["cmd.exe", "/c", str(other), "plain"]
+
+
+def test_a_cmd_file_that_is_not_an_npm_shim_still_gets_the_strict_checks(tmp_path):
+    from app.agent import agent_lookup
+
+    other = tmp_path / "custom.cmd"
+    other.write_text("@echo off\r\nrun.exe %*\r\n", encoding="utf-8")
+    with pytest.raises(agent_lookup.UnsafeArgument):
+        agent_lookup.start_argv([str(other), "-p", "a & b"], {"COMSPEC": "cmd.exe"}, "win32")
+
+
+def test_an_npm_shim_with_a_missing_script_falls_back_to_the_strict_checks(tmp_path):
+    agent_lookup, _folder, shim, script = _shim(tmp_path, "cli.js")
+    script.unlink()
+    with pytest.raises(agent_lookup.UnsafeArgument):
+        agent_lookup.start_argv([str(shim), "-p", "50%"], {"COMSPEC": "cmd.exe", "PATH": ""}, "win32")
+    assert agent_lookup.start_argv([str(shim), "--version"], {"COMSPEC": "cmd.exe", "PATH": ""}, "win32") == ["cmd.exe", "/c", str(shim), "--version"]
+
+
+@pytest.mark.parametrize("folder", ["a&b", "up^", "bang!", "50%", "par(en)"])
+def test_a_batch_file_in_a_folder_the_command_interpreter_could_misread_is_refused(tmp_path, folder):
+    from app.agent import agent_lookup
+
+    place = tmp_path / folder
+    place.mkdir()
+    batch = place / "agent.bat"
+    batch.write_text("@echo off\r\n", encoding="utf-8")
+    with pytest.raises(agent_lookup.UnsafeArgument):
+        agent_lookup.start_argv([str(batch), "--version"], {"COMSPEC": "cmd.exe"}, "win32")
 
 
 @pytest.mark.parametrize("ending", [".CMD", ".bat.", ".cmd ", ".Bat::$DATA"])
@@ -164,11 +197,11 @@ def test_every_spelling_of_a_batch_file_goes_through_the_same_checks(tmp_path, e
         agent_lookup.start_argv([str(batch)[:-4] + ending, "-p", "a&b"], {"COMSPEC": "cmd.exe"}, "win32")
 
 
-@pytest.mark.parametrize("word", ["fade in & out", "two words", "plain&joined"])
+@pytest.mark.parametrize("word", ["fade in & out", "two words", "plain&joined", ""])
 def test_a_batch_file_in_a_folder_with_a_space_takes_only_words_that_need_no_quotes(tmp_path, word):
     from app.agent import agent_lookup
 
-    folder = tmp_path / "Program Files"
+    folder = tmp_path / "Program Files (x86)"
     folder.mkdir()
     batch = folder / "agent.bat"
     batch.write_text("@echo off\r\n", encoding="utf-8")

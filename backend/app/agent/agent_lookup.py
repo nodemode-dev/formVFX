@@ -366,6 +366,7 @@ class UnsafeArgument(ValueError):
 _SHIM_TARGET = re.compile(r'"%~?dp0%?\\?([^"%\r\n]+?\.(?:js|cjs|mjs|exe))"', re.I)
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _CMD_SPECIAL = frozenset('&|<>^()!')
+_CMD_TEXT = _CMD_SPECIAL | frozenset('%"')
 
 
 def shim_target(shim: str | os.PathLike, env: dict | None = None) -> list[str] | None:
@@ -406,19 +407,24 @@ def is_batch(program: str) -> bool:
 
 
 def cmd_safe(words: list[str]) -> list[str]:
-    """Words for `cmd.exe /c`, refused when one has a control character (a newline among them), a percent sign or a quote
-    mark, or a command interpreter character in a word that will not be quoted (only a word with a space or a tab is).
-    When the program path itself is quoted and more quote marks follow, `cmd /c` drops the first and the last quote mark of
-    the line, so then no word may need quotes or carry a command interpreter character."""
-    program_quoted = _quoted(words[0])
-    for i, word in enumerate(words):
-        quoted = _quoted(word)
-        special = bool(_CMD_SPECIAL & set(word))
-        if (_CONTROL.search(word) or "%" in word or '"' in word or (special and (program_quoted or not quoted))
-                or (program_quoted and i and quoted)):
-            raise UnsafeArgument("This text cannot be passed to the program through the Windows command interpreter (it has a line break, "
-                                 "a quote mark, a percent sign or one of & | < > ^ ( ) !, or the program's folder has a space). "
-                                 "Install the program's own .exe, or leave those out.")
+    """Words for `cmd.exe /c`. The batch file reads its arguments again (%*), and the command interpreter acts on
+    & | < > ^ ( ) ! % and quote marks even inside quotes, so any argument with one of them, or with a control character,
+    is refused whether or not it has a space. The program path may hold ( ) only when it is quoted (it has a space), and
+    then no argument may need quotes either, because `cmd /c` drops the first and the last quote mark of such a line."""
+    program = words[0]
+    program_quoted = _quoted(program)
+    allowed = frozenset("()") if program_quoted else frozenset()
+    if _CONTROL.search(program) or set(program) & (_CMD_SPECIAL - allowed) or "%" in program or '"' in program:
+        raise UnsafeArgument("This program cannot be started through the Windows command interpreter from its folder (the path "
+                             "has a control character, a quote mark, a percent sign or one of & | < > ^ ( ) !). "
+                             "Install the program's own .exe, or move it to a plain folder.")
+    for word in words[1:]:
+        if _CONTROL.search(word) or set(word) & _CMD_TEXT or (program_quoted and _quoted(word)):
+            raise UnsafeArgument("This text cannot be passed to the program through the Windows command interpreter (it has a "
+                                 "line break or other control character, a quote mark, a percent sign or one of & | < > ^ ( ) !, "
+                                 "or the program's folder has a space and the text needs quotes). Pass long text through standard "
+                                 "input or a file if the program takes it that way, install the program's own .exe, or leave "
+                                 "those characters out.")
     return words
 
 
