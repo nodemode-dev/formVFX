@@ -2,11 +2,11 @@
 
 Generated from the formvfx engine by `./formvfx agents sync`; do not edit by hand.
 
-The `formvfx` MCP server has 29 tools. `./formvfx mcp` serves them over stdio (it starts the engine when it is not running); the engine also serves them over Streamable HTTP at `http://127.0.0.1:8250/mcp`. The shell equivalents are in the last section.
+The `formvfx` MCP server has 33 tools. `./formvfx mcp` serves them over stdio (it starts the engine when it is not running); the engine also serves them over Streamable HTTP at `http://127.0.0.1:8250/mcp`. The shell equivalents are in the last section.
 
 ## Contents
 
-`status` `list_commands` `describe_command` `execute` `batch` `get_comp` `get_layer` `get_property` `set_property` `set_keyframes` `apply_effect` `list_effects` `text_preset` `shapes_from_svg` `planar_track` `object_matte` `render_frame` `contact_sheet` `render` `dynamic_link` `project` `import_files` `run_script` `history` `ui` `wait` `guide` `extensions_list` `extension_command`
+`status` `list_commands` `describe_command` `execute` `batch` `get_comp` `get_layer` `get_property` `set_property` `set_keyframes` `apply_effect` `list_effects` `text_preset` `shapes_from_svg` `planar_track` `object_matte` `render_frame` `contact_sheet` `render` `dynamic_link` `project` `import_files` `run_script` `history` `ui` `wait` `guide` `extensions_list` `extension_command` `comfy_status` `comfy_workflows` `comfy_run` `comfy_job`
 
 ## status
 
@@ -268,7 +268,7 @@ Note: read-only.
 
 ## guide
 
-formvfx know-how for agents: workflow, layers, animation, text, shapes, effects, masks, 3d, expressions, tracking, render, ui, extensions.
+formvfx know-how for agents: workflow, layers, animation, text, shapes, effects, masks, 3d, expressions, tracking, render, ui, extensions, comfy.
 
 - `topic`: string
 
@@ -290,9 +290,46 @@ Runs a command an extension contributes (ids from extensions_list) in the open f
 - `command`: string; required; The command id within the extension.
 - `args`: object; default {}; Arguments passed to the extension with the command.
 
+## comfy_status
+
+Whether the ComfyUI server saved in formvfx's settings answers and has the FormBridge pack: the address, whether the pack is installed, the contract, the server version and a plain message when something is missing. The address is the person's setting; it cannot be changed from here.
+
+- no parameters
+
+Note: read-only.
+
+## comfy_workflows
+
+The workflows the FormBridge pack offers on that ComfyUI server: id, title, task, media, the slots to fill (name, type, required, default, choices) and whether each is ready to run, with the missing nodes or models in plain words.
+
+- no parameters
+
+Note: read-only.
+
+## comfy_run
+
+Runs a FormBridge workflow on that ComfyUI server and lands the result in the project as footage above the source layer (one undo step; a matte output also becomes a track matte). Returns the job at once; follow it with comfy_job. slots holds the non-media values (prompt, seed, strength...). Media slots are filled from sources: {slotName: {layer, comp?, range?}} where range is [first frame, last frame] of the composition; leave sources out to use the selected layer and the composition's work area, as the ComfyUI panel does. The first plate is rendered from the project, so the project must be open.
+
+- `workflow`: string; required; A workflow id from comfy_workflows.
+- `slots`: object; Values for the non-media slots by slot name.
+- `sources`: object; Optional. For each media slot name, the layer to send.
+- `reuse`: boolean; default true; Let the server reuse an earlier identical result; false forces a fresh run.
+
+## comfy_job
+
+A ComfyUI job started by comfy_run in this formvfx session: its state (queued, running, done, failed, cancelled), progress, whether a preview exists, and once done the layers and footage that landed in the project. Poll it every few seconds until the state is done, failed or cancelled.
+
+- `job`: string; required; The job id comfy_run returned.
+
+Note: read-only.
+
 ## Guide topics
 
 The `guide` tool returns these texts.
+
+### comfy
+
+Generative workflows on the person's ComfyUI server through the FormBridge pack. comfy_status says whether the server answers and the pack is installed (if not, tell the person to install Comfy-FormBridge-Suite into ComfyUI's custom_nodes and restart it). comfy_workflows lists the workflows with their slots and whether each is ready; a workflow that is not ready names the missing nodes or models, so tell the person instead of running it. comfy_run {workflow, slots} asks the person first, sends the selected layer over the composition's work area (or sources {slotName: {layer, comp, range: [first frame, last frame]}}), and returns a job. Poll comfy_job {job} every few seconds until the state is done, failed or cancelled; a done job has landed footage above the source layer in one undo step (a matte output also becomes a track matte), and render_frame shows the result. Retry with a new seed by calling comfy_run again with a different seed slot and reuse false. The server address is the person's setting in the ComfyUI panel; no tool can change it.
 
 ### extensions
 

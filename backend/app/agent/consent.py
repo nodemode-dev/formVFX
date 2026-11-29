@@ -109,6 +109,9 @@ def agent_name(source: str) -> str:
 
 
 def asked_tool(name: str, args: dict) -> str:
+    if name == "comfy_run":
+        wid = args.get("workflow")
+        return f"Send footage to the saved ComfyUI server and run the workflow {wid} (tool comfy_run)" if isinstance(wid, str) and wid else "Send footage to the saved ComfyUI server (tool comfy_run)"
     command = args.get("command") if name == "execute" else None
     return f"Run the command {command} (tool {name})" if isinstance(command, str) and command else f"Use the tool {name}"
 
