@@ -15,6 +15,7 @@ import { AlignPanel, CharacterPanel, CommandPanel, HistoryPanel, InfoPanel, Para
 import { ColorScopesPanel, ProgressPanel } from '../panels/scopes';
 import { LearnPanel } from '../panels/learn';
 import { DynamicLinkPanel } from '../panels/dynamic-link';
+import { ComfyPanel } from '../panels/comfy';
 import { TimelinePanel } from '../panels/timeline';
 import { TrackerPanel } from '../panels/tracker';
 import { editTarget, trackerOptions } from '../panels/tracker-controls';
@@ -149,6 +150,7 @@ class App {
           { label: 'Start Antigravity', run: () => void this.tdock.program('antigravity') },
           { label: 'Agents', run: () => this.dock.show('agents') },
           { label: 'Live Link', run: () => this.dock.show('dynamicLink') },
+          { label: 'Generate with Comfy', run: () => this.dock.show('comfy') },
           { label: 'Command Palette...', shortcut: 'Cmd+K', run: () => void this.palette.open() },
           { label: 'Maximize Panel', shortcut: '`', run: () => this.dock.toggleMaximizeFocused() },
         ],
@@ -296,6 +298,7 @@ class App {
     this.dock.register('history', 'History', () => new HistoryPanel(ctx));
     this.dock.register('learn', 'Learn', () => new LearnPanel(ctx));
     this.dock.register('dynamicLink', 'Live Link', () => new DynamicLinkPanel(ctx));
+    this.dock.register('comfy', 'Generate with Comfy', () => new ComfyPanel(ctx));
     this.dock.register('agents', 'Agents', () => new AgentsPanel(ctx));
     this.dock.register('extensions', 'Extensions', () => (this.extPanel = new ExtensionsPanel(ctx, this.formext)));
     this.dock.register('flowchart', 'Flowchart', () => new FlowchartPanel(ctx));

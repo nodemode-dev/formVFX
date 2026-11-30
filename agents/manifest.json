@@ -32,7 +32,11 @@
       "wait",
       "guide",
       "extensions_list",
-      "extension_command"
+      "extension_command",
+      "comfy_status",
+      "comfy_workflows",
+      "comfy_run",
+      "comfy_job"
     ],
     "read_only": [
       "status",
@@ -46,7 +50,10 @@
       "contact_sheet",
       "wait",
       "guide",
-      "extensions_list"
+      "extensions_list",
+      "comfy_status",
+      "comfy_workflows",
+      "comfy_job"
     ],
     "approval_gated": [
       "execute",
@@ -65,7 +72,8 @@
       "run_script",
       "history",
       "ui",
-      "extension_command"
+      "extension_command",
+      "comfy_run"
     ],
     "transports": [
       "stdio",

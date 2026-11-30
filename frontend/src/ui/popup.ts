@@ -20,6 +20,10 @@ export const keyLabel = (s: string | null | undefined): string => {
   return s.replace(/Cmd\+/g, '⌘').replace(/Ctrl\+/g, '⌃').replace(/Alt\+/g, '⌥').replace(/Opt\+/g, '⌥').replace(/Shift\+/g, '⇧');
 };
 
+const MENU_SHARE = 0.75, MENU_PAD = 4;
+const menuCap = (top: number): number => Math.max(0, Math.min(Math.floor(window.innerHeight * MENU_SHARE), Math.floor(window.innerHeight - top - MENU_PAD)));
+const barFloor = (): number => { const r = document.querySelector('.cv-menubar')?.getBoundingClientRect(); return r && r.height > 0 ? r.bottom + MENU_PAD : MENU_PAD; };
+
 let openRoots: PopupMenu[] = [];
 
 export function closeAllMenus(): void {
@@ -28,6 +32,8 @@ export function closeAllMenus(): void {
 
 export class PopupMenu {
   readonly panel: HTMLElement;
+  private readonly list: HTMLElement;
+  private floor: number | null = null;
   private openSub: PopupMenu | null = null;
   private subRow: HTMLElement | null = null;
   private focusIndex = -1;
@@ -35,7 +41,9 @@ export class PopupMenu {
   onClose: (() => void) | null = null;
 
   constructor(private readonly parent: PopupMenu | null = null) {
-    this.panel = el('<div class="cv-menu fx-menu" role="menu" tabindex="-1" hidden></div>');
+    this.panel = el('<div class="cv-menu fx-menu" role="menu" tabindex="-1" hidden><div class="cv-menu-list" role="none"></div><div class="cv-menu-more" aria-hidden="true"><svg viewBox="0 0 12 8"><path d="M1.5 1.5 6 6l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>');
+    this.list = q(this.panel, '.cv-menu-list');
+    this.list.addEventListener('scroll', () => this.showMore(), { passive: true });
     document.getElementById('overlay-root')?.appendChild(this.panel);
     this.panel.addEventListener('contextmenu', (e) => e.preventDefault());
     this.panel.addEventListener('keydown', (e) => this.key(e));
@@ -57,7 +65,7 @@ export class PopupMenu {
 
   setItems(items: PopupEntry[]): void {
     this.closeSub();
-    this.panel.replaceChildren();
+    this.list.replaceChildren();
     this.rows = [];
     const checks = items.some((i) => i !== '-' && i.checked !== undefined && i.checked !== null);
     setClass(this.panel, 'has-checks', checks);
@@ -65,7 +73,7 @@ export class PopupMenu {
     items.forEach((item, idx) => {
       if (item === '-') {
         if (lastSep || idx === items.length - 1) return;
-        this.panel.appendChild(el('<div class="cv-menu-sep" role="separator"></div>'));
+        this.list.appendChild(el('<div class="cv-menu-sep" role="separator"></div>'));
         lastSep = true;
         return;
       }
@@ -90,9 +98,9 @@ export class PopupMenu {
         });
       }
       this.rows.push({ node, item });
-      this.panel.appendChild(node);
+      this.list.appendChild(node);
     });
-    const last = this.panel.lastElementChild;
+    const last = this.list.lastElementChild;
     if (last?.classList.contains('cv-menu-sep')) last.remove();
   }
 
@@ -120,17 +128,38 @@ export class PopupMenu {
   }
 
   openAt(x: number, y: number): void {
+    this.floor = barFloor();
     this.panel.style.visibility = 'hidden';
     this.panel.hidden = false;
-    this.panel.scrollTop = 0;
+    this.panel.style.maxHeight = `${menuCap(this.floor)}px`;
+    this.list.scrollTop = 0;
     const w = this.panel.offsetWidth;
     const h = this.panel.offsetHeight;
     const fitsRight = x + w <= window.innerWidth - 4;
     const fitsBelow = y + h <= window.innerHeight - 4;
     const left = Math.max(4, Math.min(fitsRight ? x : x - w, window.innerWidth - w - 4));
-    const top = Math.max(4, Math.min(fitsBelow ? y : y - h, window.innerHeight - h - 4));
+    const top = Math.max(this.floor, Math.min(fitsBelow ? y : y - h, window.innerHeight - h - 4));
     this.panel.style.left = `${Math.round(left)}px`;
     this.panel.style.top = `${Math.round(top)}px`;
+    this.showMore(true);
+    this.panel.style.visibility = '';
+    if (!this.parent) {
+      openRoots.push(this);
+      this.panel.focus({ preventScroll: true });
+    }
+  }
+
+  openUnder(x: number, y: number): void {
+    this.floor = y;
+    this.panel.style.visibility = 'hidden';
+    this.panel.hidden = false;
+    this.panel.style.maxHeight = `${menuCap(y)}px`;
+    this.list.scrollTop = 0;
+    const w = this.panel.offsetWidth;
+    const left = Math.max(MENU_PAD, Math.min(x, window.innerWidth - w - MENU_PAD));
+    this.panel.style.left = `${Math.round(left)}px`;
+    this.panel.style.top = `${Math.round(y)}px`;
+    this.showMore(true);
     this.panel.style.visibility = '';
     if (!this.parent) {
       openRoots.push(this);
@@ -139,16 +168,31 @@ export class PopupMenu {
   }
 
   private openBeside(row: DOMRect): void {
+    const floor = this.root().floor;
     this.panel.style.visibility = 'hidden';
     this.panel.hidden = false;
+    this.panel.style.maxHeight = floor === null ? '' : `${menuCap(floor)}px`;
+    this.list.scrollTop = 0;
     const w = this.panel.offsetWidth;
     const h = this.panel.offsetHeight;
     const right = row.right - 2;
     const x = right + w <= window.innerWidth - 4 ? right : Math.max(4, row.left - w + 2);
-    const y = Math.max(4, Math.min(row.top - 4, window.innerHeight - h - 4));
+    const y = Math.max(floor ?? MENU_PAD, Math.min(row.top - 4, window.innerHeight - h - 4));
     this.panel.style.left = `${Math.round(x)}px`;
     this.panel.style.top = `${Math.round(y)}px`;
+    this.showMore(true);
     this.panel.style.visibility = '';
+  }
+
+  private showMore(instant = false): void {
+    const l = this.list;
+    const more = this.root().floor !== null && !this.panel.hidden && l.scrollHeight - l.clientHeight - l.scrollTop > 1;
+    if (instant) setClass(this.panel, 'no-fade', true);
+    setClass(this.panel, 'has-more', more);
+    if (instant) {
+      void getComputedStyle(this.panel.lastElementChild ?? this.panel).opacity;
+      setClass(this.panel, 'no-fade', false);
+    }
   }
 
   private key(e: KeyboardEvent): void {
@@ -158,6 +202,11 @@ export class PopupMenu {
       e.preventDefault();
       this.focusIndex = (this.focusIndex + (e.key === 'ArrowDown' ? 1 : -1) + enabled.length) % enabled.length;
       enabled[this.focusIndex].node.focus();
+    } else if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      this.focusIndex = e.key === 'Home' ? 0 : enabled.length - 1;
+      enabled[this.focusIndex].node.focus();
+      this.list.scrollTop = e.key === 'Home' ? 0 : this.list.scrollHeight;
     } else if (e.key === 'Escape') {
       e.preventDefault();
       this.root().close();

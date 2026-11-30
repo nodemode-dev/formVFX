@@ -36,7 +36,8 @@ WORKFLOW = """How to build in formvfx with these tools.
 """
 
 GUIDES = {
-    "index": "Topics: workflow, layers, animation, text, shapes, effects, masks, 3d, expressions, tracking, render, ui, extensions. Call guide {topic}.",
+    "index": "Topics: workflow, layers, animation, text, shapes, effects, masks, 3d, expressions, tracking, render, ui, extensions, comfy. Call guide {topic}.",
+    "comfy": "Generative workflows on the person's ComfyUI server through the FormBridge pack. comfy_status says whether the server answers and the pack is installed (if not, tell the person to install Comfy-FormBridge-Suite into ComfyUI's custom_nodes and restart it). comfy_workflows lists the workflows with their slots and whether each is ready; a workflow that is not ready names the missing nodes or models, so tell the person instead of running it. comfy_run {workflow, slots} asks the person first, sends the selected layer over the composition's work area (or sources {slotName: {layer, comp, range: [first frame, last frame]}}), and returns a job. Poll comfy_job {job} every few seconds until the state is done, failed or cancelled; a done job has landed footage above the source layer in one undo step (a matte output also becomes a track matte), and render_frame shows the result. Retry with a new seed by calling comfy_run again with a different seed slot and reuse false. The server address is the person's setting in the ComfyUI panel; no tool can change it.",
     "extensions": "Form extensions add panels and commands to formvfx (FormPortal installs them, form.ext makes them). extensions_list shows each one's state and commands; extension_command {id, command, args} runs a command in the open window, asking the person once per extension version to allow its permissions. A refused extension shows why (wrong product, newer API, a newer formvfx needed). Their edits are ordinary formvfx commands, one undo step each.",
     "workflow": WORKFLOW,
     "layers": "Create: layer.newSolid {name, color, width, height}, layer.newText {text, size, fill}, layer.newShape {kind, size:[w,h], position:[x,y], fill, stroke, strokeWidth}, layer.newNull, layer.newAdjustment, layer.newCamera, layer.newLight {kind: point|spot|parallel|ambient}. Footage: import_files then layer.addItem {item, time, position}. Arrange: layer.arrange {layers, to: front|forward|backward|back, above}. Time: layer.timing {layers, in, out, start, delta}; layer.sequence {layers, overlap, duration, transition}. Parent: layer.setParent {layers, parent}. Switches: layer.setSwitch {layers, switch: video|audio|solo|lock|shy|collapse|fx|motionBlur|adjustment|threeD, value}. Blend: layer.setBlendMode {layers, mode}. Matte: layer.setTrackMatte {layer, matte, kind: alpha|alphaInverted|luma|lumaInverted}. Precompose: layer.precompose {layers, name}.",
@@ -53,6 +54,7 @@ GUIDES = {
 }
 
 RENDER_WAIT_SECONDS = 600
+COMFY_MEDIA = frozenset({"image", "mask", "frames", "movie", "video", "keyframes", "media"})
 REPLACING_ACTIONS = ("new", "open", "close", "demo")
 REPLACING_COMMANDS = frozenset({"file.newProject", "file.open", "file.closeProject", "file.openRecent", "file.openDemoProject", "templates.create"})
 RENDER_NEXT = "The render runs in the engine, independent of this call: call wait {timeout} until it is done, or execute renderQueue.list for progress and renderQueue.stop to cancel."
@@ -123,10 +125,18 @@ TOOLS = [
     _tool("ui", "The formvfx window: state (what the person sees: panels, tool, zoom, workspace), or show a panel, switch workspace, choose a tool, zoom the viewer.",
           {"action": {"type": "string", "enum": ["state", "panel", "workspace", "tool", "zoom"]}, "panel": {"type": "string"}, "name": {"type": "string"}, "tool": {"type": "string"}, "value": {}}, ["action"]),
     _tool("wait", "Waits until background work (rendering, tracking, stabilizing, Roto Paint, Selection-Aware-Fill) has finished, up to timeout seconds.", {"timeout": {"type": "number", "minimum": 1, "maximum": 3600, "default": 120}}, read=True),
-    _tool("guide", "formvfx know-how for agents: workflow, layers, animation, text, shapes, effects, masks, 3d, expressions, tracking, render, ui, extensions.", {"topic": {"type": "string"}}, read=True, idempotent=True),
+    _tool("guide", "formvfx know-how for agents: workflow, layers, animation, text, shapes, effects, masks, 3d, expressions, tracking, render, ui, extensions, comfy.", {"topic": {"type": "string"}}, read=True, idempotent=True),
     _tool("extensions_list", "The Form extensions loaded in formvfx (installed through FormPortal or run from form.ext): id, name, version, source (catalogue, sideload, development), state (ready, needs-permission, refused with the reason), permissions and the commands each one contributes. With no window open it lists what the window would load.", {}, read=True, idempotent=True),
     _tool("extension_command", "Runs a command an extension contributes (ids from extensions_list) in the open formvfx window and returns what the extension reports when it finishes. The first run of an extension version asks the person in the window to allow its permissions; if they choose Not Now the call fails. Changes it makes are undoable steps in History.",
           {"id": {"type": "string", "description": "The extension id."}, "command": {"type": "string", "description": "The command id within the extension."}, "args": {"type": "object", "description": "Arguments passed to the extension with the command.", "default": {}}}, ["id", "command"]),
+    _tool("comfy_status", "Whether the ComfyUI server saved in formvfx's settings answers and has the FormBridge pack: the address, whether the pack is installed, the contract, the server version and a plain message when something is missing. The address is the person's setting; it cannot be changed from here.", {}, read=True, idempotent=True),
+    _tool("comfy_workflows", "The workflows the FormBridge pack offers on that ComfyUI server: id, title, task, media, the slots to fill (name, type, required, default, choices) and whether each is ready to run, with the missing nodes or models in plain words.", {}, read=True, idempotent=True),
+    _tool("comfy_run", "Runs a FormBridge workflow on that ComfyUI server and lands the result in the project as footage above the source layer (one undo step; a matte output also becomes a track matte). Returns the job at once; follow it with comfy_job. slots holds the non-media values (prompt, seed, strength...). Media slots are filled from sources: {slotName: {layer, comp?, range?}} where range is [first frame, last frame] of the composition; leave sources out to use the selected layer and the composition's work area, as the ComfyUI panel does. The first plate is rendered from the project, so the project must be open.",
+          {"workflow": {"type": "string", "description": "A workflow id from comfy_workflows."},
+           "slots": {"type": "object", "description": "Values for the non-media slots by slot name.", "additionalProperties": True},
+           "sources": {"type": "object", "description": "Optional. For each media slot name, the layer to send.", "additionalProperties": {"type": "object", "properties": {"layer": _LAYER, "comp": _COMP, "range": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2}}, "required": ["layer"], "additionalProperties": False}},
+           "reuse": {"type": "boolean", "default": True, "description": "Let the server reuse an earlier identical result; false forces a fresh run."}}, ["workflow"]),
+    _tool("comfy_job", "A ComfyUI job started by comfy_run in this formvfx session: its state (queued, running, done, failed, cancelled), progress, whether a preview exists, and once done the layers and footage that landed in the project. Poll it every few seconds until the state is done, failed or cancelled.", {"job": {"type": "string", "description": "The job id comfy_run returned."}}, ["job"], read=True, idempotent=True),
 ]
 NAMES = {t["name"] for t in TOOLS}
 READ_ONLY = {t["name"] for t in TOOLS if t["annotations"]["readOnlyHint"]}
@@ -514,7 +524,69 @@ async def _call(name: str, a: dict, source: str) -> dict:
         except RpcError as exc:
             return fail(f"{exc} (extensions_list shows the extensions, their state and their commands)")
         return text({"result": result, "revision": host.revision})
+    if name in ("comfy_status", "comfy_workflows", "comfy_run", "comfy_job"):
+        return await _comfy(name, a, source)
     return fail(f"no tool named {name}")
+
+
+async def _comfy(name: str, a: dict, source: str) -> dict:
+    from ..services import formbridge as fb
+
+    loop = asyncio.get_running_loop()
+    try:
+        if name == "comfy_status":
+            shake = await loop.run_in_executor(fb.pool, fb.handshake)
+            return text({"address": fb.load_settings()["address"], **shake})
+        if name == "comfy_workflows":
+            listed = await loop.run_in_executor(fb.pool, fb.workflows)
+
+            async def one(entry: dict) -> dict:
+                try:
+                    ready = await loop.run_in_executor(fb.pool, fb.readiness, entry.get("id"))
+                    return {**entry, "ready": bool(ready.get("ready")), "readinessText": fb.readiness_words(ready)}
+                except fb.BridgeError as exc:
+                    return {**entry, "ready": False, "readinessText": str(exc)}
+
+            return text({"workflows": list(await asyncio.gather(*(one(r) for r in listed.get("workflows") or [])))})
+        if name == "comfy_job":
+            view = fb.jobs.view(str(a.get("job") or ""))
+            preview = view.get("preview")
+            if isinstance(preview, dict):
+                view = {**view, "preview": {k: v for k, v in preview.items() if k != "image"} | {"image": "available in the formvfx window"}}
+            return text(view)
+        return text(await fb.run(await _comfy_params(a, fb, source)))
+    except fb.BridgeError as exc:
+        return fail(str(exc))
+    except ValueError as exc:
+        return fail(str(exc))
+
+
+async def _comfy_params(a: dict, fb, source: str) -> dict:
+    wid = str(a.get("workflow") or "")
+    if not wid:
+        raise ValueError("Pass workflow, an id from comfy_workflows.")
+    loop = asyncio.get_running_loop()
+    entry = await loop.run_in_executor(fb.pool, fb.workflow, wid)
+    entry = entry.get("workflow", entry) if isinstance(entry, dict) else {}
+    media = [s.get("name") for s in entry.get("slots") or [] if s.get("type") in COMFY_MEDIA]
+    given = a.get("sources") if isinstance(a.get("sources"), dict) else {}
+    sources: dict = {}
+    for slot, src in given.items():
+        if slot not in media:
+            raise ValueError(f"{slot} is not a media slot of {wid}; its media slots are: {', '.join(media) or 'none'}.")
+        if not isinstance(src, dict) or src.get("layer") is None:
+            raise ValueError(f"The source for {slot} needs a layer.")
+        sources[slot] = {k: src[k] for k in ("layer", "comp", "range") if src.get(k) is not None}
+    missing = [m for m in media if m not in sources]
+    if missing:
+        summary = await ex("project.summary", {}, source)
+        chosen = (summary.get("selectedLayers") or [None])[0]
+        if chosen is None or summary.get("activeComp") is None:
+            raise ValueError("Select a layer in the formvfx timeline, or pass sources with a layer for: " + ", ".join(missing) + ".")
+        for m in missing:
+            sources[m] = {"layer": chosen, "comp": summary["activeComp"]}
+    slots = {k: v for k, v in (a.get("slots") or {}).items() if k not in media}
+    return {"workflow": wid, "slots": slots, "sources": sources, "reuse": a.get("reuse", True) is not False, "land": True}
 
 
 def _effect_count(tree: dict) -> int:
