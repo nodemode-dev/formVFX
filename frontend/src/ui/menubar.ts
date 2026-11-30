@@ -112,7 +112,7 @@ export class MenuBar {
     if (own) {
       m.menu.setItems(own.entries());
       const r = m.btn.getBoundingClientRect();
-      m.menu.openAt(r.left, r.bottom + 4);
+      m.menu.openUnder(r.left, r.bottom + 4);
       return;
     }
     try {
@@ -126,7 +126,7 @@ export class MenuBar {
     if (this.open !== title) return;
     m.menu.setItems([...before, ...(before.length ? ['-' as const] : []), ...entries, ...(after.length ? ['-' as const] : []), ...after]);
     const r = m.btn.getBoundingClientRect();
-    m.menu.openAt(r.left, r.bottom + 4);
+    m.menu.openUnder(r.left, r.bottom + 4);
   }
 
   close(): void {
