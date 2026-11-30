@@ -442,3 +442,9 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - Made aliases, same values as before: `--z-dock-split: var(--z-local-2)`, `--z-props: var(--z-local-4)`, `--z-props-resize: var(--z-local-5)` (the same three layers: the dock split, the open Properties column, its resize edge). `--shadow-ink` and the `--fx-*` names have no FormVis counterpart and stay as they are.
 - Not changed: no rule, no literal, no layout; the accent, the font size and the z values are FormVFX's own as before.
 - Checked: the token declarations of both files compared (170 FormVis names, all defined here, no value differs). Resolved custom properties on the root in a browser, Studio Dark, Light and Midnight: 242 before, 249 after, exactly the seven names above, no value changed. Screenshots at 1440x900 of the start page and the splash page in the same three themes, before and after: byte for byte identical.
+
+## Save changes before a project is replaced or the window closes (0.60.1)
+
+- Kind: fix. Logged: v0.60.1 · 2026-11-29. Refers to `src/app/app.ts`, `src/app/ctx.ts`, the new `src/app/leave.ts`, `src/ui/native-menu.ts` and `src-tauri/capabilities/default.json`.
+- Open, New, Close Project, Open Recent, templates and the demo project now offer Save, Don't Save or Cancel when the project has unsaved changes, as the demo did already. Closing the desktop window and Quit ask the same before the engine stops.
+- Checked: `tests/window/test_window.py` has a test that New Project asks before unsaved changes are replaced.
