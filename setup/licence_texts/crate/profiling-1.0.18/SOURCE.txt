@@ -1,0 +1,8 @@
+Upstream licence files for this package, fetched from its source repository.
+Repository: https://github.com/aclysma/profiling
+Ref: 8271551172eb6fa4cba47369aedd93790c623df9
+Package folder in the repository: profiling
+Ref source: .cargo_vcs_info.json in the published crate
+Files:
+  LICENSE-APACHE: https://github.com/aclysma/profiling/blob/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-APACHE
+  LICENSE-MIT: https://github.com/aclysma/profiling/blob/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-MIT

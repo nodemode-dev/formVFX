@@ -1,6 +1,6 @@
 # formvfx notices
 
-formvfx is licensed under the Apache License 2.0 (`LICENSE`). It includes or depends on the following work. This file is the human list, with the reason each component is there; the full licence texts (copyright lines, conditions and disclaimers) of everything that ships are in `THIRD-PARTY-NOTICES.txt`, written by `python3 setup/notices.py` and checked in CI by `setup/notices.py --check`. The installers carry it beside `LICENSE` and this file, the engine carries it too, and the app shows it under About FormVFX, Third-party notices.
+formvfx is licensed under the Apache License 2.0 (`LICENSE`). It includes or depends on the following work. This file is the human list, with the reason each component is there; the full licence texts (copyright lines, conditions and disclaimers) of everything that ships are in `THIRD-PARTY-NOTICES.txt`, written by `python3 setup/notices.py` and checked in CI by `setup/notices.py --check`. The installers carry it beside `LICENSE` and this file, the engine carries it too, and the app shows it under About FormVFX, Third-party notices. A few published crates carry no licence file of their own; their texts are kept in `setup/licence_texts/crate/<name>-<version>/`, taken from the crate's repository at the published commit or, where none exists upstream, reconstructed from the SPDX text, and each folder's `SOURCE.txt` says which.
 
 | Component | Use | License |
 | --- | --- | --- |

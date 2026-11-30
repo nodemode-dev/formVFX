@@ -1,0 +1,8 @@
+Upstream licence files for this package, fetched from its source repository.
+Repository: https://github.com/etemesi254/zune-image
+Ref: 69502ce83fdfecdd0beefd677e2abb3781b29d98
+Package folder in the repository: zune-inflate
+Ref source: .cargo_vcs_info.json in the published crate (the crate names no repository; this is the project's repository, confirmed by the commit existing there)
+Files:
+  LICENSE-ZLIB: https://github.com/etemesi254/zune-image/blob/69502ce83fdfecdd0beefd677e2abb3781b29d98/LICENSE-ZLIB
+  LICENSE.md: https://github.com/etemesi254/zune-image/blob/69502ce83fdfecdd0beefd677e2abb3781b29d98/LICENSE.md

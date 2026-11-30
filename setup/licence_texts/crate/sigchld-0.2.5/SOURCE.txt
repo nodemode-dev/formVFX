@@ -1,0 +1,8 @@
+reconstructed from SPDX MIT, holders from authors in the crate's Cargo.toml
+
+No licence file exists upstream for this package. oconnor663/sigchld.rs has no licence file at the published commit or on its default branch.
+Declared licence: MIT
+Copyright holders named in the metadata: Jack O'Connor
+Standard text: spdx/license-list-data v3.29.0
+  LICENSE: https://github.com/spdx/license-list-data/blob/v3.29.0/text/MIT.txt
+The holders are filled into the copyright line; no year is given because the metadata names none.

@@ -1,0 +1,7 @@
+Upstream licence files for this package, fetched from its source repository.
+Repository: https://github.com/gfx-rs/rspirv
+Ref: 8afc3d0ac8e158128cd1410bb2e4b4c26ab11bb4
+Package folder in the repository: spirv
+Ref source: .cargo_vcs_info.json in the published crate
+Files:
+  LICENSE: https://github.com/gfx-rs/rspirv/blob/8afc3d0ac8e158128cd1410bb2e4b4c26ab11bb4/LICENSE

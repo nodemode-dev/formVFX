@@ -76,3 +76,18 @@ def test_the_python_list_follows_each_platform_and_the_requested_extras():
     assert by_name["secretstorage"] == {"Linux"}
     assert {"macOS", "Linux", "Windows"} <= by_name["websockets"]
     assert "maturin" not in by_name and "pytest" not in by_name
+
+
+def test_crates_without_a_licence_file_carry_the_vendored_text_and_its_source():
+    notices = _notices()
+    vendored = REPO / "setup" / "licence_texts" / "crate"
+    folders = sorted(path for path in vendored.iterdir() if path.is_dir())
+    by_key = {f"{s.name}-{s.version}": s for s in notices.previous() if s.kind == "crate"}
+    assert folders
+    for folder in folders:
+        assert (folder / "SOURCE.txt").is_file()
+        section = by_key[folder.name]
+        names = sorted(p.name for p in folder.iterdir() if p.name != "SOURCE.txt")
+        assert [name for name, _body in section.files] == names
+        assert section.note.endswith(f"Source record: setup/licence_texts/crate/{folder.name}/SOURCE.txt.")
+    assert all(s.note != notices.CRATE_NOTES["no-files"] for s in by_key.values())

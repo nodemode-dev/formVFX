@@ -1,0 +1,7 @@
+Upstream licence files for this package, fetched from its source repository.
+Repository: https://github.com/iShape-Rust/iKeySort
+Ref: d8c914dc29afd4d4824dacd2c134dbc16168e78c
+Package folder in the repository: iKeySort
+Ref source: .cargo_vcs_info.json in the published crate
+Files:
+  LICENSE: https://github.com/iShape-Rust/iKeySort/blob/d8c914dc29afd4d4824dacd2c134dbc16168e78c/LICENSE

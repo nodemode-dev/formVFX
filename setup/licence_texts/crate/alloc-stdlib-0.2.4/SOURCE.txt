@@ -1,0 +1,7 @@
+Upstream licence files for this package, fetched from its source repository.
+Repository: https://github.com/dropbox/rust-alloc-no-stdlib
+Ref: ae42d22078b98549e987d2f03d12df7b984fde47
+Package folder in the repository: alloc-stdlib
+Ref source: .cargo_vcs_info.json in the published crate
+Files:
+  LICENSE: https://github.com/dropbox/rust-alloc-no-stdlib/blob/ae42d22078b98549e987d2f03d12df7b984fde47/LICENSE

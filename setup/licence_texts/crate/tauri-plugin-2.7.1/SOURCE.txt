@@ -1,0 +1,9 @@
+Upstream licence files for this package, fetched from its source repository.
+Repository: https://github.com/tauri-apps/tauri
+Ref: 30da1fd6e17de6107ecc850c95dfb16b5729f2dd
+Package folder in the repository: crates/tauri-plugin
+Ref source: .cargo_vcs_info.json in the published crate
+Files:
+  LICENSE-APACHE-2.0: https://github.com/tauri-apps/tauri/blob/30da1fd6e17de6107ecc850c95dfb16b5729f2dd/LICENSE-APACHE-2.0
+  LICENSE-MIT: https://github.com/tauri-apps/tauri/blob/30da1fd6e17de6107ecc850c95dfb16b5729f2dd/LICENSE-MIT
+  LICENSE.spdx: https://github.com/tauri-apps/tauri/blob/30da1fd6e17de6107ecc850c95dfb16b5729f2dd/LICENSE.spdx
