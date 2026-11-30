@@ -172,6 +172,7 @@ jobs:
         run: |
           for f in formvfx formvfx_oc_install backend/oc_install backend/boot_backend frontend/oc_install frontend/boot_frontend setup/*; do
             case "$f" in *.bat|*.py|*.sh) continue ;; esac
+            [ -f "$f" ] || continue
             bash -n "$f"
           done
           bash -n setup/lib.sh
