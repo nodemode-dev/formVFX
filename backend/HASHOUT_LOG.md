@@ -393,3 +393,12 @@ Living context for the engine service. Code carries almost no comments; the reas
 - What changed: on Windows both scripts give PyInstaller `--noconsole` unless `FORMVFX_ENGINE_WINDOWED=0`, the opt-out for a person who wants to see the engine's console. The other systems are untouched.
 - Why this is safe here: `formvfx_engine.py` already replaces a missing standard input, output and error with the null device before anything else runs, so `--selfcheck`, `--gpu-probe` and the refusal sentences still run when there is no console; the shell reads the address and the window key through the pipes tauri-plugin-shell gives the engine, which a program with no console still has.
 - Checked: `bash -n setup/freeze_backend`, and the `.bat` by reading. No Windows build has shown it.
+
+## Fixes in 0.60.1
+
+- Kind: fix. Logged: v0.60.1 · 2026-11-29. Refers to `app/agent/tools.py`, `app/agent/agent_lookup.py`, `app/routers/terminal.py` and `app/engine/link.py`.
+- The project tool keeps unsaved changes: `new`, `open`, `close` and `demo` replace the open project and clear its undo history, so they now refuse while the project has unsaved changes unless `discard` is true. The same holds for those commands run through `execute` or inside a `batch`.
+- A default render output no longer replaces an earlier render of a composition with the same name.
+- Agent programs on Windows: an npm style `.cmd` shim is followed to the script or program it starts, so it runs without the command interpreter. Any other `.cmd` or `.bat`, however its name is spelled, is checked the same way, and an argument the command interpreter would read differently is refused with a sentence that points to standard input or a file for long text. Shared finder 1.0.2.
+- Live Link engines no longer add projects to the recent list.
+- Checked: `tests/test_agent_programs.py`, `tests/test_f3_mcp.py`, `tests/test_f6_project.py` and `tests/test_render.py` carry a test for each change.
