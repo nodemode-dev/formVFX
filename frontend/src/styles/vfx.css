@@ -569,6 +569,8 @@
 .fx-about { display: flex; flex-direction: column; gap: 10px; }
 .fx-about-head { display: flex; align-items: center; gap: 14px; color: var(--accent-color); }
 .fx-about-name { color: var(--text-primary); font-size: var(--fs-18); font-weight: 600; }
+.fx-notices summary { cursor: pointer; color: var(--text-primary); font-size: var(--fs-12); }
+.fx-notices-text { height: 320px; margin-top: 8px; font-size: var(--fs-11); overflow-wrap: anywhere; }
 .fx-flow { flex: 1; min-height: 0; display: grid; grid-template-rows: 34px minmax(0, 1fr); background: var(--surface-0); }
 .fx-flow-bar { display: flex; align-items: center; gap: 6px; padding: 0 8px; border-bottom: 1px solid var(--line-0); white-space: nowrap; overflow: hidden; }
 .fx-flow-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-primary); font-size: var(--fs-12); font-weight: 500; }

@@ -34,6 +34,7 @@ import { NativeMenus, normalizeCombo, wantsNativeMenus } from '../ui/native-menu
 import { Palette } from '../ui/palette';
 import { contextMenu, type PopupEntry } from '../ui/popup';
 import { Preferences } from '../ui/prefs';
+import { thirdPartyNotices } from '../ui/notices';
 import { ScriptUIHost, type SuiTree } from '../ui/scriptui';
 import { ExtensionHost, type ExtensionOpen } from '../ui/extensions';
 import { FormExtHost } from '../formext/host';
@@ -696,9 +697,10 @@ class App {
     d.body.appendChild(el(`<div class="fx-about">
       <div class="fx-about-head">${brandMark(44)}<div><div class="fx-about-name">FormVFX</div><div class="fx-note">Version ${VERSION} · Apache-2.0 · NodeAgentc, Inc.</div></div></div>
       <p class="fx-note">Motion graphics and visual effects in the form family, beside FormVis and FormCut, on FormVFX's own compositing engine written in Rust. Every action is a command that a person or an agent can run.</p>
-      <p class="fx-note">Third-party notices are in NOTICE.md.</p>
+      <p class="fx-note">NOTICE.md lists each third-party component and why it is there; the full licence texts are below and in THIRD-PARTY-NOTICES.txt.</p>
       <p class="fx-note">Copyright 2026 NodeAgentc, Inc. Licensed under the Apache License 2.0: <a href="https://github.com/nodemode-dev/formVFX/blob/main/LICENSE" target="_blank" rel="noopener">LICENSE</a></p>
     </div>`));
+    d.body.appendChild(thirdPartyNotices());
     d.button('Close', 'primary', () => {
       d.close();
       d.scrim.remove();

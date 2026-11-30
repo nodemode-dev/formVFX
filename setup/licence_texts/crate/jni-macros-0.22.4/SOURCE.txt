@@ -1,0 +1,8 @@
+Upstream licence files for this package, fetched from its source repository.
+Repository: https://github.com/jni-rs/jni-rs
+Ref: 33045a124105c939d1e2cbdcb5a39e5d868ffa03
+Package folder in the repository: crates/jni-macros
+Ref source: .cargo_vcs_info.json in the published crate
+Files:
+  LICENSE-APACHE: https://github.com/jni-rs/jni-rs/blob/33045a124105c939d1e2cbdcb5a39e5d868ffa03/LICENSE-APACHE
+  LICENSE-MIT: https://github.com/jni-rs/jni-rs/blob/33045a124105c939d1e2cbdcb5a39e5d868ffa03/LICENSE-MIT

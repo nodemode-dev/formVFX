@@ -45,6 +45,13 @@ def bundle_dir() -> Path:
     return Path(base) if base else Path(__file__).resolve().parents[2]
 
 
+NOTICES_NAME = "THIRD-PARTY-NOTICES.txt"
+
+
+def notices_path() -> Path:
+    return bundle_dir() / NOTICES_NAME if FROZEN else Path(__file__).resolve().parents[3] / NOTICES_NAME
+
+
 def skills_source() -> Path | None:
     frozen = bundle_dir() / "skills"
     if frozen.is_dir():

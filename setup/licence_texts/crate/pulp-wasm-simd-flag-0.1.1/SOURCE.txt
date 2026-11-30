@@ -1,0 +1,7 @@
+Upstream licence files for this package, fetched from its source repository.
+Repository: https://github.com/sarah-quinones/pulp
+Ref: 5eb07fd7b68edf0a5e19f71737d315f72a510295
+Package folder in the repository: pulp-wasm-simd-flag
+Ref source: .cargo_vcs_info.json in the published crate
+Files:
+  LICENSE: https://github.com/sarah-quinones/pulp/blob/5eb07fd7b68edf0a5e19f71737d315f72a510295/LICENSE

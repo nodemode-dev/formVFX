@@ -1,0 +1,8 @@
+Upstream licence files for this package, fetched from its source repository.
+Repository: https://github.com/iShape-Rust/iOverlay
+Ref: 7a9e659a0355af272cb26383be169557a78e5ea4
+Package folder in the repository: iOverlay
+Ref source: .cargo_vcs_info.json in the published crate
+Files:
+  LICENSE-APACHE: https://github.com/iShape-Rust/iOverlay/blob/7a9e659a0355af272cb26383be169557a78e5ea4/LICENSE-APACHE
+  LICENSE-MIT: https://github.com/iShape-Rust/iOverlay/blob/7a9e659a0355af272cb26383be169557a78e5ea4/LICENSE-MIT
