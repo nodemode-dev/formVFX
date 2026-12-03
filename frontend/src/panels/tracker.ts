@@ -73,8 +73,10 @@ export class TrackerPanel extends CommandPanel {
     if (this.target.value) params.target = Number(this.target.value);
     if (this.track.value) params.track = this.track.value;
     try {
-      const r = await this.c.client.call<{ frames: number; applied: number; targetName: string | null }>('track.planar', params);
-      const msg = r.targetName ? `Pinned ${r.targetName} to the surface on ${r.frames} frames.` : `Planar track on ${r.frames} frames kept as a tracker.`;
+      const r = await this.c.client.call<{ frames: number; applied: number; targetName: string | null; held?: number[] }>('track.planar', params);
+      const done = r.targetName ? `Pinned ${r.targetName} to the surface on ${r.frames} frames.` : `Planar track on ${r.frames} frames kept as a tracker.`;
+      const held = r.held?.length ?? 0;
+      const msg = held ? `${done} ${held} ${held === 1 ? 'frame' : 'frames'} did not track and hold the last tracked surface.` : done;
       this.note = msg;
       setText(this.status, msg);
       toast(msg, 'info');
