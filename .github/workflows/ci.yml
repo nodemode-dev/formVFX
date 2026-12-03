@@ -111,6 +111,9 @@ jobs:
         run: |
           (cd backend && ./oc_install)
           ./formvfx install-native --dev
+      - name: Compositing engine unit tests
+        working-directory: native/fvx-core
+        run: cargo test --locked --no-default-features --lib
       - name: Engine and compositing tests
         working-directory: backend
         run: |

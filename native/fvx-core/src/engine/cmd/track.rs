@@ -1082,44 +1082,71 @@ pub fn face_model_select(e: &mut Engine, p: &Json) -> Res {
     }
 }
 
+const PLANAR_TRACK: [&str; 3] = ["forward", "backward", "both"];
+const NO_PLANAR_TRACKER: &str = "this layer has no Perspective tracker with tracked keys to reuse; pass track forward, backward or both to track the mask";
+
+type PinRows = Vec<(f64, [[f64; 2]; 4])>;
+
+fn planar_direction(p: &Json) -> Result<Option<String>, String> {
+    match p.get("track") {
+        None | Some(Json::Null) => Ok(None),
+        Some(Json::String(s)) if s.is_empty() => Ok(None),
+        Some(Json::String(s)) if PLANAR_TRACK.contains(&s.as_str()) => Ok(Some(s.clone())),
+        _ => Err("track is forward, backward or both (leave it out to pin from the layer's Perspective tracker)".into()),
+    }
+}
+
 pub fn planar(e: &mut Engine, p: &Json) -> Res {
+    let dir = planar_direction(p)?;
     let (cid, lid) = track_layer(e, p)?;
-    let mid = super::layermisc::mask_uid(e, cid, lid, p)?;
-    let reference = pf(p, "reference").unwrap_or_else(|| e.time_of(cid));
     let c = e.project.comp(cid).ok_or("no composition")?.clone();
-    let reference = c.snap(reference);
-    let l = c.layer(lid).ok_or("no layer")?.clone();
-    let ev = Eval::new(&e.project, cid, &c, reference);
-    let path = l.props.find_group(mid).and_then(|g| g.get("path")).map(|pr| ev.value(&l, pr)).and_then(|v| v.as_path().cloned()).ok_or("the mask has no path")?;
-    let corners: [[f64; 2]; 4] = match p.get("surface").and_then(Json::as_array) {
-        Some(a) if a.len() == 4 => {
-            let v: Vec<[f64; 2]> = a.iter().filter_map(|q| Some([q.get(0)?.as_f64()?, q.get(1)?.as_f64()?])).collect();
-            if v.len() != 4 {
-                return Err("`surface` is four [x, y] corners".into());
-            }
-            [v[0], v[1], v[2], v[3]]
-        }
-        _ => {
-            if path.vertices.len() == 4 {
-                let mut v = path.vertices.clone();
-                v.sort_by(|a, b| a[1].total_cmp(&b[1]));
-                let (mut top, mut bot) = ([v[0], v[1]], [v[2], v[3]]);
-                top.sort_by(|a, b| a[0].total_cmp(&b[0]));
-                bot.sort_by(|a, b| a[0].total_cmp(&b[0]));
-                [top[0], top[1], bot[0], bot[1]]
-            } else {
-                let b = path.bounds().ok_or("empty mask")?;
-                [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]]
-            }
-        }
+    let target = match p.get("target").filter(|v| !v.is_null()) {
+        Some(v) => Some(e.layer_in(&c, v)?),
+        None => None,
     };
-    let fwd = frame_times(&e.project, cid, lid, pf(p, "start").map(|s| s.max(reference)).unwrap_or(reference), pf(p, "end").unwrap_or(c.duration));
-    let mut back = frame_times(&e.project, cid, lid, pf(p, "start").unwrap_or(0.0), reference);
+    match dir {
+        Some(dir) => planar_track(e, p, cid, lid, &dir, target),
+        None => planar_reuse(e, p, cid, lid, target),
+    }
+}
+
+fn planar_surface(p: &Json, path: &BezPath) -> Result<[[f64; 2]; 4], String> {
+    if let Some(a) = p.get("surface").and_then(Json::as_array).filter(|a| a.len() == 4) {
+        let v: Vec<[f64; 2]> = a.iter().filter_map(|q| Some([q.get(0)?.as_f64()?, q.get(1)?.as_f64()?])).collect();
+        if v.len() != 4 {
+            return Err("`surface` is four [x, y] corners".into());
+        }
+        return Ok([v[0], v[1], v[2], v[3]]);
+    }
+    if path.vertices.len() == 4 {
+        let mut v = path.vertices.clone();
+        v.sort_by(|a, b| a[1].total_cmp(&b[1]));
+        let (mut top, mut bot) = ([v[0], v[1]], [v[2], v[3]]);
+        top.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        bot.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        return Ok([top[0], top[1], bot[0], bot[1]]);
+    }
+    let b = path.bounds().ok_or("empty mask")?;
+    Ok([[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]])
+}
+
+fn planar_track(e: &mut Engine, p: &Json, cid: u64, lid: u64, dir: &str, target: Option<u64>) -> Res {
+    let mid = super::layermisc::mask_uid(e, cid, lid, p)?;
+    let c = e.project.comp(cid).ok_or("no composition")?;
+    let reference = c.snap(pf(p, "reference").unwrap_or_else(|| e.time_of(cid)));
+    let l = c.layer(lid).ok_or("no layer")?;
+    let ev = Eval::new(&e.project, cid, c, reference);
+    let path = l.props.find_group(mid).and_then(|g| g.get("path")).map(|pr| ev.value(l, pr)).and_then(|v| v.as_path().cloned()).ok_or("the mask has no path")?;
+    let corners = planar_surface(p, &path)?;
+    let fwd = if dir == "backward" { vec![] } else { frame_times(&e.project, cid, lid, pf(p, "start").map(|s| s.max(reference)).unwrap_or(reference), pf(p, "end").unwrap_or(c.duration)) };
+    let mut back = if dir == "forward" { vec![] } else { frame_times(&e.project, cid, lid, pf(p, "start").unwrap_or(0.0), reference) };
     back.reverse();
     let ctx = Ctx { project: e.project.clone(), media: e.media.clone(), prog: std::sync::Arc::new(parking_lot::Mutex::new(jobs::Prog { done: 0, total: 0, task: String::new(), started: std::time::Instant::now() })), stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)) };
     let src = Source::new(&e.project, &e.media, cid, lid, MAX_SIDE).ok_or("the layer is gone")?;
     let poly: Vec<[f32; 2]> = path.flatten(1.0).into_iter().map(|q| src.to_buf(q)).collect();
-    let mut rows: Vec<(f64, [[f64; 2]; 4])> = vec![];
+    let both = fwd.len() >= 2;
+    let mut rows: PinRows = vec![];
+    let mut held: Vec<f64> = vec![];
     for (times, rev) in [(back, true), (fwd, false)] {
         if times.len() < 2 {
             continue;
@@ -1127,72 +1154,106 @@ pub fn planar(e: &mut Engine, p: &Json) -> Res {
         let hs = surface_track(&ctx, &src, &times, &poly, Model::Homography)?;
         let mut last = None;
         for (i, h) in hs.iter().enumerate() {
-            if rev && i == 0 {
-                continue;
-            }
+            let lost = h.is_none();
             let h = h.or(last);
             last = h;
             let Some(h) = h else { continue };
+            if rev && i == 0 && both {
+                continue;
+            }
+            if lost {
+                held.push(times[i]);
+            }
             let m = buf_h_to_layer(&src, &h);
             rows.push((times[i], corners.map(|q| m.apply(q[0], q[1]))));
         }
     }
     rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+    held.sort_by(f64::total_cmp);
     if rows.is_empty() {
-        return Err("nothing to track (move the reference time inside the layer)".into());
+        return Err(format!("nothing to track {} (move the reference time inside the layer)", if dir == "both" { "from the reference time" } else { dir }));
     }
-    let target = match p.get("target").filter(|v| !v.is_null()) {
-        Some(v) => Some(e.layer_in(&c, v)?),
-        None => None,
-    };
     e.apply_step("Planar Track", move |e| {
-        let uid = add_tracker(e, cid, lid, "perspective", true, false, false, target)?;
-        if let Some(g) = e.layer_mut(cid, lid)?.props.find_group_mut(uid) {
-            g.name = "Planar Tracker".into();
-        }
-        let ltimes: Vec<f64> = {
-            let l = e.layer_ref(cid, lid)?;
-            rows.iter().map(|r| l.layer_time(r.0)).collect()
+        let uid = planar_tracker(e, cid, lid, target, &rows, &held)?;
+        let name = match target {
+            Some(t) => pin_planar(e, cid, lid, t, &rows)?,
+            None => Json::Null,
         };
-        {
-            let l = e.layer_mut(cid, lid)?;
-            let g = l.props.find_group_mut(uid).ok_or("no tracker")?;
-            for (pi, pg) in g.groups_mut().enumerate() {
-                for (ri, r) in rows.iter().enumerate() {
-                    let c = r.1[pi];
-                    for (id, v) in [("featureCenter", Value::Vec2(c)), ("attachPoint", Value::Vec2(c)), ("confidence", Value::Num(100.0))] {
-                        if let Some(pr) = pg.get_mut(id) {
-                            key::insert(&mut pr.keys, Key::new(ltimes[ri], v, pr.spatial));
-                        }
-                    }
+        Ok(json!({"frames": rows.len(), "applied": if target.is_some() { rows.len() } else { 0 }, "targetName": name, "tracker": uid, "held": held}))
+    })
+}
+
+fn planar_tracker(e: &mut Engine, cid: u64, lid: u64, target: Option<u64>, rows: &PinRows, held: &[f64]) -> Result<u64, String> {
+    let uid = add_tracker(e, cid, lid, "perspective", true, false, false, target)?;
+    let ltimes: Vec<f64> = {
+        let l = e.layer_ref(cid, lid)?;
+        rows.iter().map(|r| l.layer_time(r.0)).collect()
+    };
+    let l = e.layer_mut(cid, lid)?;
+    let g = l.props.find_group_mut(uid).ok_or("no tracker")?;
+    g.name = "Planar Tracker".into();
+    for (pi, pg) in g.groups_mut().enumerate() {
+        for (ri, r) in rows.iter().enumerate() {
+            let c = r.1[pi];
+            let conf = if held.contains(&r.0) { 0.0 } else { 100.0 };
+            for (id, v) in [("featureCenter", Value::Vec2(c)), ("attachPoint", Value::Vec2(c)), ("confidence", Value::Num(conf))] {
+                if let Some(pr) = pg.get_mut(id) {
+                    key::insert(&mut pr.keys, Key::new(ltimes[ri], v, pr.spatial));
                 }
             }
         }
-        let mut name = Json::Null;
-        if let Some(t) = target {
-            let comp = e.project.comp(cid).ok_or("no composition")?.clone();
-            let src_l = comp.layer(lid).ok_or("no layer")?.clone();
-            let tl = comp.layer(t).ok_or("no target layer")?.clone();
-            let pinned: Vec<(f64, [[f64; 2]; 4])> = rows
-                .iter()
-                .map(|(ct, q)| {
-                    let ev = Eval::new(&e.project, cid, &comp, *ct);
-                    let to_c = ev.layer_to_comp(&src_l);
-                    let inv = ev.layer_to_comp(&tl).inverse();
-                    (*ct, q.map(|pt| {
-                        let c = to_c.apply(pt[0], pt[1]);
-                        inv.map(|m| m.apply(c[0], c[1])).unwrap_or(c)
-                    }))
-                })
-                .collect();
-            corner_pin_keys(e, cid, t, &pinned)?;
-            let has_grow = e.layer_ref(cid, t)?.effects().is_some_and(|fx| fx.groups().any(|g| matches!(&g.kind, GroupKind::Effect { effect } if effect == "fx.utility.growBounds")));
-            if !has_grow {
-                let _ = super::effect::apply(e, &json!({"effect": "fx.utility.growBounds", "layers": [t], "comp": cid}));
-            }
-            name = json!(tl.name);
-        }
-        Ok(json!({"frames": rows.len(), "applied": if target.is_some() { rows.len() } else { 0 }, "targetName": name, "tracker": uid}))
+    }
+    Ok(uid)
+}
+
+fn pin_planar(e: &mut Engine, cid: u64, lid: u64, t: u64, rows: &PinRows) -> Result<Json, String> {
+    let comp = e.project.comp(cid).ok_or("no composition")?.clone();
+    let src_l = comp.layer(lid).ok_or("no layer")?.clone();
+    let tl = comp.layer(t).ok_or("no target layer")?.clone();
+    let pinned: PinRows = rows
+        .iter()
+        .map(|(ct, q)| {
+            let ev = Eval::new(&e.project, cid, &comp, *ct);
+            let to_c = ev.layer_to_comp(&src_l);
+            let inv = ev.layer_to_comp(&tl).inverse();
+            (*ct, q.map(|pt| {
+                let c = to_c.apply(pt[0], pt[1]);
+                inv.map(|m| m.apply(c[0], c[1])).unwrap_or(c)
+            }))
+        })
+        .collect();
+    corner_pin_keys(e, cid, t, &pinned)?;
+    let has_grow = e.layer_ref(cid, t)?.effects().is_some_and(|fx| fx.groups().any(|g| matches!(&g.kind, GroupKind::Effect { effect } if effect == "fx.utility.growBounds")));
+    if !has_grow {
+        let _ = super::effect::apply(e, &json!({"effect": "fx.utility.growBounds", "layers": [t], "comp": cid}));
+    }
+    Ok(json!(tl.name))
+}
+
+fn reusable_tracker(e: &Engine, l: &Layer) -> Option<u64> {
+    let usable = |g: &Group| str_of(g, "kind") == "perspective" && g.groups().count() >= 4 && g.groups().take(4).all(|pg| pg.get("attachPoint").is_some_and(|pr| !pr.keys.is_empty()));
+    let all: Vec<u64> = l.props.sub("motionTrackers").map(|g| g.groups().filter(|t| usable(t)).map(|t| t.uid).collect()).unwrap_or_default();
+    let current = e.state.current_tracker.get(&l.id).copied();
+    all.iter().copied().find(|u| Some(*u) == current).or(all.last().copied())
+}
+
+fn planar_reuse(e: &mut Engine, p: &Json, cid: u64, lid: u64, target: Option<u64>) -> Res {
+    if p.get("surface").is_some_and(|v| !v.is_null()) {
+        return Err("surface is read when tracking (pass track forward, backward or both); a reused tracker pins at its own four points".into());
+    }
+    let l = e.layer_ref(cid, lid)?;
+    let uid = reusable_tracker(e, l).ok_or(NO_PLANAR_TRACKER)?;
+    let g = l.props.find_group(uid).ok_or("no tracker")?;
+    let pts: Vec<&Group> = g.groups().take(4).collect();
+    let attach: Vec<&Prop> = pts.iter().filter_map(|pg| pg.get("attachPoint")).collect();
+    let ltimes: Vec<f64> = attach[0].keys.iter().map(|k| k.time).collect();
+    let rows: PinRows = ltimes.iter().map(|lt| (l.comp_time(*lt), [0, 1, 2, 3].map(|i| attach[i].at(*lt).vec2()))).collect();
+    let lost = |lt: f64| pts.iter().any(|pg| pg.get("confidence").is_some_and(|pr| !pr.keys.is_empty() && pr.at(lt).num() <= 0.0));
+    let held: Vec<f64> = ltimes.iter().filter(|lt| lost(**lt)).map(|lt| l.comp_time(*lt)).collect();
+    let t = target.ok_or("choose the layer to pin (target); without track, the layer's Perspective tracker is pinned onto it")?;
+    e.apply_step("Planar Track", move |e| {
+        let name = pin_planar(e, cid, lid, t, &rows)?;
+        Ok(json!({"frames": rows.len(), "applied": rows.len(), "targetName": name, "tracker": uid, "held": held}))
     })
 }
 
@@ -1240,3 +1301,7 @@ pub fn face_model_remove(_: &mut Engine, _: &Json) -> Res {
     crate::render::facemesh::unload();
     Ok(json!({"removed": true}))
 }
+
+#[cfg(test)]
+#[path = "track_planar_tests.rs"]
+mod planar_tests;
