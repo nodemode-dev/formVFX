@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <a href="https://formvfx.formai.studio/"><b>Download FormVFX on formai.studio</b></a> ·
+  <a href="https://formvfx.formai.tools/"><b>Download FormVFX on formai.tools</b></a> ·
   <a href="#run-it-from-source">Run it from source</a>
 </p>
 
@@ -115,9 +115,9 @@ Version 0.61.1 · Apache-2.0 · compositing engine: FormVFX's own, in Rust (`nat
 
 | Platform | Download | Release |
 |---|---|---|
-| macOS | [Download FormVFX for macOS](https://formai.studio/get/formvfx/macos) | [FormVFX releases](https://github.com/nodemode-dev/formvfx/releases) |
-| Windows | [Download FormVFX for Windows](https://formai.studio/get/formvfx/windows) | [FormVFX releases](https://github.com/nodemode-dev/formvfx/releases) |
-| Linux | [Download FormVFX for Linux](https://formai.studio/get/formvfx/linux) | [FormVFX releases](https://github.com/nodemode-dev/formvfx/releases) |
+| macOS | [Download FormVFX for macOS](https://formai.tools/get/formvfx/macos) | [FormVFX releases](https://github.com/nodemode-dev/formvfx/releases) |
+| Windows | [Download FormVFX for Windows](https://formai.tools/get/formvfx/windows) | [FormVFX releases](https://github.com/nodemode-dev/formvfx/releases) |
+| Linux | [Download FormVFX for Linux](https://formai.tools/get/formvfx/linux) | [FormVFX releases](https://github.com/nodemode-dev/formvfx/releases) |
 
 All FormVFX builds are compiled by [FormCompiler](https://github.com/nodemode-dev/formcompiler) and released on this repository's Releases page; this repo holds the source.
 
