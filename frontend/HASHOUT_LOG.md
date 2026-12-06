@@ -475,3 +475,11 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - Kind: fix. Logged: v0.61.1 · 2026-12-03. Refers to `src/panels/tracker.ts`.
 - The Track select already sent `track` (and nothing for Already tracked); the engine now honours it. The status line and toast add how many frames did not track and hold the last tracked surface, from the result's `held`, when there are any.
 - Checked: `npm run build`.
+
+## Character panel: the font list is there before it opens (0.62.0)
+
+- Kind: fix. Logged: v0.62.0 · 2026-12-06. Refers to `src/panels/small.ts` (`CharacterPanel`: `fontsState`, `loadFonts`, `fillFonts`, `sync`, the family select's listeners).
+- Issue #25 on Linux: the family list held only Inter, and opening it made the field go blank. The select started with the current font alone and asked the engine for `text.fonts` on `focus`, then replaced every option with `replaceChildren` while the select was focused and its popup opening. WebKitGTK, the Linux webview, closes the native popup and shows an empty field when a select's options are replaced under an open popup; Chromium and the macOS webview redraw it, which is why it was not seen there.
+- Now the list is asked for once, when the panel first syncs with a text layer selected (and on `pointerdown` or `keydown` on the select if that has not happened yet). `fontsState` keeps it to one request: `none` again only when the request fails, so a later sync retries; `done` after any answer. The options are filled only while the select is not focused; an answer that arrives while it is focused is put in on its next `blur`. The current font stays selected and stays in the list even when the engine does not list it. Removed: `this.family.addEventListener('focus', () => void this.loadFonts());` and the `replaceChildren` that ran inside `loadFonts`.
+- Engine side, `native/fvx-core/src/render/text.rs` `db()`: when fontdb's system scan finds no face on Linux and the other Unix systems (no fontconfig file it can read), the XDG font folders are scanned as well (`$XDG_DATA_HOME/fonts` or `~/.local/share/fonts`, each `$XDG_DATA_DIRS` entry's `fonts`, `~/.fonts`).
+- Checked: `tsc --noEmit`, `cargo check`. Not run in a WebKitGTK window.

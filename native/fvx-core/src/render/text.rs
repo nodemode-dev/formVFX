@@ -15,6 +15,17 @@ pub fn db() -> &'static fontdb::Database {
     DB.get_or_init(|| {
         let mut d = fontdb::Database::new();
         d.load_system_fonts();
+        if d.len() == 0 && cfg!(all(unix, not(target_os = "macos"))) {
+            let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+            let data_home = std::env::var_os("XDG_DATA_HOME").map(std::path::PathBuf::from).or_else(|| home.as_ref().map(|h| h.join(".local/share")));
+            let data_dirs = std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
+            let mut dirs: Vec<std::path::PathBuf> = data_home.into_iter().map(|p| p.join("fonts")).collect();
+            dirs.extend(data_dirs.split(':').filter(|s| !s.is_empty()).map(|s| std::path::Path::new(s).join("fonts")));
+            dirs.extend(home.map(|h| h.join(".fonts")));
+            for dir in dirs {
+                d.load_fonts_dir(dir);
+            }
+        }
         if let Ok(dir) = std::env::var("FORMVFX_FONTS") {
             for p in std::env::split_paths(&dir) {
                 d.load_fonts_dir(p);

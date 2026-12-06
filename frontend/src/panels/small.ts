@@ -150,7 +150,8 @@ export class CharacterPanel implements Panel {
       </div>
     </div>`);
     this.family = q<HTMLSelectElement>(this.el, '.fx-char-family');
-    this.family.addEventListener('focus', () => void this.loadFonts());
+    this.family.addEventListener('pointerdown', () => void this.loadFonts());
+    this.family.addEventListener('keydown', () => void this.loadFonts());
     this.family.addEventListener('change', () => this.set({ font: this.family.value }));
     const mk = (key: string, step: number, decimals: number, suffix: string, param: string): Scrub => {
       const s = new Scrub({ value: 0, step, decimals, suffix, onChange: (v, live) => this.set({ [param]: v }, live), onEnd: () => this.end(), id: `character.${key}` });
@@ -191,12 +192,24 @@ export class CharacterPanel implements Panel {
     this.ctx.endGesture();
   }
 
+  private fontsState: 'none' | 'asking' | 'done' = 'none';
+
   private async loadFonts(): Promise<void> {
-    if (this.fonts.length) return;
-    const r = await this.ctx.run<{ families: Array<{ family: string }> }>('text.fonts', {}, true);
-    this.fonts = (r?.families ?? []).map((f) => f.family);
+    if (this.fontsState !== 'none') return;
+    this.fontsState = 'asking';
+    const r = await Promise.resolve(this.ctx.run<{ families: Array<{ family: string }> }>('text.fonts', {}, true)).catch(() => undefined);
+    if (!r) { this.fontsState = 'none'; return; }
+    this.fontsState = 'done';
+    this.fonts = (r.families ?? []).map((f) => f.family);
+    if (!this.fonts.length) return;
+    if (document.activeElement === this.family) this.family.addEventListener('blur', () => this.fillFonts(), { once: true });
+    else this.fillFonts();
+  }
+
+  private fillFonts(): void {
     const cur = this.family.value;
-    this.family.replaceChildren(...this.fonts.map((f) => Object.assign(document.createElement('option'), { value: f, textContent: f })));
+    const list = cur && !this.fonts.includes(cur) ? [cur, ...this.fonts] : this.fonts;
+    this.family.replaceChildren(...list.map((f) => Object.assign(document.createElement('option'), { value: f, textContent: f })));
     if (cur) this.family.value = cur;
   }
 
@@ -204,6 +217,7 @@ export class CharacterPanel implements Panel {
     const l = this.target();
     setClass(this.el, 'is-inactive', !l);
     if (!l) return;
+    if (this.fontsState === 'none') void this.loadFonts();
     const tree = st.trees[String(l.id)];
     if (!tree) {
       this.ctx.store.wantTrees('character', [l.id]);
