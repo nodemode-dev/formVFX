@@ -3,6 +3,7 @@ import { timecode } from '../engine/time';
 import type { LayerRow, UiState } from '../engine/types';
 import type { Panel } from '../ui/dock';
 import { el, patchList, q, setClass, setText } from '../ui/dom';
+import { enhanceSelect } from '../ui/dropdown';
 import { pickFiles } from '../ui/file-dialog';
 import { icon } from '../ui/icons';
 import { Scrub, Swatch } from '../ui/widgets';
@@ -150,8 +151,7 @@ export class CharacterPanel implements Panel {
       </div>
     </div>`);
     this.family = q<HTMLSelectElement>(this.el, '.fx-char-family');
-    this.family.addEventListener('pointerdown', () => void this.loadFonts());
-    this.family.addEventListener('keydown', () => void this.loadFonts());
+    enhanceSelect(this.family, { search: 'Search fonts' }).addEventListener('cv-dd-open', () => void this.loadFonts());
     this.family.addEventListener('change', () => this.set({ font: this.family.value }));
     const mk = (key: string, step: number, decimals: number, suffix: string, param: string): Scrub => {
       const s = new Scrub({ value: 0, step, decimals, suffix, onChange: (v, live) => this.set({ [param]: v }, live), onEnd: () => this.end(), id: `character.${key}` });
@@ -202,9 +202,7 @@ export class CharacterPanel implements Panel {
     if (!r) { this.fontsState = 'none'; return; }
     this.fontsState = 'done';
     this.fonts = (Array.isArray(r) ? r : r.families ?? []).map((f) => f.family).filter((f) => typeof f === 'string' && f.length > 0);
-    if (!this.fonts.length) return;
-    if (document.activeElement === this.family) this.family.addEventListener('blur', () => this.fillFonts(), { once: true });
-    else this.fillFonts();
+    if (this.fonts.length) this.fillFonts();
   }
 
   private fillFonts(): void {
