@@ -76,8 +76,35 @@ pub fn tool(name: &str) -> String {
     std::env::var(&var).unwrap_or_else(|_| name.to_string())
 }
 
+const LIBRARY_VARS: [&str; 4] = ["LD_LIBRARY_PATH", "LD_PRELOAD", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH"];
+
+fn outside_value(value: &std::ffi::OsStr) -> Option<std::ffi::OsString> {
+    let mut own: Vec<std::path::PathBuf> = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).into_iter().collect();
+    own.extend(std::env::var_os("APPDIR").map(std::path::PathBuf::from));
+    let kept: Vec<std::path::PathBuf> = std::env::split_paths(value)
+        .filter(|p| !p.as_os_str().is_empty() && !p.to_string_lossy().contains("/_MEI") && !own.iter().any(|d| p.starts_with(d)))
+        .collect();
+    if kept.is_empty() { None } else { std::env::join_paths(kept).ok() }
+}
+
+pub fn outside_env(c: &mut Command) {
+    for var in LIBRARY_VARS {
+        let saved = std::env::var_os(format!("{var}_ORIG"));
+        match saved.or_else(|| std::env::var_os(var)).as_deref().and_then(outside_value) {
+            Some(v) => c.env(var, v),
+            None => c.env_remove(var),
+        };
+    }
+}
+
+pub fn tool_command(name: &str) -> Command {
+    let mut c = Command::new(tool(name));
+    outside_env(&mut c);
+    c
+}
+
 pub fn has_ffmpeg() -> bool {
-    Command::new(tool("ffmpeg")).arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false)
+    tool_command("ffmpeg").arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false)
 }
 
 fn rate(s: &str) -> f64 {
@@ -124,7 +151,7 @@ pub fn probe(path: &str) -> Result<Footage, String> {
         let (w, h) = image::image_dimensions(path).map_err(|err| format!("{path}: {err}"))?;
         return Ok(Footage { path: path.into(), kind: FootageKind::Image, width: w, height: h, has_video: true, codec: e.to_uppercase(), ..Footage::default() });
     }
-    let out = Command::new(tool("ffprobe"))
+    let out = tool_command("ffprobe")
         .args(["-v", "error", "-print_format", "json", "-show_streams", "-show_format", path])
         .output()
         .map_err(|_| "importing video and audio needs FFmpeg (ffprobe was not found on PATH; set FORMVFX_FFPROBE to its path)".to_string())?;
@@ -223,7 +250,7 @@ impl Drop for Decoder {
 impl Decoder {
     fn open(path: &str, frame: i64, fps: f64, w: usize, h: usize, deep: bool) -> Option<Decoder> {
         let t = (frame as f64 / fps).max(0.0);
-        let mut child = Command::new(tool("ffmpeg"))
+        let mut child = tool_command("ffmpeg")
             .args(["-v", "error", "-nostdin"])
             .args(["-ss", &format!("{t:.6}")])
             .args(["-i", path, "-an", "-sn", "-dn"])
@@ -497,7 +524,7 @@ impl Media {
         if let Some(a) = self.audio.lock().get(&key) {
             return Some(a.clone());
         }
-        let out = Command::new(tool("ffmpeg"))
+        let out = tool_command("ffmpeg")
             .args(["-v", "error", "-nostdin", "-i", path, "-vn", "-sn", "-f", "f32le", "-ac", "2", "-ar", &rate.to_string(), "-"])
             .stdin(Stdio::null())
             .stderr(Stdio::null())

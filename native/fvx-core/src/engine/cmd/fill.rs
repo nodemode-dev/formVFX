@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use serde_json::{Map, Value as Json, json};
 
@@ -10,7 +10,7 @@ use crate::model::LayerKind;
 use crate::render::analysis::{Source, frame_times};
 use crate::render::fill::{self, LIGHTING, METHODS, Settings};
 use crate::render::image::Img;
-use crate::render::media::tool;
+use crate::render::media::tool_command;
 
 const KEYS: [&str; 6] = ["method", "range", "alphaExpansion", "lightingCorrection", "referenceLayer", "referenceTime"];
 
@@ -154,7 +154,7 @@ pub fn generate(e: &mut Engine, p: &Json) -> Res {
             let out = fill::fill_frame(&frames, &to_ref, k, &settings, ref_img.as_ref().map(|(i, a)| (i, *a)));
             write_png(&out, &frames_dir.join(format!("f{k:05}.png")))?;
         }
-        let status = Command::new(tool("ffmpeg"))
+        let status = tool_command("ffmpeg")
             .args(["-v", "error", "-nostdin", "-y", "-framerate", &format!("{fps}"), "-i"])
             .arg(frames_dir.join("f%05d.png"))
             .args(["-c:v", "png", "-pix_fmt", "rgba"])
