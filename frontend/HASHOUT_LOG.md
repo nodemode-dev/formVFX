@@ -492,3 +492,10 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - Viewer: Grid Spacing in composition pixels (0 keeps a sixteenth of the longer side), never closer than 1/400 of the longer side so a tiny value cannot draw thousands of lines. Guide Color applies to the guides and the guide being dragged from a ruler; its default, Theme Color (an empty value), keeps the theme's `--fx-guide`.
 - Playback: audio preview plays through a gain node set from Preview Volume (-60 to 12 dB), and asks for at most Preview Length seconds (5 to 600; the engine caps a mix at 600). Removed: `Math.min(seconds, 120)` and `src.connect(this.audio.destination)`.
 - Checked: `tsc --noEmit`, `npm run build`. Not run against an engine.
+
+## Character panel: the font menu lists the system's fonts (0.62.1)
+
+- Kind: fix. Logged: v0.62.1 · 2026-12-06. Refers to `src/panels/small.ts` (`CharacterPanel.loadFonts`).
+- Issue #25 again: with 0.62.0 the font menu still held only Inter. The engine's `text.fonts` (`native/fvx-core/src/engine/cmd/text.rs` `fonts`) answers a plain array of `{ family, styles }`, and `loadFonts` read `r.families`, which an array does not have, so it always found no fonts. That was true on every system, not only Linux; 0.62.0 fixed when the list is filled and that the open popup is never rebuilt, but not this.
+- Now `loadFonts` takes the array, or an object with `families` should the command ever answer one, and keeps only non-empty family names. The engine's answer is not changed, as agents and the command line read it as it is.
+- Checked: run against the engine on Linux (Chromium, 540 fonts installed through fontconfig): the menu listed 89 families before it was opened (0.62.0: 1, Inter); picking Anton set the text layer's font and the menu kept Anton after the engine's next state. `tsc --noEmit`. Not run in a WebKitGTK window.
