@@ -1224,5 +1224,6 @@
 "Added {n} layer(s) above the source layer.": "Přidáno vrstev nad zdrojovou vrstvu: {n}.",
 "Imported {n} item(s) into the project.": "Do projektu importováno položek: {n}.",
 "Bringing the result into the project": "Výsledek se přenáší do projektu",
-"The engine did not answer.": "Jádro neodpovědělo."
+"Search fonts": "Hledat písma",
+"The engine did not answer.":"Jádro neodpovědělo."
 }

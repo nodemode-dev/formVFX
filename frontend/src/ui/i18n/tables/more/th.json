@@ -1224,5 +1224,6 @@
 "Added {n} layer(s) above the source layer.": "เพิ่ม {n} เลเยอร์เหนือเลเยอร์ต้นทางแล้ว",
 "Imported {n} item(s) into the project.": "นำเข้า {n} รายการสู่โปรเจกต์แล้ว",
 "Bringing the result into the project": "กำลังนำผลลัพธ์เข้าสู่โปรเจกต์",
-"The engine did not answer.": "เอนจินไม่ตอบสนอง"
+"Search fonts": "ค้นหาฟอนต์",
+"The engine did not answer.":"เอนจินไม่ตอบสนอง"
 }

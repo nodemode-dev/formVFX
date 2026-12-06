@@ -1224,5 +1224,6 @@
 "Added {n} layer(s) above the source layer.": "Se añadieron {n} capa(s) sobre la capa de origen.",
 "Imported {n} item(s) into the project.": "Se importaron {n} elemento(s) al proyecto.",
 "Bringing the result into the project": "Trayendo el resultado al proyecto",
-"The engine did not answer.": "El motor no respondió."
+"Search fonts": "Buscar fuentes",
+"The engine did not answer.":"El motor no respondió."
 }

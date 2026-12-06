@@ -1224,5 +1224,6 @@
 "Added {n} layer(s) above the source layer.": "ソースレイヤーの上に {n} 個のレイヤーを追加しました。",
 "Imported {n} item(s) into the project.": "{n} 個のアイテムをプロジェクトに読み込みました。",
 "Bringing the result into the project": "結果をプロジェクトに取り込んでいます",
-"The engine did not answer.": "エンジンが応答しませんでした。"
+"Search fonts": "フォントを検索",
+"The engine did not answer.":"エンジンが応答しませんでした。"
 }

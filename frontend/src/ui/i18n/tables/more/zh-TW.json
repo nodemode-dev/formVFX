@@ -1224,5 +1224,6 @@
 "Added {n} layer(s) above the source layer.": "已在來源圖層上方新增 {n} 個圖層。",
 "Imported {n} item(s) into the project.": "已將 {n} 個項目匯入專案。",
 "Bringing the result into the project": "正在將結果帶入專案",
-"The engine did not answer.": "引擎沒有回應。"
+"Search fonts": "搜尋字型",
+"The engine did not answer.":"引擎沒有回應。"
 }

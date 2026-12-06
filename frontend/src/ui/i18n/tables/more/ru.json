@@ -1224,5 +1224,6 @@
 "Added {n} layer(s) above the source layer.": "Слоёв добавлено над исходным слоем: {n}.",
 "Imported {n} item(s) into the project.": "Элементов импортировано в проект: {n}.",
 "Bringing the result into the project": "Перенос результата в проект",
-"The engine did not answer.": "Движок не ответил."
+"Search fonts": "Поиск шрифтов",
+"The engine did not answer.":"Движок не ответил."
 }

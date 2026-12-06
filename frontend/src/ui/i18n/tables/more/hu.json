@@ -1224,5 +1224,6 @@
 "Added {n} layer(s) above the source layer.": "{n} réteg hozzáadva a forrásréteg fölé.",
 "Imported {n} item(s) into the project.": "{n} elem importálva a projektbe.",
 "Bringing the result into the project": "Az eredmény behozatala a projektbe",
-"The engine did not answer.": "A motor nem válaszolt."
+"Search fonts": "Betűtípusok keresése",
+"The engine did not answer.":"A motor nem válaszolt."
 }

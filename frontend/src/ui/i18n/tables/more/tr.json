@@ -1224,5 +1224,6 @@
 "Added {n} layer(s) above the source layer.": "Kaynak katmanın üstüne {n} katman eklendi.",
 "Imported {n} item(s) into the project.": "Projeye {n} öğe aktarıldı.",
 "Bringing the result into the project": "Sonuç projeye getiriliyor",
-"The engine did not answer.": "Motor yanıt vermedi."
+"Search fonts": "Yazı tipi ara",
+"The engine did not answer.":"Motor yanıt vermedi."
 }

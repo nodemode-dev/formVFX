@@ -1224,5 +1224,6 @@
 "Added {n} layer(s) above the source layer.": "La til {n} lag over kildelaget.",
 "Imported {n} item(s) into the project.": "Importerte {n} element(er) til prosjektet.",
 "Bringing the result into the project": "Henter resultatet inn i prosjektet",
-"The engine did not answer.": "Motoren svarte ikke."
+"Search fonts": "Søk etter skrifter",
+"The engine did not answer.":"Motoren svarte ikke."
 }

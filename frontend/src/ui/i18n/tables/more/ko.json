@@ -1224,5 +1224,6 @@
 "Added {n} layer(s) above the source layer.": "소스 레이어 위에 레이어 {n}개를 추가했습니다.",
 "Imported {n} item(s) into the project.": "항목 {n}개를 프로젝트로 가져왔습니다.",
 "Bringing the result into the project": "결과를 프로젝트로 가져오는 중",
-"The engine did not answer.": "엔진이 응답하지 않았습니다."
+"Search fonts": "글꼴 검색",
+"The engine did not answer.":"엔진이 응답하지 않았습니다."
 }

@@ -1224,5 +1224,6 @@
 "Added {n} layer(s) above the source layer.": "Шарів додано над вихідним шаром: {n}.",
 "Imported {n} item(s) into the project.": "Елементів імпортовано в проєкт: {n}.",
 "Bringing the result into the project": "Перенесення результату в проєкт",
-"The engine did not answer.": "Рушій не відповів."
+"Search fonts": "Пошук шрифтів",
+"The engine did not answer.":"Рушій не відповів."
 }

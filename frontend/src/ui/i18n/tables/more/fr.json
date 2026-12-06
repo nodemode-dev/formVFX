@@ -1224,5 +1224,6 @@
 "Added {n} layer(s) above the source layer.": "{n} calque(s) ajouté(s) au-dessus du calque source.",
 "Imported {n} item(s) into the project.": "{n} élément(s) importé(s) dans le projet.",
 "Bringing the result into the project": "Import du résultat dans le projet",
-"The engine did not answer.": "Le moteur n'a pas répondu."
+"Search fonts": "Rechercher des polices",
+"The engine did not answer.":"Le moteur n'a pas répondu."
 }

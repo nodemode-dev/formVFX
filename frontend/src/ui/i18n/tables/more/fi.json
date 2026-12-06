@@ -1224,5 +1224,6 @@
 "Added {n} layer(s) above the source layer.": "Lisättiin {n} tasoa lähdetason päälle.",
 "Imported {n} item(s) into the project.": "Tuotiin {n} kohdetta projektiin.",
 "Bringing the result into the project": "Tuodaan tulos projektiin",
-"The engine did not answer.": "Moottori ei vastannut."
+"Search fonts": "Hae fontteja",
+"The engine did not answer.":"Moottori ei vastannut."
 }
