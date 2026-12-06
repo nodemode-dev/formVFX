@@ -205,7 +205,7 @@ impl Engine {
                 crate::effects::ofx::load_folder(&dir);
             }
         });
-        Engine {
+        let engine = Engine {
             project: Arc::new(Project::default()),
             path: None,
             revision: 0,
@@ -231,7 +231,9 @@ impl Engine {
             jobs: jobs::Jobs::default(),
             multi_frame: true,
             session: cmd::session::Session::load(),
-        }
+        };
+        cmd::session::apply_label_prefs(&engine.prefs);
+        engine
     }
 
     pub fn apply_step(&mut self, label: &str, f: impl FnOnce(&mut Engine) -> Result<Json, String>) -> Res {

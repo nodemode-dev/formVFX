@@ -1,4 +1,5 @@
 import type { Ctx } from '../app/ctx';
+import { setPrefValue } from '../engine/pref-values';
 import { confirmAction, Dialog } from './dialogs';
 import { el, escapeHtml, q, setChecked, setClass, setHidden, setText, setValue } from './dom';
 import { homePref, setHomePref } from './home';
@@ -53,7 +54,7 @@ const LANG_KEY = 'formvfx_lang';
 const TITLES: Record<string, string> = {
   interface: 'Interface', general: 'General', startup: 'Startup & Repair', project: 'Project', composition: 'Composition', previews: 'Previews', appearance: 'Appearance',
   grids: 'Grids & Guides', labels: 'Labels', type: 'Type', import: 'Import', export: 'Export', audio: 'Audio', disk: 'Disk & Cache', memory: 'Memory & CPU',
-  video: 'Video', '3d': '3D', scripting: 'Scripting & Expressions', roto: 'Roto Paint', face: 'Face Tracking',
+  video: 'Video', '3d': '3D', scripting: 'Scripting & Expressions', plugins: 'Plug-ins', roto: 'Roto Paint', face: 'Face Tracking',
 };
 
 const SECTIONS: Array<[string, string]> = [
@@ -65,7 +66,7 @@ const SECTIONS: Array<[string, string]> = [
 const SECTION_OF: Record<string, string> = {
   general: 'General', startup: 'General', interface: 'Interface', appearance: 'Interface', composition: 'Composition', previews: 'Composition', type: 'Type',
   project: 'File Handling', import: 'File Handling', export: 'File Handling', disk: 'History & Cache', memory: 'Performance', video: 'Performance',
-  grids: 'Guides & Grid', audio: 'Audio', '3d': '3D', roto: 'Roto Paint', face: 'Face Tracking', labels: 'Labels', scripting: 'Plugins',
+  grids: 'Guides & Grid', audio: 'Audio', '3d': '3D', roto: 'Roto Paint', face: 'Face Tracking', labels: 'Labels', scripting: 'Plugins', plugins: 'Plugins',
 };
 
 const slug = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -274,7 +275,10 @@ export class Preferences {
     const loaded = await Promise.all(pages.map(async (p) => ({ p, values: await Promise.all(p.items.map((i) => (i.key ? this.ctx.client.exec<unknown>('prefs.get', { key: i.key }).catch(() => undefined) : Promise.resolve(undefined)))) })));
     const perf = pages.some((p) => p.id === 'memory') ? await this.ctx.client.call<Perf>('engine.performance', {}).catch(() => null) : null;
     if (seq !== this.loadSeq) return;
-    for (const { p, values } of loaded) this.applyPage(p, values);
+    for (const { p, values } of loaded) {
+      this.applyPage(p, values);
+      p.items.forEach((item, i) => { if (item.key) setPrefValue(item.key, values[i]); });
+    }
     if (perf) this.perfUpdate?.(perf);
     const have = new Set<string>();
     for (const p of pages) have.add(SECTION_OF[p.id] ?? 'General');
@@ -357,6 +361,7 @@ export class Preferences {
   }
 
   private set(key: string, value: unknown): void {
+    setPrefValue(key, value);
     void this.ctx.run('prefs.set', { key, value });
   }
 

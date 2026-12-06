@@ -26,6 +26,20 @@ pub const LABELS: [(&str, [u8; 3]); 17] = [
     ("Dark Green", [52, 104, 64]),
 ];
 
+pub const DEFAULT_LAYER_LABELS: [u8; 9] = [3, 1, 15, 2, 8, 1, 4, 6, 10];
+
+static LAYER_LABELS: std::sync::RwLock<[u8; 9]> = std::sync::RwLock::new(DEFAULT_LAYER_LABELS);
+
+pub fn set_layer_label(kind: usize, label: u8) {
+    if kind < 9 && (label as usize) < LABELS.len() {
+        LAYER_LABELS.write().unwrap_or_else(|p| p.into_inner())[kind] = label;
+    }
+}
+
+pub fn layer_label(kind: LayerKind) -> u8 {
+    LAYER_LABELS.read().unwrap_or_else(|p| p.into_inner())[kind as usize]
+}
+
 pub fn label_name(i: u8) -> &'static str {
     LABELS.get(i as usize).map(|l| l.0).unwrap_or("None")
 }
@@ -1102,17 +1116,7 @@ pub fn build_layer(project: &mut Project, comp_size: (u32, u32), init: LayerInit
         blend: BlendMode::Normal,
         preserve_transparency: false,
         track_matte: None,
-        label: match init.kind {
-            LayerKind::Footage => 3,
-            LayerKind::Solid => 1,
-            LayerKind::Precomp => 15,
-            LayerKind::Null => 2,
-            LayerKind::Shape => 8,
-            LayerKind::Text => 1,
-            LayerKind::Camera => 4,
-            LayerKind::Light => 6,
-            LayerKind::Model => 10,
-        },
+        label: layer_label(init.kind),
         comment: String::new(),
         props: root,
         markers: vec![],

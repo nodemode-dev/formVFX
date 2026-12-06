@@ -475,3 +475,20 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - Kind: fix. Logged: v0.61.1 · 2026-12-03. Refers to `src/panels/tracker.ts`.
 - The Track select already sent `track` (and nothing for Already tracked); the engine now honours it. The status line and toast add how many frames did not track and hold the last tracked surface, from the result's `held`, when there are any.
 - Checked: `npm run build`.
+
+## Character panel: the font list is there before it opens (0.62.0)
+
+- Kind: fix. Logged: v0.62.0 · 2026-12-06. Refers to `src/panels/small.ts` (`CharacterPanel`: `fontsState`, `loadFonts`, `fillFonts`, `sync`, the family select's listeners).
+- Issue #25 on Linux: the family list held only Inter, and opening it made the field go blank. The select started with the current font alone and asked the engine for `text.fonts` on `focus`, then replaced every option with `replaceChildren` while the select was focused and its popup opening. WebKitGTK, the Linux webview, closes the native popup and shows an empty field when a select's options are replaced under an open popup; Chromium and the macOS webview redraw it, which is why it was not seen there.
+- Now the list is asked for once, when the panel first syncs with a text layer selected (and on `pointerdown` or `keydown` on the select if that has not happened yet). `fontsState` keeps it to one request: `none` again only when the request fails, so a later sync retries; `done` after any answer. The options are filled only while the select is not focused; an answer that arrives while it is focused is put in on its next `blur`. The current font stays selected and stays in the list even when the engine does not list it. Removed: `this.family.addEventListener('focus', () => void this.loadFonts());` and the `replaceChildren` that ran inside `loadFonts`.
+- Engine side, `native/fvx-core/src/render/text.rs` `db()`: when fontdb's system scan finds no face on Linux and the other Unix systems (no fontconfig file it can read), the XDG font folders are scanned as well (`$XDG_DATA_HOME/fonts` or `~/.local/share/fonts`, each `$XDG_DATA_DIRS` entry's `fonts`, `~/.fonts`).
+- Checked: `tsc --noEmit`, `cargo check`. Not run in a WebKitGTK window.
+
+## Preferences: every section has settings, and the viewer and playback follow them (0.62.0)
+
+- Kind: feature. Logged: v0.62.0 · 2026-12-06. Refers to `src/engine/pref-values.ts` (new), `src/ui/prefs.ts` (`TITLES`, `SECTION_OF`, `set`, `load`), `src/app/app.ts` (the client's `open` handler), `src/panels/viewer.ts` (the grid and both guide strokes, the constructor's `onPrefChange`), `src/engine/playback.ts` (`startAudio`).
+- The engine now answers `prefs.pages` with a page for every section (`native/fvx-core/HASHOUT_LOG.md`), so the seven sections that showed and then hid when Preferences opened stay, and the rail is the same from the first frame to the last. The page id `plugins` is new: `SECTION_OF` maps it to Plugins and `TITLES` names it Plug-ins (`scripting` stays mapped for a page of that name later).
+- `pref-values.ts` holds the four values the interface itself uses (`LIVE_PREFS`: `grids.spacing`, `grids.guideColor`, `audio.previewVolume`, `audio.previewSeconds`). It is filled when the client connects to an engine with its core (`loadPrefValues`), whenever Preferences loads its pages (so a reset is seen), and at once when a row changes (`Preferences.set`); `onPrefChange` tells the viewer, which schedules one overlay draw. No DOM is written by it.
+- Viewer: Grid Spacing in composition pixels (0 keeps a sixteenth of the longer side), never closer than 1/400 of the longer side so a tiny value cannot draw thousands of lines. Guide Color applies to the guides and the guide being dragged from a ruler; its default, Theme Color (an empty value), keeps the theme's `--fx-guide`.
+- Playback: audio preview plays through a gain node set from Preview Volume (-60 to 12 dB), and asks for at most Preview Length seconds (5 to 600; the engine caps a mix at 600). Removed: `Math.min(seconds, 120)` and `src.connect(this.audio.destination)`.
+- Checked: `tsc --noEmit`, `npm run build`. Not run against an engine.

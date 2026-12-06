@@ -59,12 +59,17 @@ pub fn renders_dir() -> PathBuf {
     d
 }
 
-fn default_output(name: &str, fmt: &str) -> String {
+fn default_output(e: &Engine, name: &str, fmt: &str) -> String {
     let safe: String = name.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { '_' }).collect();
     let ext = ext_of(fmt);
     let seq = rq::is_seq(fmt);
     let file = if seq { format!("{safe}_[#####].{ext}") } else { format!("{safe}.{ext}") };
-    renders_dir().join(file).to_string_lossy().to_string()
+    let chosen = super::cmd::session::pref(e, "export.folder").as_str().map(str::trim).filter(|s| !s.is_empty()).map(PathBuf::from);
+    let dir = match chosen {
+        Some(d) if std::fs::create_dir_all(&d).is_ok() => d,
+        _ => renders_dir(),
+    };
+    dir.join(file).to_string_lossy().to_string()
 }
 
 pub fn add(e: &mut Engine, p: &Json) -> Res {
@@ -88,7 +93,7 @@ pub fn add(e: &mut Engine, p: &Json) -> Res {
     }
     rq::apply_module(&mut module, &mp)?;
     if module.output.is_empty() {
-        module.output = default_output(&name, &module.format);
+        module.output = default_output(e, &name, &module.format);
     }
     let pj = e.proj();
     let id = pj.new_id();

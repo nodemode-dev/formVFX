@@ -160,6 +160,12 @@ pub fn new_text(e: &mut Engine, p: &Json) -> Res {
     let cid = e.comp_id(p.get("comp"))?;
     let (cw, ch, dur, _) = comp_dims(e, cid)?;
     let mut doc = TextDoc::default();
+    if let Some(f) = super::session::pref(e, "type.font").as_str().map(str::trim).filter(|s| !s.is_empty()) {
+        doc.font = f.to_string();
+    }
+    if let Some(s) = super::session::pref(e, "type.size").as_f64().filter(|s| *s > 0.0) {
+        doc.size = s;
+    }
     let has_pos = p.get("position").is_some() || p.get("box").is_some();
     doc.justify = if has_pos { Justify::Left } else { Justify::Center };
     apply_text_attrs(&mut doc, p)?;
@@ -205,7 +211,7 @@ pub fn new_camera(e: &mut Engine, p: &Json) -> Res {
     let name = unique_layer_name(e.project.comp(cid).unwrap(), base);
     let mut l = build_layer(e.proj(), (cw, ch), LayerInit { kind: LayerKind::Camera, name, source: None, size: (0.0, 0.0), start: 0.0, duration: dur });
     let preset = ps(p, "preset").and_then(|s| s.trim_end_matches("mm").parse::<f64>().ok());
-    let focal = pf(p, "focalLength").or(preset).unwrap_or(50.0);
+    let focal = pf(p, "focalLength").or(preset).unwrap_or_else(|| super::session::pref(e, "threeD.focalLength").as_f64().filter(|f| *f > 0.0).unwrap_or(50.0));
     let zoom = pf(p, "zoom").or_else(|| pf(p, "angleOfView").map(|a| cw as f64 / 2.0 / (a.to_radians() / 2.0).tan().max(1e-6))).unwrap_or(cw as f64 * focal / 36.0);
     if let Some(g) = l.props.sub_mut("cameraOptions") {
         if let Some(z) = g.get_mut("zoom") {

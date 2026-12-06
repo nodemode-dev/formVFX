@@ -1551,6 +1551,10 @@ pub fn system_folders() -> Vec<PathBuf> {
         let sep = if cfg!(windows) { ';' } else { ':' };
         out.extend(v.split(sep).filter(|s| !s.is_empty()).map(PathBuf::from));
     }
+    if let Some(v) = crate::render::diskcache::load_prefs().get("plugins.ofxFolders").and_then(|v| v.as_str()) {
+        let seps: &[char] = if cfg!(windows) { &[';'] } else { &[';', ':'] };
+        out.extend(v.split(seps).map(str::trim).filter(|s| !s.is_empty()).map(PathBuf::from));
+    }
     if cfg!(target_os = "macos") {
         out.push(PathBuf::from("/Library/OFX/Plugins"));
     } else if cfg!(windows) {

@@ -2,6 +2,7 @@ import { VERSION } from '../version';
 import type { MenuNode } from '../engine/types';
 import { api } from '../engine/client';
 import type { ServerEvent } from '../engine/client';
+import { loadPrefValues } from '../engine/pref-values';
 import { AgentsPanel } from '../panels/agents';
 import { MotionSketchPanel, SmootherPanel, WigglerPanel } from '../panels/assistants';
 import { EffectControlsPanel } from '../panels/effect-controls';
@@ -424,6 +425,7 @@ class App {
   private buildStatus(): void {
     this.status.innerHTML = `<span class="fx-st-engine"><span class="fx-st-dot"></span><span class="fx-st-engine-t">Connecting</span></span><span class="fx-st-busy"></span><span class="fx-st-act"></span><span class="fx-flex"></span><span class="fx-st-rev"></span><span class="fx-st-ver">FormVFX ${VERSION}</span>`;
     ctx.client.events.on('open', (h) => {
+      if (h.core) void loadPrefValues(ctx.client);
       setClass(q(this.status, '.fx-st-dot'), 'is-on', h.core);
       setText(q(this.status, '.fx-st-engine-t'), h.core ? 'Engine ready' : `Engine: ${h.error ?? 'core missing'}`);
     });

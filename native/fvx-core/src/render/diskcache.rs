@@ -44,7 +44,7 @@ pub fn remove_pref(key: &str) {
 }
 
 pub fn persisted(key: &str) -> bool {
-    key.starts_with("diskCache.") || key.starts_with("previews.") || key.starts_with("autoSave.") || key.starts_with("logging.")
+    ["diskCache.", "previews.", "autoSave.", "logging.", "type.", "import.", "export.", "grids.", "audio.", "threeD.", "labels.", "plugins."].iter().any(|p| key.starts_with(p))
 }
 
 struct State {

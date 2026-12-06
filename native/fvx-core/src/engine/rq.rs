@@ -808,7 +808,7 @@ pub fn seq_path(template: &str, n: usize) -> String {
 
 fn encoders() -> &'static String {
     static E: OnceLock<String> = OnceLock::new();
-    E.get_or_init(|| Command::new(media::tool("ffmpeg")).args(["-hide_banner", "-encoders"]).output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default())
+    E.get_or_init(|| media::tool_command("ffmpeg").args(["-hide_banner", "-encoders"]).output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default())
 }
 
 const H264_ENCODERS: [&str; 7] = ["libx264", "h264_videotoolbox", "h264_mf", "libopenh264", "h264_nvenc", "h264_qsv", "h264_amf"];
@@ -1207,7 +1207,7 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
             cmd.args(["-crf", &crf(lo, hi)]);
         }
     };
-    let mut cmd = Command::new(media::tool("ffmpeg"));
+    let mut cmd = media::tool_command("ffmpeg");
     cmd.args(["-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", if deep { "rgba64le" } else { "rgba" }, "-s", &format!("{w}x{h}"), "-r", &format!("{fps}"), "-i", "-"]);
     if let Some(a) = &wr.wav {
         cmd.args(["-i", &a.to_string_lossy()]);

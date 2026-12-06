@@ -185,11 +185,30 @@ pub fn default_pref(k: &str) -> Option<Json> {
         "autoSave.minutes" => Some(json!(20)),
         "autoSave.versions" => Some(json!(5)),
         "autoSave.folder" => Some(json!("")),
-        _ => None,
+        "type.font" => Some(json!("Inter")),
+        "type.size" => Some(json!(72)),
+        "import.stillSeconds" => Some(json!(0)),
+        "export.folder" => Some(json!("")),
+        "grids.spacing" => Some(json!(0)),
+        "grids.guideColor" => Some(json!("")),
+        "audio.previewVolume" => Some(json!(0)),
+        "audio.previewSeconds" => Some(json!(120)),
+        "threeD.focalLength" => Some(json!(50)),
+        "plugins.ofxFolders" => Some(json!("")),
+        _ => LAYER_LABEL_KEYS.iter().position(|k2| *k2 == k).map(|i| json!(crate::model::label_name(crate::model::DEFAULT_LAYER_LABELS[i]))),
     }
 }
 
-fn pref(e: &Engine, k: &str) -> Json {
+pub const LAYER_LABEL_KEYS: [&str; 9] = ["labels.footage", "labels.solid", "labels.precomp", "labels.null", "labels.shape", "labels.text", "labels.camera", "labels.light", "labels.model"];
+
+pub fn apply_label_prefs(prefs: &std::collections::HashMap<String, Json>) {
+    for (i, k) in LAYER_LABEL_KEYS.iter().enumerate() {
+        let v = prefs.get(*k).and_then(Json::as_str).and_then(crate::model::label_parse).unwrap_or(crate::model::DEFAULT_LAYER_LABELS[i]);
+        crate::model::set_layer_label(i, v);
+    }
+}
+
+pub fn pref(e: &Engine, k: &str) -> Json {
     e.prefs.get(k).cloned().or_else(|| default_pref(k)).unwrap_or(Json::Null)
 }
 

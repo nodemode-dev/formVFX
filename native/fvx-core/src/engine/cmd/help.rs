@@ -423,6 +423,7 @@ pub fn prefs_reset(e: &mut Engine, p: &Json) -> Res {
             diskcache::configure(k, &default);
         }
     }
+    super::session::apply_label_prefs(&e.prefs);
     if page.is_none() || page == Some("interface") {
         e.frontend("prefs.resetInterface", json!({}));
     }
