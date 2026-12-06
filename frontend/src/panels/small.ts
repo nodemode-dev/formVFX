@@ -197,10 +197,11 @@ export class CharacterPanel implements Panel {
   private async loadFonts(): Promise<void> {
     if (this.fontsState !== 'none') return;
     this.fontsState = 'asking';
-    const r = await Promise.resolve(this.ctx.run<{ families: Array<{ family: string }> }>('text.fonts', {}, true)).catch(() => undefined);
+    type Family = { family: string };
+    const r = await Promise.resolve(this.ctx.run<Family[] | { families?: Family[] }>('text.fonts', {}, true)).catch(() => undefined);
     if (!r) { this.fontsState = 'none'; return; }
     this.fontsState = 'done';
-    this.fonts = (r.families ?? []).map((f) => f.family);
+    this.fonts = (Array.isArray(r) ? r : r.families ?? []).map((f) => f.family).filter((f) => typeof f === 'string' && f.length > 0);
     if (!this.fonts.length) return;
     if (document.activeElement === this.family) this.family.addEventListener('blur', () => this.fillFonts(), { once: true });
     else this.fillFonts();
