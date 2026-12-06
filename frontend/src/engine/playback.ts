@@ -1,6 +1,7 @@
 import type { Client } from './client';
 import { Emitter } from './events';
 import type { Frame, FrameStream } from './frames';
+import { prefNumber } from './pref-values';
 import type { Store } from './store';
 
 export interface PlaybackEvents {
@@ -203,13 +204,16 @@ export class Playback {
     const gen = ++this.audioGen;
     try {
       this.audio ??= new AudioContext();
-      const res = await fetch(`/api/audio?comp=${comp}&start=${start}&seconds=${Math.min(seconds, 120)}&rate=${this.audio.sampleRate}`);
+      const limit = Math.min(600, Math.max(5, prefNumber('audio.previewSeconds', 120)));
+      const res = await fetch(`/api/audio?comp=${comp}&start=${start}&seconds=${Math.min(seconds, limit)}&rate=${this.audio.sampleRate}`);
       if (!this.playing || gen !== this.audioGen) return;
       const buf = await this.audio.decodeAudioData(await res.arrayBuffer());
       if (!this.playing || gen !== this.audioGen) return;
       const src = this.audio.createBufferSource();
       src.buffer = buf;
-      src.connect(this.audio.destination);
+      const level = this.audio.createGain();
+      level.gain.value = Math.pow(10, Math.min(12, Math.max(-60, prefNumber('audio.previewVolume', 0))) / 20);
+      src.connect(level).connect(this.audio.destination);
       const elapsed = (performance.now() - this.start) / 1000;
       src.start(0, Math.max(0, elapsed));
       this.source = src;

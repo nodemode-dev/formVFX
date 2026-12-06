@@ -116,7 +116,8 @@ pub fn footage_layer(e: &mut Engine, cid: u64, item: u64, time: f64, pos: Option
         ItemKind::Footage(f) if f.kind == crate::model::FootageKind::Model => (LayerKind::Model, (f.width as f64, f.height as f64), duration.unwrap_or(comp.duration - time)),
         ItemKind::Footage(f) => {
             let still = f.is_still() || !f.has_video && f.duration <= 0.0;
-            (LayerKind::Footage, (f.width as f64, f.height as f64), if still { duration.unwrap_or(comp.duration - time) } else { f.duration * f.loops.max(1) as f64 })
+            let length = duration.or_else(|| session::pref(e, "import.stillSeconds").as_f64().filter(|s| *s > 0.0));
+            (LayerKind::Footage, (f.width as f64, f.height as f64), if still { length.unwrap_or(comp.duration - time) } else { f.duration * f.loops.max(1) as f64 })
         }
         ItemKind::Solid(s) => (LayerKind::Solid, (s.width as f64, s.height as f64), duration.unwrap_or(comp.duration - time)),
         ItemKind::Folder => return Err("folders cannot be added to a composition".into()),

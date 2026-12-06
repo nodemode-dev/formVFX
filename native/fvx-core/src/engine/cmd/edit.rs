@@ -468,7 +468,71 @@ pub fn prefs_pages(e: &mut Engine, _: &Json) -> Res {
         face_items.push(json!({"note": format!("Face Tracking uses the classical detector. The {} ({:.1} MB, {} licence) finds faces at any angle and tracks 478 points; it is downloaded once into {}.", fm.name, fm.size as f64 / 1_000_000.0, fm.licence, crate::render::roto::models_dir().display())}));
         face_items.push(json!({"button": "Download the Face Landmarker", "command": "face.model.download", "params": {"id": fm.id}}));
     }
-    Ok(json!([{"id": "general", "items": super::session::pref_items(e)}, {"id": "previews", "items": previews}, {"id": "disk", "items": disk}, {"id": "memory", "items": []}, {"id": "roto", "items": roto_items}, {"id": "face", "items": face_items}]))
+    let type_items = vec![
+        json!({"section": "New Text"}),
+        json!({"key": "type.font", "label": "Default Font", "type": "text"}),
+        json!({"key": "type.size", "label": "Default Size", "type": "number", "min": 1, "unit": "px"}),
+        json!({"note": "Layer > New > Text and the Type tool start with this font and size. A font that is not installed is drawn with an installed sans-serif font instead. Text from an import, a template or an agent that names its own font keeps it."}),
+    ];
+    let import = vec![
+        json!({"section": "Still Footage"}),
+        json!({"key": "import.stillSeconds", "label": "Still Footage Length", "type": "number", "min": 0, "unit": "seconds"}),
+        json!({"note": "How long a still image lasts when it is placed in a composition. 0 makes it last to the end of the composition."}),
+    ];
+    let export_items = vec![
+        json!({"section": "Render Output"}),
+        json!({"key": "export.folder", "label": "Output Folder", "type": "text"}),
+        json!({"note": format!("A composition added to the Render Queue writes into this folder unless its output names a file. Leave it empty to use {}.", crate::engine::export::renders_dir().display())}),
+    ];
+    let guide_colors: Vec<Json> = [("Theme Color", ""), ("Cyan", "#35d0ff"), ("Blue", "#4c7dff"), ("Magenta", "#ff4fd8"), ("Green", "#4fe08a"), ("Yellow", "#ffd84a"), ("Red", "#ff5a5a"), ("White", "#ffffff")].iter().map(|(n, c)| json!({"label": n, "value": c})).collect();
+    let grids = vec![
+        json!({"section": "Grid"}),
+        json!({"key": "grids.spacing", "label": "Grid Spacing", "type": "number", "min": 0, "unit": "px"}),
+        json!({"note": "The distance between the viewer's grid lines, in composition pixels. 0 spaces them at a sixteenth of the composition's longer side."}),
+        json!({"section": "Guides"}),
+        json!({"key": "grids.guideColor", "label": "Guide Color", "type": "choice", "options": guide_colors}),
+    ];
+    let audio = vec![
+        json!({"section": "Audio Preview"}),
+        json!({"key": "audio.previewVolume", "label": "Preview Volume", "type": "number", "min": -60, "max": 12, "unit": "dB"}),
+        json!({"key": "audio.previewSeconds", "label": "Preview Length", "type": "number", "min": 5, "max": 600, "unit": "seconds"}),
+        json!({"note": "How loud the composition's audio plays while previewing, and how many seconds of it are mixed when a preview starts. Renders are not affected."}),
+    ];
+    let three_d = vec![
+        json!({"section": "New Cameras"}),
+        json!({"key": "threeD.focalLength", "label": "Default Focal Length", "type": "number", "min": 1, "max": 1000, "unit": "mm"}),
+        json!({"note": "On a 36 mm film width. Layer > New > Camera starts with this lens; a camera made with a preset, a zoom or an angle of view keeps those."}),
+    ];
+    let label_options: Vec<Json> = crate::model::LABELS.iter().map(|(n, _)| json!({"label": n, "value": n})).collect();
+    let mut labels = vec![json!({"section": "Label Defaults"})];
+    for (k, name) in super::session::LAYER_LABEL_KEYS.iter().zip(["Footage", "Solid", "Composition", "Null", "Shape", "Text", "Camera", "Light", "3D Model"]) {
+        labels.push(json!({"key": k, "label": name, "type": "choice", "options": label_options}));
+    }
+    labels.push(json!({"note": "The label a new layer of each kind gets. Layers that already exist keep theirs."}));
+    let searched: Vec<String> = crate::effects::ofx::system_folders().iter().map(|d| d.display().to_string()).collect();
+    let plugins = vec![
+        json!({"section": "Plug-ins"}),
+        json!({"note": format!("Plug-ins in {} load at every start. OpenFX bundles also load from {}.", crate::effects::plugin::folder().display(), searched.join(", "))}),
+        json!({"key": "plugins.ofxFolders", "label": "More OpenFX Folders", "type": "text"}),
+        json!({"note": format!("Separate folders with {}. They are searched at the next start, or now with Reload Plug-ins.", if cfg!(windows) { "a semicolon" } else { "a colon or a semicolon" })}),
+        json!({"button": "Reload Plug-ins", "command": "effect.plugins.reload", "params": {}}),
+    ];
+    Ok(json!([
+        {"id": "general", "items": super::session::pref_items(e)},
+        {"id": "type", "items": type_items},
+        {"id": "import", "items": import},
+        {"id": "export", "items": export_items},
+        {"id": "previews", "items": previews},
+        {"id": "disk", "items": disk},
+        {"id": "memory", "items": []},
+        {"id": "grids", "items": grids},
+        {"id": "audio", "items": audio},
+        {"id": "3d", "items": three_d},
+        {"id": "roto", "items": roto_items},
+        {"id": "face", "items": face_items},
+        {"id": "labels", "items": labels},
+        {"id": "plugins", "items": plugins}
+    ]))
 }
 
 pub fn prefs_get(e: &mut Engine, p: &Json) -> Res {
@@ -486,7 +550,11 @@ pub fn prefs_set(e: &mut Engine, p: &Json) -> Res {
         crate::render::diskcache::configure(&k, &v);
         crate::render::diskcache::save_pref(&k, &v);
     }
+    let labels = k.starts_with("labels.");
     e.prefs.insert(k, v);
+    if labels {
+        super::session::apply_label_prefs(&e.prefs);
+    }
     Ok(json!({"ok": true}))
 }
 

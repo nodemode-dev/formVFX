@@ -4,6 +4,7 @@ import type { Frame } from '../engine/frames';
 import { timecode } from '../engine/time';
 import type { Overlays, UiState } from '../engine/types';
 import { keyHeaders } from '../engine/window-key';
+import { onPrefChange, prefNumber, prefText } from '../engine/pref-values';
 import type { Panel } from '../ui/dock';
 import { el, q, setClass, setText } from '../ui/dom';
 import { icon } from '../ui/icons';
@@ -127,6 +128,7 @@ export class ViewerPanel implements Panel {
   private typing = false;
 
   constructor(private readonly ctx: Ctx) {
+    onPrefChange((k) => { if (k.startsWith('grids.')) this.schedule(); });
     this.el = el(`<div class="fx-viewer">
       <div class="fx-viewer-tabs"></div>
       <div class="fx-viewer-views"><div class="fx-viewer-main" data-layout="1"><div class="fx-viewer-stage" tabindex="0">
@@ -913,7 +915,8 @@ export class ViewerPanel implements Panel {
       g.stroke();
     }
     if (this.showGrid) {
-      const step = Math.max(10, Math.round(Math.max(w, h) / 16));
+      const spacing = prefNumber('grids.spacing', 0);
+      const step = spacing > 0 ? Math.max(spacing, Math.max(w, h) / 400) : Math.max(10, Math.round(Math.max(w, h) / 16));
       g.strokeStyle = 'rgba(255,255,255,0.12)';
       g.beginPath();
       for (let x = step; x < w; x += step) {
@@ -931,7 +934,7 @@ export class ViewerPanel implements Panel {
       g.stroke();
     }
     if (this.showGuides && st?.comp?.guides.length) {
-      g.strokeStyle = this.css('--fx-guide', '#35d0ff');
+      g.strokeStyle = prefText('grids.guideColor', this.css('--fx-guide', '#35d0ff'));
       g.beginPath();
       for (const gd of st.comp.guides) {
         if (gd.vertical) {
@@ -1133,7 +1136,7 @@ export class ViewerPanel implements Panel {
     if (!d) return;
     if (d.kind === 'newGuide') {
       const p = this.toScreen(d.vertical ? [d.pos, 0] : [0, d.pos]);
-      g.strokeStyle = this.css('--fx-guide', '#35d0ff');
+      g.strokeStyle = prefText('grids.guideColor', this.css('--fx-guide', '#35d0ff'));
       g.setLineDash([4, 3]);
       g.beginPath();
       if (d.vertical) {
