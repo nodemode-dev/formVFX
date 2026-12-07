@@ -74,12 +74,7 @@ pub fn presets(_: &mut Engine, _: &Json) -> Res {
 }
 
 fn renderer_of(p: &Json) -> Result<Option<&'static str>, String> {
-    let Some(w) = ps(p, "renderer") else { return Ok(None) };
-    match w.to_ascii_lowercase().replace([' ', '-', '_'], "").as_str() {
-        "advanced3d" | "advanced" => Ok(Some("advanced3d")),
-        "classic3d" | "classic" => Ok(Some("classic3d")),
-        _ => Err("renderer is advanced3d or classic3d".into()),
-    }
+    ps(p, "renderer").map(super::three::parse_renderer).transpose()
 }
 
 fn apply_extras(c: &mut Comp, p: &Json, renderer: Option<&str>) {

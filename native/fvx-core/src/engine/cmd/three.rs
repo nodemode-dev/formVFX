@@ -139,17 +139,21 @@ pub fn light_settings(e: &mut Engine, p: &Json) -> Res {
     settings(e, p, false)
 }
 
+pub fn parse_renderer(w: &str) -> Result<&'static str, String> {
+    match w.to_ascii_lowercase().replace([' ', '-', '_'], "").as_str() {
+        "advanced3d" | "advanced" => Ok("advanced3d"),
+        "classic3d" | "classic" => Ok("classic3d"),
+        _ => Err("renderer is advanced3d or classic3d".into()),
+    }
+}
+
 pub fn renderer(e: &mut Engine, p: &Json) -> Res {
     let cid = e.comp_id(p.get("comp"))?;
     let want = ps(p, "renderer").or_else(|| ps(p, "value"));
     let Some(w) = want else {
         return Ok(json!({"renderer": e.project.comp(cid).map(|c| c.renderer.clone())}));
     };
-    let r = match w.to_ascii_lowercase().replace([' ', '-', '_'], "").as_str() {
-        "advanced3d" | "advanced" => "advanced3d",
-        "classic3d" | "classic" => "classic3d",
-        _ => return Err("renderer is advanced3d or classic3d".into()),
-    };
+    let r = parse_renderer(w)?;
     e.proj().comp_mut(cid).ok_or("no composition")?.renderer = r.to_string();
     e.set_label("Renderer");
     Ok(json!({"renderer": r}))

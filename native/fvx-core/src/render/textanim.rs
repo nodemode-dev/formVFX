@@ -571,13 +571,14 @@ pub fn render_text(ev: &Eval, l: &Layer, doc: &TextDoc) -> TextRender {
                 }
                 id if id.starts_with("axis_") => {
                     let tag = &id["axis_".len()..];
+                    let fallback = axis_default(tag);
                     for ci in 0..nch {
                         let s0 = sel[ai][ci][0];
                         if s0 == 0.0 {
                             continue;
                         }
                         let cur = &mut mods.vars[ci];
-                        let base = cur.iter().find(|x| x.0 == tag).map(|x| x.1).unwrap_or_else(|| axis_default(tag));
+                        let base = cur.iter().find(|x| x.0 == tag).map(|x| x.1).unwrap_or(fallback);
                         let nv = base + (val.num() - base) * s0;
                         cur.retain(|x| x.0 != tag);
                         cur.push((tag.to_string(), nv));

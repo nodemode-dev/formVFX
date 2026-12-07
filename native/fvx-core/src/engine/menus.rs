@@ -572,7 +572,7 @@ fn item(e: &Engine, id: &str, label: Option<&str>, params: Json) -> Json {
         "effect.apply" | "layer.precompose" | "layer.addMask" | "edit.duplicate" | "layer.split" | "effect.removeAll" => has_layers,
         "keys.toggleHold" | "keys.timeReverse" | "keys.exponentialScale" | "keys.interpolation" | "keys.velocity" | "keys.easyEase" | "keys.easyEaseIn" | "keys.easyEaseOut" => has_keys,
         "anim.addKeyframe" => !e.state.selected_props.is_empty(),
-        "text.animatorFontAxes" => has_layers,
+        "text.animatorFontAxes" => has_layers && !super::cmd::textanim::selected_font_axes(e).is_empty(),
         "anim.savePreset" => !e.state.selected_props.is_empty() || has_layers,
         "view.showSnapshot" => e.state.snapshot.is_some(),
         "view.displayColorManagement" | "view.simulateOutput" => e.project.settings.color_engine == "ocio" || crate::render::color::find(&e.project.settings.working_space).is_some(),
