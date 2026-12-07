@@ -50,6 +50,11 @@ export interface Comp {
   markers: Marker[];
   guides: Array<{ vertical: boolean; position: number }>;
   hasAudio: boolean;
+  shutterAngle?: number;
+  shutterPhase?: number;
+  motionBlurSamples?: number;
+  preserveFrameRate?: boolean;
+  preserveResolution?: boolean;
 }
 
 export interface Switches {

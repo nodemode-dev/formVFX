@@ -751,10 +751,10 @@ export class TimelinePanel implements Panel {
         items.push({ label: 'Delete', run: () => void this.ctx.run('prop.removeGroup', { layer: layer.id, prop: g.uid }) });
       }
       if (g.match === 'text' || g.match === 'animators') {
-        items.push('-', { label: 'Add Text Animator', children: ['position', 'anchorPoint', 'scale', 'rotation', 'opacity', 'fillColor', 'strokeColor', 'tracking', 'lineSpacing', 'blur', 'skew', 'characterOffset'].map((p) => ({ label: p, run: () => void this.ctx.run('layer.addTextAnimator', { layer: layer.id, property: p }) })) });
+        items.push('-', { label: 'Add Text Animator', children: [...['position', 'anchorPoint', 'scale', 'rotation', 'opacity', 'fillColor', 'strokeColor', 'tracking', 'lineSpacing', 'blur', 'skew', 'characterOffset'].map((p) => ({ label: p, run: () => void this.ctx.run('layer.addTextAnimator', { layer: layer.id, property: p }) })), '-', this.fontAxesMenu(layer.id)] });
       }
       if (g.match === 'animator') {
-        items.push('-', { label: 'Add Property', children: ['anchorPoint', 'position', 'scale', 'skew', 'rotation', 'opacity', 'lineSpacing', 'characterOffset', 'characterValue', 'blur', 'fillColor', 'fillHue', 'fillSaturation', 'fillBrightness', 'fillOpacity', 'strokeColor', 'strokeWidth', 'tracking'].map((p) => ({ label: p, run: () => void this.ctx.run('layer.addTextAnimatorProperty', { layer: layer.id, animator: g.uid, property: p }) })) });
+        items.push('-', { label: 'Add Property', children: [...['anchorPoint', 'position', 'scale', 'skew', 'rotation', 'opacity', 'lineSpacing', 'characterOffset', 'characterValue', 'blur', 'fillColor', 'fillHue', 'fillSaturation', 'fillBrightness', 'fillOpacity', 'strokeColor', 'strokeWidth', 'tracking'].map((p) => ({ label: p, run: () => void this.ctx.run('layer.addTextAnimatorProperty', { layer: layer.id, animator: g.uid, property: p }) })), '-', this.fontAxesMenu(layer.id, g.uid)] });
         items.push({ label: 'Add Selector', children: ['range', 'wiggly', 'expression'].map((k) => ({ label: k, run: () => void this.ctx.run('layer.addTextSelector', { layer: layer.id, animator: g.uid, kind: k }) })) });
       }
       if (g.match === 'contents') {
@@ -770,6 +770,19 @@ export class TimelinePanel implements Panel {
       }
       if (items.length) contextMenu(e.clientX, e.clientY, items);
     });
+  }
+
+  private fontAxesMenu(layer: number, animator?: number): PopupEntry {
+    const add = (axis: string): void => void this.ctx.run('text.animatorFontAxes', animator === undefined ? { layer, axis } : { layer, axis, animator });
+    return {
+      label: 'Variable Font Axes',
+      children: async (): Promise<PopupEntry[]> => {
+        const r = await this.ctx.client.exec<{ axes: Array<{ tag: string; name: string }> }>('text.animatorFontAxes', { layer }).catch(() => null);
+        const axes = r?.axes ?? [];
+        if (!axes.length) return [{ label: 'This font has no variable axes', enabled: false }];
+        return [...axes.map((a) => ({ label: a.name, run: () => add(a.tag) })), '-', { label: 'All Font Axes', run: () => add('all') }];
+      },
+    };
   }
 
   private updateGroup(node: HTMLElement, r: Extract<RowItem, { kind: 'group' }>): void {
