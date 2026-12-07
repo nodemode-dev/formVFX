@@ -21,6 +21,7 @@ description: Type and vector graphics in formvfx. Use for text layers (point or 
 3. Key the range selector: `text/animators/#1/selectors/#1/offset` from 0 to 100 (or `start` / `end`) over the reveal. Characters inside the range get the offset values; as the range moves, characters settle.
 4. Shape the cascade with `text/animators/#1/selectors/#1/advanced/shape` (0 Square, 1 Ramp Up, 2 Ramp Down, 3 Triangle, 4 Round, 5 Smooth), `easeHigh`, `easeLow`, `basedOn` (characters, words, lines) and `randomize`.
 5. More selectors: `layer.addTextSelector {layer, animator, kind: range|wiggly|expression}`.
+6. Variable font axes: `text.animatorFontAxes {layer}` lists the font's axes (tag, name, min, default, max; empty for a font without axes). `text.animatorFontAxes {layer, axis: "wght"}` (a tag, a name such as Weight, or `all`) adds the axis to the animator given as `animator`, or to a new one, as `text/animators/#1/properties/axis_wght`. Set it to the value the selected characters reach; the selector blends from the font's value to it per character, and the spacing follows the wider or bolder glyphs.
 
 Built-in presets do all of this in one command: `layer.applyTextPreset {layer, preset: typewriter|fadeUpCharacters|bounceInWords|trackingIn|scramble|blurIn|jitter|dropInLines}`. They key from the layer's in point; move the keys or the layer to retime.
 

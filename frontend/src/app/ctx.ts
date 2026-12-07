@@ -4,6 +4,8 @@ import { FrameStream } from '../engine/frames';
 import { Playback } from '../engine/playback';
 import { Store } from '../engine/store';
 import type { CommandSpec, EffectSpec } from '../engine/types';
+import { compSettingsDialog } from '../ui/comp-settings';
+import type { CompCatalog } from '../ui/comp-settings-model';
 import { askSaveChanges } from '../ui/dialogs';
 import { pickFiles } from '../ui/file-dialog';
 import { commandForm, prefill } from '../ui/forms';
@@ -197,6 +199,11 @@ export class Ctx {
       return this.runChecked(command === 'file.save' ? 'file.saveAs' : command, p);
     }
     const spec = this.specs.get(command);
+    if (empty && (command === 'comp.new' || (command === 'comp.settings' && this.store.state?.comp))) {
+      const r = await compSettingsDialog(command === 'comp.new' ? 'new' : 'settings', this.store.state, () => this.client.exec<CompCatalog>('comp.presets'));
+      if (!r) return undefined;
+      return this.runChecked(command, r);
+    }
     if (empty && spec && FORM_FIRST.has(command)) {
       const r = await commandForm(spec, prefill(command, this.store.state));
       if (!r) return undefined;

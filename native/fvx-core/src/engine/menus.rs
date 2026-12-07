@@ -59,7 +59,7 @@ fn recent_list(paths: &[String], run: &'static str, clear: &'static str) -> Vec<
     out
 }
 
-fn tree(recent_paths: &[String], projects: &[String], footage: &[String]) -> Vec<M> {
+fn tree(recent_paths: &[String], projects: &[String], footage: &[String], axes: &[crate::render::layout::Axis]) -> Vec<M> {
     use M::*;
     let open_recent = recent_list(projects, "file.openRecent", "file.clearRecent");
     let import_recent = recent_list(footage, "file.importRecent", "file.clearRecentFootage");
@@ -420,7 +420,7 @@ fn tree(recent_paths: &[String], projects: &[String], footage: &[String]) -> Vec
                         .iter()
                         .filter(|k| k.0 != "fontAxis")
                         .map(|(k, l)| P("layer.addTextAnimator", l, json!({"properties": [k]})))
-                        .chain([S, I("text.animatorFontAxes"), I("layer.enablePerChar3D")])
+                        .chain([S, font_axes_menu(axes), I("layer.enablePerChar3D")])
                         .collect(),
                 ),
                 Sub("Add Text Selector", vec![P("layer.addTextSelector", "Range", json!({"kind": "range"})), P("layer.addTextSelector", "Wiggly", json!({"kind": "wiggly"})), P("layer.addTextSelector", "Expression", json!({"kind": "expression"}))]),
@@ -572,6 +572,7 @@ fn item(e: &Engine, id: &str, label: Option<&str>, params: Json) -> Json {
         "effect.apply" | "layer.precompose" | "layer.addMask" | "edit.duplicate" | "layer.split" | "effect.removeAll" => has_layers,
         "keys.toggleHold" | "keys.timeReverse" | "keys.exponentialScale" | "keys.interpolation" | "keys.velocity" | "keys.easyEase" | "keys.easyEaseIn" | "keys.easyEaseOut" => has_keys,
         "anim.addKeyframe" => !e.state.selected_props.is_empty(),
+        "text.animatorFontAxes" => has_layers && !super::cmd::textanim::selected_font_axes(e).is_empty(),
         "anim.savePreset" => !e.state.selected_props.is_empty() || has_layers,
         "view.showSnapshot" => e.state.snapshot.is_some(),
         "view.displayColorManagement" | "view.simulateOutput" => e.project.settings.color_engine == "ocio" || crate::render::color::find(&e.project.settings.working_space).is_some(),
@@ -605,6 +606,16 @@ fn item(e: &Engine, id: &str, label: Option<&str>, params: Json) -> Json {
     json!({"type": "item", "label": lbl, "command": id, "params": params, "shortcut": shortcut, "enabled": enabled, "checked": checked})
 }
 
+fn font_axes_menu(axes: &[crate::render::layout::Axis]) -> M {
+    if axes.is_empty() {
+        return M::P("text.animatorFontAxes", "Variable Font Axes", json!({"axis": "all"}));
+    }
+    let mut items: Vec<M> = axes.iter().map(|a| M::Owned("text.animatorFontAxes", a.name.clone(), json!({"axis": a.tag}))).collect();
+    items.push(M::S);
+    items.push(M::P("text.animatorFontAxes", "All Font Axes", json!({"axis": "all"})));
+    M::Sub("Variable Font Axes", items)
+}
+
 fn render(e: &Engine, nodes: &[M]) -> Vec<Json> {
     nodes
         .iter()
@@ -621,7 +632,8 @@ fn render(e: &Engine, nodes: &[M]) -> Vec<Json> {
 impl Engine {
     pub fn menu_bar(&self, p: &Json) -> Json {
         let only = ps(p, "menu");
-        let t = tree(&self.recent_presets, &self.session.recent_projects, &self.session.recent_footage);
+        let axes = if only.is_none_or(|m| m == "Animation") { super::cmd::textanim::selected_font_axes(self) } else { vec![] };
+        let t = tree(&self.recent_presets, &self.session.recent_projects, &self.session.recent_footage, &axes);
         let picked: Vec<M> = t.into_iter().filter(|n| match (only, n) {
             (Some(m), M::Sub(label, _)) => *label == m,
             (Some(_), _) => false,

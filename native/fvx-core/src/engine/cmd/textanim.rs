@@ -271,6 +271,10 @@ pub fn font_features(e: &mut Engine, p: &Json) -> Res {
     }))
 }
 
+pub fn selected_font_axes(e: &Engine) -> Vec<crate::render::layout::Axis> {
+    text_layer(e, &json!({})).and_then(|(cid, lid)| doc_of(e, cid, lid)).ok().and_then(|d| crate::render::text::resolve(&d.font, &d.style)).map(font_axes).unwrap_or_default()
+}
+
 pub fn animator_font_axes(e: &mut Engine, p: &Json) -> Res {
     let (cid, lid) = text_layer(e, p)?;
     let d = doc_of(e, cid, lid)?;
@@ -283,10 +287,15 @@ pub fn animator_font_axes(e: &mut Engine, p: &Json) -> Res {
     if axes.is_empty() {
         return Err(format!("{family} is not a variable font (try a font with axes, such as one ending in Variable)"));
     }
-    let ax = axes.iter().find(|a| a.tag == want || a.name.eq_ignore_ascii_case(want)).cloned().ok_or_else(|| format!("{family} has no axis `{want}` ({})", axes.iter().map(|a| a.tag.as_str()).collect::<Vec<_>>().join(", ")))?;
+    let picked: Vec<_> = if want.eq_ignore_ascii_case("all") {
+        axes.clone()
+    } else {
+        vec![axes.iter().find(|a| a.tag == want || a.name.eq_ignore_ascii_case(want)).cloned().ok_or_else(|| format!("{family} has no axis `{want}` ({}, or all)", axes.iter().map(|a| a.tag.as_str()).collect::<Vec<_>>().join(", ")))?]
+    };
+    let tags: Vec<String> = picked.iter().map(|a| a.tag.clone()).collect();
     let which = p.get("animator").cloned();
     let r = with_layer(e, cid, lid, |l, ids| {
-        let pr = prop::font_axis_prop(ids, &ax.tag, &ax.name, ax.default, ax.min, ax.max);
+        let prs: Vec<Prop> = picked.iter().map(|ax| prop::font_axis_prop(ids, &ax.tag, &ax.name, ax.default, ax.min, ax.max)).collect();
         let i = match pick_animator(l, which.as_ref()) {
             Some(i) => i,
             None => {
@@ -297,10 +306,10 @@ pub fn animator_font_axes(e: &mut Engine, p: &Json) -> Res {
         let Node::Group(an) = &mut animators(l).children[i] else { return Err("not an animator".into()) };
         let uid = an.uid;
         let pg = an.sub_mut("properties").ok_or("animator has no properties group")?;
-        let added = push_props(pg, vec![pr]);
-        Ok(json!({"animator": uid, "axis": ax.tag, "added": added}))
+        let added = push_props(pg, prs);
+        Ok(json!({"animator": uid, "axis": if tags.len() == 1 { json!(tags[0]) } else { json!(tags) }, "added": added}))
     })?;
-    e.set_label("Add Variable Font Axis");
+    e.set_label(if tags.len() == 1 { "Add Variable Font Axis" } else { "Add Variable Font Axes" });
     Ok(r)
 }
 

@@ -154,6 +154,7 @@ pub struct Mods {
     pub chars: Option<Vec<char>>,
     pub track_before: Vec<f64>,
     pub track_after: Vec<f64>,
+    pub vars: Vec<Vec<(String, f64)>>,
 }
 
 pub struct Layout {
@@ -257,15 +258,16 @@ fn same_seg(a: &Eff, b: &Eff) -> bool {
     a.font == b.font && a.size == b.size && a.features == b.features && a.style.h_scale == b.style.h_scale && a.style.v_scale == b.style.v_scale
 }
 
-fn shape_range(eff: &[Eff], a: usize, b: usize, vars: &[(String, f64)]) -> Vec<Sg> {
+fn shape_range(eff: &[Eff], a: usize, b: usize, cvars: &[Vec<(String, f64)>]) -> Vec<Sg> {
     let mut out = vec![];
     let mut i = a;
     while i < b {
         let mut j = i + 1;
-        while j < b && same_seg(&eff[i], &eff[j]) {
+        while j < b && same_seg(&eff[i], &eff[j]) && cvars[i] == cvars[j] {
             j += 1;
         }
         let e = &eff[i];
+        let vars = &cvars[i];
         let seg: String = eff[i..j].iter().map(|x| x.ch).collect();
         let byte_to_char: HashMap<usize, usize> = seg.char_indices().enumerate().map(|(ci, (bi, _))| (bi, ci)).collect();
         let shaped = e.font.and_then(face_data).and_then(|data| {
@@ -337,6 +339,12 @@ pub fn doc_vars(doc: &TextDoc) -> Vec<(String, f64)> {
     doc.variations.iter().map(|(k, v)| (k.clone(), *v)).collect()
 }
 
+pub fn merge_vars(base: &[(String, f64)], over: &[(String, f64)]) -> Vec<(String, f64)> {
+    let mut out: Vec<(String, f64)> = base.iter().filter(|(t, _)| !over.iter().any(|(o, _)| o == t)).cloned().collect();
+    out.extend(over.iter().cloned());
+    out
+}
+
 pub fn layout_with(doc: &TextDoc, mods: &Mods) -> Layout {
     let src: Vec<char> = doc.text.chars().collect();
     let n = src.len();
@@ -351,6 +359,10 @@ pub fn layout_with(doc: &TextDoc, mods: &Mods) -> Layout {
         _ => src.clone(),
     };
     let vars = doc_vars(doc);
+    let cvars: Vec<Vec<(String, f64)>> = (0..n).map(|ci| match mods.vars.get(ci) {
+        Some(o) if !o.is_empty() => merge_vars(&vars, o),
+        _ => vars.clone(),
+    }).collect();
     let eff = effective(doc, &chars, &styles);
     let mut paras: Vec<(usize, usize)> = vec![];
     let mut s = 0usize;
@@ -369,7 +381,7 @@ pub fn layout_with(doc: &TextDoc, mods: &Mods) -> Layout {
     let base_size = doc.size;
     let tsume = doc.tsume.clamp(0.0, 100.0) / 100.0;
     let line_width = |a: usize, b: usize| -> f64 {
-        let sg = shape_range(&eff, a, b, &vars);
+        let sg = shape_range(&eff, a, b, &cvars);
         let mut w = 0.0;
         let mut last_after = 0.0;
         let mut seen = usize::MAX;
@@ -379,7 +391,7 @@ pub fn layout_with(doc: &TextDoc, mods: &Mods) -> Layout {
             if g.ci != seen {
                 w += tb;
             }
-            w += g.adv * hs + ta - tsume_cut(&eff[g.ci], g, &vars, tsume).1;
+            w += g.adv * hs + ta - tsume_cut(&eff[g.ci], g, &cvars[g.ci], tsume).1;
             last_after = ta;
             seen = g.ci;
         }
@@ -457,7 +469,7 @@ pub fn layout_with(doc: &TextDoc, mods: &Mods) -> Layout {
         while end > a && chars[end - 1].is_whitespace() {
             end -= 1;
         }
-        let sg = shape_range(&eff, a, b, &vars);
+        let sg = shape_range(&eff, a, b, &cvars);
         let lw = line_width(a, end);
         let indent = if para_first { doc.indent_first } else { 0.0 };
         let justify_extra = match (doc.box_size, doc.justify) {
@@ -502,7 +514,8 @@ pub fn layout_with(doc: &TextDoc, mods: &Mods) -> Layout {
                 pen += tb;
             }
             seen = g.ci;
-            let (lead, cut) = tsume_cut(e, g, &vars, tsume);
+            let gvars = &cvars[g.ci];
+            let (lead, cut) = tsume_cut(e, g, gvars, tsume);
             pen -= lead;
             let adv = g.adv * hs - cut;
             let ox = pen + g.dx * hs;
@@ -510,7 +523,7 @@ pub fn layout_with(doc: &TextDoc, mods: &Mods) -> Layout {
             let kk = g.k;
             let place = Mat3([[kk * hs, if e.style.faux_italic { -0.21 * kk * vs } else { 0.0 }, ox], [0.0, -kk * vs, oy], [0.0, 0.0, 1.0]]);
             let paths: Vec<BezPath> = match e.font {
-                Some(id) if kk > 0.0 => outline_of(id, g.gid, &vars).iter().map(|p| p.transformed(&place)).collect(),
+                Some(id) if kk > 0.0 => outline_of(id, g.gid, gvars).iter().map(|p| p.transformed(&place)).collect(),
                 _ => vec![],
             };
             glyphs.push(Glyph {
@@ -525,7 +538,7 @@ pub fn layout_with(doc: &TextDoc, mods: &Mods) -> Layout {
                 font: e.font,
                 gid: g.gid,
                 place,
-                vars: vars.clone(),
+                vars: gvars.clone(),
                 style: e.style.clone(),
             });
             pen += adv + lead + ta;
