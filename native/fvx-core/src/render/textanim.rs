@@ -1,4 +1,4 @@
-use super::layout::{Glyph, Layout, Mods, layout_with, outline_of};
+use super::layout::{Glyph, Layout, Mods, layout_with};
 use super::text::{GlyphPaint, order_ops, paint_ops, style_paint};
 use super::vector::DrawOp;
 use crate::eval::Eval;
@@ -61,7 +61,6 @@ struct Acc {
     stroke_width: f64,
     blur: [f64; 2],
     line_spacing: [f64; 2],
-    axes: Vec<(String, f64)>,
     parts: [Tint; 4],
 }
 
@@ -421,12 +420,11 @@ fn base_acc(g: &Glyph) -> Acc {
         stroke_width: gp.stroke_width,
         blur: [0.0; 2],
         line_spacing: [0.0; 2],
-        axes: vec![],
         parts: [None; 4],
     }
 }
 
-fn apply_prop(a: &mut Acc, id: &str, val: &Value, s: [f64; 3], axis_defaults: &dyn Fn(&str) -> f64) {
+fn apply_prop(a: &mut Acc, id: &str, val: &Value, s: [f64; 3]) {
     let s0 = s[0];
     match id {
         "position" => {
@@ -498,14 +496,7 @@ fn apply_prop(a: &mut Acc, id: &str, val: &Value, s: [f64; 3], axis_defaults: &d
             a.line_spacing[0] += b[0] * s0;
             a.line_spacing[1] += b[1] * s0;
         }
-        other => {
-            if let Some(tag) = other.strip_prefix("axis_") {
-                let base = a.axes.iter().find(|x| x.0 == tag).map(|x| x.1).unwrap_or_else(|| axis_defaults(tag));
-                let nv = base + (val.num() - base) * s0;
-                a.axes.retain(|x| x.0 != tag);
-                a.axes.push((tag.to_string(), nv));
-            }
-        }
+        _ => {}
     }
 }
 
@@ -534,7 +525,12 @@ pub fn render_text(ev: &Eval, l: &Layer, doc: &TextDoc) -> TextRender {
     let first = layout_with(doc, &Mods::default());
     let sel: Vec<Vec<[f64; 3]>> = anims.iter().map(|a| if a.selectors.is_empty() { vec![[1.0; 3]; first.chars.len()] } else { selections(ev, l, &first, &a.selectors) }).collect();
     let nch = first.chars.len();
-    let mut mods = Mods { chars: None, track_before: vec![0.0; nch], track_after: vec![0.0; nch] };
+    let mut mods = Mods { chars: None, track_before: vec![0.0; nch], track_after: vec![0.0; nch], vars: vec![vec![]; nch] };
+    let axis_default = |tag: &str| -> f64 {
+        doc.variations.get(tag).copied().unwrap_or_else(|| {
+            first.glyphs.iter().find_map(|g| g.font).map(|id| super::layout::font_axes(id).into_iter().find(|a| a.tag == tag).map(|a| a.default).unwrap_or(0.0)).unwrap_or(0.0)
+        })
+    };
     let mut changed = false;
     let mut new_chars: Vec<char> = first.chars.iter().map(|c| c.ch).collect();
     let mut char_off = vec![0i64; nch];
@@ -573,6 +569,21 @@ pub fn render_text(ev: &Eval, l: &Layer, doc: &TextDoc) -> TextRender {
                         }
                     }
                 }
+                id if id.starts_with("axis_") => {
+                    let tag = &id["axis_".len()..];
+                    for ci in 0..nch {
+                        let s0 = sel[ai][ci][0];
+                        if s0 == 0.0 {
+                            continue;
+                        }
+                        let cur = &mut mods.vars[ci];
+                        let base = cur.iter().find(|x| x.0 == tag).map(|x| x.1).unwrap_or_else(|| axis_default(tag));
+                        let nv = base + (val.num() - base) * s0;
+                        cur.retain(|x| x.0 != tag);
+                        cur.push((tag.to_string(), nv));
+                        changed = true;
+                    }
+                }
                 "characterValue" => {
                     for ci in 0..nch {
                         if sel[ai][ci][0] >= 0.5 && !first.chars[ci].newline {
@@ -594,12 +605,6 @@ pub fn render_text(ev: &Eval, l: &Layer, doc: &TextDoc) -> TextRender {
         first
     };
 
-    let axis_default = |tag: &str| -> f64 {
-        doc.variations.get(tag).copied().unwrap_or_else(|| {
-            lay.glyphs.first().and_then(|g| g.font).map(|id| super::layout::font_axes(id).into_iter().find(|a| a.tag == tag).map(|a| a.default).unwrap_or(0.0)).unwrap_or(0.0)
-        })
-    };
-
     let mut accs: Vec<Acc> = lay.glyphs.iter().map(base_acc).collect();
     for (ai, a) in anims.iter().enumerate() {
         for (gi, g) in lay.glyphs.iter().enumerate() {
@@ -608,7 +613,7 @@ pub fn render_text(ev: &Eval, l: &Layer, doc: &TextDoc) -> TextRender {
                 continue;
             }
             for (p, val) in &a.props {
-                apply_prop(&mut accs[gi], &p.id, val, s, &axis_default);
+                apply_prop(&mut accs[gi], &p.id, val, s);
             }
         }
     }
@@ -680,19 +685,7 @@ pub fn render_text(ev: &Eval, l: &Layer, doc: &TextDoc) -> TextRender {
         }
         let ls = [a.line_spacing[0] * g.line as f64, a.line_spacing[1] * g.line as f64];
         let gp = GlyphPaint { fill: [a.paint[0], a.paint[1], a.paint[2]], fill_opacity: a.paint[3], stroke: [a.paint[4], a.paint[5], a.paint[6]], stroke_opacity: a.paint[7], stroke_width: a.stroke_width, opacity: a.opacity.clamp(0.0, 1.0) };
-        let src_paths: Vec<BezPath> = if a.axes.is_empty() {
-            g.paths.clone()
-        } else {
-            let mut vars = g.vars.clone();
-            for (t, x) in &a.axes {
-                vars.retain(|v| &v.0 != t);
-                vars.push((t.clone(), *x));
-            }
-            match g.font {
-                Some(id) => outline_of(id, g.gid, &vars).iter().map(|p| p.transformed(&g.place)).collect(),
-                None => g.paths.clone(),
-            }
-        };
+        let src_paths: Vec<BezPath> = g.paths.clone();
         if per_char_3d {
             let a4 = Mat4::translate(a.pos[0] + ls[0], a.pos[1] + ls[1], a.pos[2])
                 * Mat4::rot_x(a.rot[0])

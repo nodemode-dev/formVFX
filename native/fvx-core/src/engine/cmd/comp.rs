@@ -13,31 +13,118 @@ pub fn make_comp(e: &mut Engine, name: &str, w: u32, h: u32, fps: f64, dur: f64,
     id
 }
 
+pub struct Preset {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub width: u32,
+    pub height: u32,
+    pub pixel_aspect: f64,
+    pub frame_rate: f64,
+}
+
+const fn pr(id: &'static str, name: &'static str, width: u32, height: u32, pixel_aspect: f64, frame_rate: f64) -> Preset {
+    Preset { id, name, width, height, pixel_aspect, frame_rate }
+}
+
+pub const PRESETS: [Preset; 18] = [
+    pr("hd1080-2997", "HD 1080 29.97", 1920, 1080, 1.0, 29.97),
+    pr("hd1080-25", "HD 1080 25", 1920, 1080, 1.0, 25.0),
+    pr("hd1080-24", "HD 1080 24", 1920, 1080, 1.0, 24.0),
+    pr("hd1080-30", "HD 1080 30", 1920, 1080, 1.0, 30.0),
+    pr("hd1080-60", "HD 1080 60", 1920, 1080, 1.0, 60.0),
+    pr("hd720-2997", "HD 720 29.97", 1280, 720, 1.0, 29.97),
+    pr("hd720-25", "HD 720 25", 1280, 720, 1.0, 25.0),
+    pr("uhd-2997", "UHD 3840 x 2160 29.97", 3840, 2160, 1.0, 29.97),
+    pr("uhd-24", "UHD 3840 x 2160 24", 3840, 2160, 1.0, 24.0),
+    pr("cinema2k-24", "Cinema 2K 24", 2048, 1080, 1.0, 24.0),
+    pr("cinema4k-24", "Cinema 4K 24", 4096, 2160, 1.0, 24.0),
+    pr("vertical1080-30", "Vertical 1080 x 1920 30", 1080, 1920, 1.0, 30.0),
+    pr("square1080-30", "Square 1080 x 1080 30", 1080, 1080, 1.0, 30.0),
+    pr("portrait1080-30", "Portrait 1080 x 1350 30", 1080, 1350, 1.0, 30.0),
+    pr("ntsc-dv", "NTSC DV 720 x 480 29.97", 720, 480, 0.91, 29.97),
+    pr("ntsc-dv-wide", "NTSC DV Widescreen 720 x 480 29.97", 720, 480, 1.21, 29.97),
+    pr("pal-d1", "PAL D1/DV 720 x 576 25", 720, 576, 1.09, 25.0),
+    pr("pal-d1-wide", "PAL D1/DV Widescreen 720 x 576 25", 720, 576, 1.46, 25.0),
+];
+
+pub const PIXEL_ASPECTS: [(f64, &str); 7] = [
+    (1.0, "Square Pixels"),
+    (0.91, "D1/DV NTSC (0.91)"),
+    (1.21, "D1/DV NTSC Widescreen (1.21)"),
+    (1.09, "D1/DV PAL (1.09)"),
+    (1.46, "D1/DV PAL Widescreen (1.46)"),
+    (1.33, "Anamorphic 2:1 HD (1.33)"),
+    (2.0, "Anamorphic 2:1 (2)"),
+];
+
+fn preset_of(p: &Json) -> Result<Option<&'static Preset>, String> {
+    let Some(want) = ps(p, "preset").filter(|s| !s.is_empty() && *s != "custom") else { return Ok(None) };
+    PRESETS
+        .iter()
+        .find(|x| x.id == want || x.name.eq_ignore_ascii_case(want))
+        .map(Some)
+        .ok_or_else(|| format!("no composition preset `{want}` (comp.presets lists them)"))
+}
+
+pub fn presets(_: &mut Engine, _: &Json) -> Res {
+    Ok(json!({
+        "presets": PRESETS.iter().map(|x| json!({"id": x.id, "name": x.name, "width": x.width, "height": x.height, "pixelAspect": x.pixel_aspect, "frameRate": x.frame_rate})).collect::<Vec<_>>(),
+        "pixelAspects": PIXEL_ASPECTS.iter().map(|(v, n)| json!({"value": v, "name": n})).collect::<Vec<_>>(),
+    }))
+}
+
+fn renderer_of(p: &Json) -> Result<Option<&'static str>, String> {
+    let Some(w) = ps(p, "renderer") else { return Ok(None) };
+    match w.to_ascii_lowercase().replace([' ', '-', '_'], "").as_str() {
+        "advanced3d" | "advanced" => Ok(Some("advanced3d")),
+        "classic3d" | "classic" => Ok(Some("classic3d")),
+        _ => Err("renderer is advanced3d or classic3d".into()),
+    }
+}
+
+fn apply_extras(c: &mut Comp, p: &Json, renderer: Option<&str>) {
+    if let Some(pa) = pf(p, "pixelAspect") {
+        c.pixel_aspect = pa.clamp(0.01, 100.0);
+    }
+    if let Some(st) = pf(p, "startTime") {
+        c.display_start = st;
+    }
+    if let Some(sa) = pf(p, "shutterAngle") {
+        c.shutter_angle = sa.clamp(0.0, 720.0);
+    }
+    if let Some(sp) = pf(p, "shutterPhase") {
+        c.shutter_phase = sp.clamp(-360.0, 360.0);
+    }
+    if let Some(n) = pu(p, "motionBlurSamples") {
+        c.motion_blur_samples = n.clamp(2, 64) as u32;
+    }
+    if let Some(b) = pb(p, "preserveFrameRate") {
+        c.preserve_frame_rate = b;
+    }
+    if let Some(b) = pb(p, "preserveResolution") {
+        c.preserve_resolution = b;
+    }
+    if let Some(r) = renderer {
+        c.renderer = r.to_string();
+    }
+}
+
 pub fn new(e: &mut Engine, p: &Json) -> Res {
+    let preset = preset_of(p)?;
+    let renderer = renderer_of(p)?;
     let n = e.project.items.iter().filter(|i| matches!(i.kind, ItemKind::Comp(_))).count() + 1;
     let name = ps(p, "name").map(str::to_string).unwrap_or_else(|| format!("Comp {n}"));
-    let w = pu(p, "width").unwrap_or(1920) as u32;
-    let h = pu(p, "height").unwrap_or(1080) as u32;
-    let fps = pf(p, "frameRate").unwrap_or(30.0);
+    let w = pu(p, "width").map(|v| v as u32).or(preset.map(|x| x.width)).unwrap_or(1920);
+    let h = pu(p, "height").map(|v| v as u32).or(preset.map(|x| x.height)).unwrap_or(1080);
+    let fps = pf(p, "frameRate").or(preset.map(|x| x.frame_rate)).unwrap_or(30.0);
     let dur = pf(p, "duration").unwrap_or(10.0);
     let bg = p.get("background").and_then(parse_color).map(|c| [c[0] as f32, c[1] as f32, c[2] as f32]).unwrap_or([0.0; 3]);
     let id = make_comp(e, &name, w, h, fps, dur, bg);
     if let Some(c) = e.proj().comp_mut(id) {
-        if let Some(pa) = pf(p, "pixelAspect") {
-            c.pixel_aspect = pa;
+        if let Some(x) = preset {
+            c.pixel_aspect = x.pixel_aspect;
         }
-        if let Some(st) = pf(p, "startTime") {
-            c.display_start = st;
-        }
-        if let Some(sa) = pf(p, "shutterAngle") {
-            c.shutter_angle = sa.clamp(0.0, 720.0);
-        }
-        if let Some(sp) = pf(p, "shutterPhase") {
-            c.shutter_phase = sp.clamp(-360.0, 360.0);
-        }
-        if let Some(n) = pu(p, "motionBlurSamples") {
-            c.motion_blur_samples = n.clamp(2, 64) as u32;
-        }
+        apply_extras(c, p, renderer);
     }
     if pb(p, "open").unwrap_or(true) {
         e.state.active_comp = Some(id);
@@ -94,11 +181,19 @@ pub fn reveal_in_project(e: &mut Engine, p: &Json) -> Res {
 
 pub fn settings(e: &mut Engine, p: &Json) -> Res {
     let id = e.comp_id(p.get("comp"))?;
+    let preset = preset_of(p)?;
+    let renderer = renderer_of(p)?;
     if let Some(n) = ps(p, "name") {
         e.proj().item_mut(id).ok_or("no comp")?.name = n.to_string();
     }
     let c = e.proj().comp_mut(id).ok_or("no comp")?;
     let (ow, oh) = (c.width, c.height);
+    if let Some(x) = preset {
+        c.width = x.width;
+        c.height = x.height;
+        c.pixel_aspect = x.pixel_aspect;
+        c.frame_rate = x.frame_rate;
+    }
     if let Some(w) = pu(p, "width") {
         c.width = (w as u32).clamp(4, 30000);
     }
@@ -119,27 +214,7 @@ pub fn settings(e: &mut Engine, p: &Json) -> Res {
     if let Some(b) = p.get("background").and_then(parse_color) {
         c.background = [b[0] as f32, b[1] as f32, b[2] as f32];
     }
-    if let Some(pa) = pf(p, "pixelAspect") {
-        c.pixel_aspect = pa;
-    }
-    if let Some(st) = pf(p, "startTime") {
-        c.display_start = st;
-    }
-    if let Some(sa) = pf(p, "shutterAngle") {
-        c.shutter_angle = sa.clamp(0.0, 720.0);
-    }
-    if let Some(sp) = pf(p, "shutterPhase") {
-        c.shutter_phase = sp.clamp(-360.0, 360.0);
-    }
-    if let Some(n) = pu(p, "motionBlurSamples") {
-        c.motion_blur_samples = n.clamp(2, 64) as u32;
-    }
-    if let Some(b) = pb(p, "preserveFrameRate") {
-        c.preserve_frame_rate = b;
-    }
-    if let Some(b) = pb(p, "preserveResolution") {
-        c.preserve_resolution = b;
-    }
+    apply_extras(c, p, renderer);
     let (nw, nh) = (c.width, c.height);
     if (nw, nh) != (ow, oh) {
         let anchor = pu(p, "anchor").unwrap_or(4).min(8);
