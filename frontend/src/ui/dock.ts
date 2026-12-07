@@ -46,7 +46,7 @@ const g = (panels: string[], size = 1): GroupSpec => ({ panels, active: panels[0
 
 export const WORKSPACES: Record<string, Layout> = {
   Essentials: {
-    left: [g(['project', 'effectControls'])],
+    left: [g(['project', 'effectControls', 'properties'])],
     center: [g(['composition'])],
     right: [g(['effectsPresets'], 1.6), g(['preview', 'character'], 1)],
     bottom: [g(['timeline', 'renderQueue'])],
@@ -55,7 +55,7 @@ export const WORKSPACES: Record<string, Layout> = {
     bottomH: 300,
   },
   Default: {
-    left: [g(['project', 'effectControls'])],
+    left: [g(['project', 'effectControls', 'properties'])],
     center: [g(['composition'])],
     right: [g(['info', 'audio'], 0.7), g(['preview'], 0.8), g(['effectsPresets'], 1.6), g(['align', 'character', 'paragraph'], 1.2)],
     bottom: [g(['timeline', 'renderQueue'], 3), g(['agents'], 1.2)],
@@ -64,7 +64,7 @@ export const WORKSPACES: Record<string, Layout> = {
     bottomH: 330,
   },
   Animation: {
-    left: [g(['effectControls', 'project'])],
+    left: [g(['effectControls', 'properties', 'project'])],
     center: [g(['composition'])],
     right: [g(['info'], 0.7), g(['preview'], 0.8), g(['effectsPresets', 'markers'], 1.4), g(['history'], 1)],
     bottom: [g(['timeline', 'renderQueue'])],
@@ -73,7 +73,7 @@ export const WORKSPACES: Record<string, Layout> = {
     bottomH: 400,
   },
   Effects: {
-    left: [g(['effectControls', 'project'])],
+    left: [g(['effectControls', 'properties', 'project'])],
     center: [g(['composition'])],
     right: [g(['effectsPresets'], 2), g(['preview', 'info'], 1)],
     bottom: [g(['timeline', 'renderQueue'])],
@@ -82,7 +82,7 @@ export const WORKSPACES: Record<string, Layout> = {
     bottomH: 300,
   },
   Text: {
-    left: [g(['project', 'effectControls'])],
+    left: [g(['properties', 'project', 'effectControls'])],
     center: [g(['composition'])],
     right: [g(['character'], 1.6), g(['paragraph'], 1), g(['align', 'preview'], 1)],
     bottom: [g(['timeline'])],
