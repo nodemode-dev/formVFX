@@ -5,7 +5,7 @@ use i_overlay::core::overlay_rule::OverlayRule;
 use i_overlay::float::single::SingleFloatOverlay;
 
 use super::mesh::{MatEval, Tri};
-use super::vector::{DrawOp, OpKind, Paint};
+use super::vector::{DrawOp, OpKind, Paint, SurfMat};
 use super::textanim::{Tint, tint};
 use super::{shapes, text, textanim};
 use crate::eval::Eval;
@@ -46,11 +46,11 @@ pub fn active(ev: &Eval, l: &Layer) -> bool {
     matches!(l.kind, LayerKind::Text | LayerKind::Shape) && l.is_3d() && ev.comp.renderer == "advanced3d" && geo(ev, l).is_some()
 }
 
-fn plain(ops: Vec<DrawOp>) -> Vec<(DrawOp, [Tint; 3])> {
-    ops.into_iter().map(|o| (o, [None; 3])).collect()
+fn plain(ops: Vec<DrawOp>) -> Vec<(DrawOp, [Tint; 4])> {
+    ops.into_iter().map(|o| (o, [None; 4])).collect()
 }
 
-fn layer_ops(ev: &Eval, l: &Layer) -> Vec<(DrawOp, [Tint; 3])> {
+fn layer_ops(ev: &Eval, l: &Layer) -> Vec<(DrawOp, [Tint; 4])> {
     match l.kind {
         LayerKind::Shape => plain(shapes::shape_ops(ev, l)),
         LayerKind::Text => {
@@ -294,7 +294,7 @@ fn push_quad(out: &mut Vec<Tri>, q: [[f64; 3]; 4], n: [[f32; 3]; 4], mat: u16) {
     out.push(Tri { v: [q[0], q[2], q[3]], n: [n[0], n[2], n[3]], uv: [uv; 3], mat });
 }
 
-fn shape_mesh(out: &mut Vec<Tri>, g: &Geo, outer: &[P2], holes: &[Vec<P2>], [front, bevel_mat, side]: [u16; 3]) {
+fn shape_mesh(out: &mut Vec<Tri>, g: &Geo, outer: &[P2], holes: &[Vec<P2>], [front, bevel_mat, side, back]: [u16; 4]) {
     let total = g.depth.max(g.bevel);
     let bevel = g.bevel.min(total * 0.5).min(if g.depth > 0.0 { g.depth } else { total });
     let steps = match g.style {
@@ -374,7 +374,7 @@ fn shape_mesh(out: &mut Vec<Tri>, g: &Geo, outer: &[P2], holes: &[Vec<P2>], [fro
         let back_holes: Vec<Vec<P2>> = rings[1..].iter().map(|r| r[r.len() - 1].0.clone()).collect();
         for t in cap(back_outer, &back_holes) {
             let v = t.map(|p| [p[0], p[1], total]);
-            out.push(Tri { v, n: [[0.0, 0.0, 1.0]; 3], uv: [[0.0; 2]; 3], mat: front });
+            out.push(Tri { v, n: [[0.0, 0.0, 1.0]; 3], uv: [[0.0; 2]; 3], mat: back });
         }
     }
 }
@@ -384,16 +384,34 @@ pub fn tris(ev: &Eval, l: &Layer) -> Option<(Vec<Tri>, Vec<MatEval>)> {
     let ops = layer_ops(ev, l);
     let mut mats: Vec<MatEval> = vec![];
     let mut out = vec![];
-    let mat = |c: [f64; 4], op: f32| MatEval { base: [c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32 * op], texture: None, metallic: 0.0, roughness: 0.55, emissive: [0.0; 3], uv_scale: [1.0; 2] };
+    let layer_surf = super::light::Surface::of(ev, l).0;
+    let mat = |c: [f64; 4], op: f32, sm: Option<&SurfMat>| {
+        let Some(sm) = sm else {
+            return MatEval { base: [c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32 * op], texture: None, metallic: 0.0, roughness: 0.55, emissive: [0.0; 3], uv_scale: [1.0; 2], lobe: [1.0, 1.0, 1.0, 0.0], surf: None };
+        };
+        let c = sm.color.map(|k| [k[0] as f64, k[1] as f64, k[2] as f64, k[3] as f64]).unwrap_or(c);
+        let mut s = layer_surf;
+        let pct = |v: Option<f32>, d: f32| v.map(|x| (x / 100.0).clamp(0.0, 1.0)).unwrap_or(d);
+        s.reflection = pct(sm.reflection, s.reflection);
+        s.sharpness = pct(sm.sharpness, s.sharpness);
+        s.refl_rolloff = pct(sm.refl_rolloff, s.refl_rolloff);
+        s.transparency = pct(sm.transparency, s.transparency);
+        s.trans_rolloff = pct(sm.trans_rolloff, s.trans_rolloff);
+        s.ior = sm.ior.map(|x| x.clamp(1.0, 5.0)).unwrap_or(s.ior);
+        let lobe = [sm.ambient.map(|x| x / 100.0).unwrap_or(1.0), sm.diffuse.map(|x| x / 50.0).unwrap_or(1.0), sm.spec.map(|x| x / 50.0).unwrap_or(1.0), pct(sm.metal, 0.0)];
+        let roughness = sm.shininess.map(|x| (1.0 - 0.95 * x.clamp(0.0, 100.0) / 100.0).max(0.03)).unwrap_or(0.55);
+        MatEval { base: [c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32 * op], texture: None, metallic: 0.0, roughness, emissive: [0.0; 3], uv_scale: [1.0; 2], lobe, surf: Some(s) }
+    };
     for (op, t) in ops.iter() {
         let OpKind::Fill { even_odd } = op.kind else { continue };
         let front_c = tint(paint_color(&op.paint), t[0]);
         let bevel_c = tint(g.bevel_col.unwrap_or(front_c), t[1]);
         let side_c = tint(g.side.unwrap_or(front_c), t[2]);
+        let back_c = tint(front_c, t[3]);
         let front = mats.len() as u16;
-        let ids = [front, front + 1, front + 2];
-        for c in [front_c, bevel_c, side_c] {
-            mats.push(mat(c, op.opacity));
+        let ids = [front, front + 1, front + 2, front + 3];
+        for (i, c) in [front_c, bevel_c, side_c, back_c].into_iter().enumerate() {
+            mats.push(mat(c, op.opacity, op.surf.as_ref().and_then(|s| s[i].as_ref())));
         }
         let paths: Vec<_> = op.paths.iter().map(|p| p.transformed(&op.transform)).collect();
         let cs = super::shapeops::contours(&paths, 0.35);

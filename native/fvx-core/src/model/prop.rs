@@ -797,7 +797,7 @@ pub fn text_selector(ids: &mut Ids, kind: &str, name: &str) -> Option<Group> {
     })
 }
 
-pub const TEXT_ANIMATOR_KINDS: [(&str, &str); 28] = [
+pub const TEXT_ANIMATOR_KINDS: [(&str, &str); 29] = [
     ("anchor", "Anchor Point"),
     ("position", "Position"),
     ("scale", "Scale"),
@@ -824,6 +824,7 @@ pub const TEXT_ANIMATOR_KINDS: [(&str, &str); 28] = [
     ("frontColor", "Front Color"),
     ("bevelColor", "Bevel Color"),
     ("sideColor", "Side Color"),
+    ("backColor", "Back Color"),
     ("tracking", "Tracking"),
     ("fontAxis", "Variable Font Axis"),
 ];
@@ -887,6 +888,7 @@ pub fn text_anim_props(ids: &mut Ids, kind: &str, three_d: bool) -> Vec<Prop> {
         "frontColor" => vec![ids.prop("frontColor", "Front Color", Value::Color([1.0, 0.0, 0.0, 1.0]), Ui::Color)],
         "bevelColor" => vec![ids.prop("bevelColor", "Bevel Color", Value::Color([1.0, 0.0, 0.0, 1.0]), Ui::Color)],
         "sideColor" => vec![ids.prop("sideColor", "Side Color", Value::Color([1.0, 0.0, 0.0, 1.0]), Ui::Color)],
+        "backColor" => vec![ids.prop("backColor", "Back Color", Value::Color([1.0, 0.0, 0.0, 1.0]), Ui::Color)],
         "tracking" => vec![ids.prop("trackingType", "Tracking Type", Value::Enum(0), Ui::popup(&["Before & After", "Before", "After"])).fixed(), ids.prop("tracking", "Tracking Amount", Value::Num(0.0), Ui::slider(-10_000.0, 10_000.0, -200.0, 200.0, 0))],
         _ => vec![],
     }
@@ -920,6 +922,42 @@ pub const SHAPE_KINDS: [&str; 19] = ["group", "rect", "ellipse", "star", "path",
 pub const SHAPE_OPERATORS: [&str; 14] = ["fill", "stroke", "gradientFill", "gradientStroke", "trim", "repeater", "roundCorners", "offsetPaths", "twist", "wiggle", "mergePaths", "puckerBloat", "zigZag", "wiggleTransform"];
 
 pub const MERGE_MODES: [&str; 5] = ["Merge", "Add", "Subtract", "Intersect", "Exclude Intersections"];
+
+pub const SURFACES: [(&str, &str); 4] = [("front", "Front"), ("bevel", "Bevel"), ("side", "Side"), ("back", "Back")];
+
+pub const SURFACE_PROPS: [(&str, &str); 12] = [
+    ("color", "Color"),
+    ("ambient", "Ambient"),
+    ("diffuse", "Diffuse"),
+    ("specularIntensity", "Specular Intensity"),
+    ("specularShininess", "Specular Shininess"),
+    ("metal", "Metal"),
+    ("reflectionIntensity", "Reflection Intensity"),
+    ("reflectionSharpness", "Reflection Sharpness"),
+    ("reflectionRolloff", "Reflection Rolloff"),
+    ("transparency", "Transparency"),
+    ("transparencyRolloff", "Transparency Rolloff"),
+    ("indexOfRefraction", "Index of Refraction"),
+];
+
+pub fn surface_prop(ids: &mut Ids, key: &str) -> Option<Prop> {
+    let pct = |ids: &mut Ids, id: &str, name: &str, d: f64| ids.prop(id, name, Value::Num(d), Ui::slider(0.0, 100.0, 0.0, 100.0, 0));
+    Some(match key {
+        "color" => ids.prop("color", "Color", Value::Color([1.0, 1.0, 1.0, 1.0]), Ui::Color),
+        "ambient" => pct(ids, "ambient", "Ambient", 100.0),
+        "diffuse" => pct(ids, "diffuse", "Diffuse", 50.0),
+        "specularIntensity" => pct(ids, "specularIntensity", "Specular Intensity", 50.0),
+        "specularShininess" => pct(ids, "specularShininess", "Specular Shininess", 5.0),
+        "metal" => pct(ids, "metal", "Metal", 100.0),
+        "reflectionIntensity" => pct(ids, "reflectionIntensity", "Reflection Intensity", 0.0),
+        "reflectionSharpness" => pct(ids, "reflectionSharpness", "Reflection Sharpness", 100.0),
+        "reflectionRolloff" => pct(ids, "reflectionRolloff", "Reflection Rolloff", 0.0),
+        "transparency" => pct(ids, "transparency", "Transparency", 0.0),
+        "transparencyRolloff" => pct(ids, "transparencyRolloff", "Transparency Rolloff", 0.0),
+        "indexOfRefraction" => ids.prop("indexOfRefraction", "Index of Refraction", Value::Num(1.0), Ui::slider(1.0, 5.0, 1.0, 3.0, 2)),
+        _ => return None,
+    })
+}
 
 pub fn shape_kind_alias(kind: &str) -> &str {
     match kind {

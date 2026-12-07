@@ -412,6 +412,19 @@ pub fn set_switch(e: &mut Engine, p: &Json) -> Res {
     {
         c.motion_blur = true;
     }
+    if matches!(sw.as_str(), "threeD" | "3d") && v {
+        for id in &ids {
+            let needs = e.layer_ref(cid, *id).is_ok_and(|l| matches!(l.kind, LayerKind::Text | LayerKind::Shape) && l.props.sub("geometryOptions").is_none());
+            if needs {
+                let g = {
+                    let pj = e.proj();
+                    let mut ids = pj.ids();
+                    prop::geometry_options(&mut ids)
+                };
+                e.layer_mut(cid, *id)?.props.children.push(Node::Group(g));
+            }
+        }
+    }
     Ok(json!({"switch": sw, "value": v, "layers": ids}))
 }
 

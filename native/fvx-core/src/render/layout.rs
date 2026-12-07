@@ -302,6 +302,22 @@ fn track_of(eff: &[Eff], mods: &Mods, ci: usize) -> (f64, f64) {
     (mods.track_before.get(ci).copied().unwrap_or(0.0), base + mods.track_after.get(ci).copied().unwrap_or(0.0))
 }
 
+fn tsume_cut(e: &Eff, g: &Sg, vars: &[(String, f64)], t: f64) -> (f64, f64) {
+    let Some(id) = e.font.filter(|_| t > 0.0 && g.k > 0.0) else { return (0.0, 0.0) };
+    let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+    for b in outline_of(id, g.gid, vars).iter().filter_map(BezPath::bounds) {
+        lo = lo.min(b[0]);
+        hi = hi.max(b[2]);
+    }
+    if !lo.is_finite() {
+        return (0.0, 0.0);
+    }
+    let hs = e.style.h_scale / 100.0;
+    let lsb = (lo * g.k * hs).max(0.0);
+    let rsb = (g.adv * hs - hi * g.k * hs).max(0.0);
+    (lsb * t, (lsb + rsb) * t)
+}
+
 fn ascent_of(e: &Eff, vars: &[(String, f64)]) -> (f64, f64) {
     e.font
         .and_then(face_data)
@@ -351,6 +367,7 @@ pub fn layout_with(doc: &TextDoc, mods: &Mods) -> Layout {
     }
     paras.push((s, n));
     let base_size = doc.size;
+    let tsume = doc.tsume.clamp(0.0, 100.0) / 100.0;
     let line_width = |a: usize, b: usize| -> f64 {
         let sg = shape_range(&eff, a, b, &vars);
         let mut w = 0.0;
@@ -362,7 +379,7 @@ pub fn layout_with(doc: &TextDoc, mods: &Mods) -> Layout {
             if g.ci != seen {
                 w += tb;
             }
-            w += g.adv * hs + ta;
+            w += g.adv * hs + ta - tsume_cut(&eff[g.ci], g, &vars, tsume).1;
             last_after = ta;
             seen = g.ci;
         }
@@ -485,7 +502,9 @@ pub fn layout_with(doc: &TextDoc, mods: &Mods) -> Layout {
                 pen += tb;
             }
             seen = g.ci;
-            let adv = g.adv * hs;
+            let (lead, cut) = tsume_cut(e, g, &vars, tsume);
+            pen -= lead;
+            let adv = g.adv * hs - cut;
             let ox = pen + g.dx * hs;
             let oy = baseline - e.shift - g.dy * vs;
             let kk = g.k;
@@ -509,7 +528,7 @@ pub fn layout_with(doc: &TextDoc, mods: &Mods) -> Layout {
                 vars: vars.clone(),
                 style: e.style.clone(),
             });
-            pen += adv + ta;
+            pen += adv + lead + ta;
             if chars[g.ci] == ' ' && g.ci < end {
                 pen += justify_extra;
             }

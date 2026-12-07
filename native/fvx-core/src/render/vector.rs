@@ -18,6 +18,24 @@ pub enum OpKind {
     Stroke { width: f64, cap: u32, join: u32, miter: f64, dash: Vec<f64>, dash_offset: f64 },
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SurfMat {
+    pub color: Option<[f32; 4]>,
+    pub ambient: Option<f32>,
+    pub diffuse: Option<f32>,
+    pub spec: Option<f32>,
+    pub shininess: Option<f32>,
+    pub metal: Option<f32>,
+    pub reflection: Option<f32>,
+    pub sharpness: Option<f32>,
+    pub refl_rolloff: Option<f32>,
+    pub transparency: Option<f32>,
+    pub trans_rolloff: Option<f32>,
+    pub ior: Option<f32>,
+}
+
+pub type Surfaces = [Option<SurfMat>; 4];
+
 #[derive(Clone, Debug)]
 pub struct DrawOp {
     pub paths: Vec<BezPath>,
@@ -25,6 +43,7 @@ pub struct DrawOp {
     pub opacity: f32,
     pub kind: OpKind,
     pub transform: Mat3,
+    pub surf: Option<std::sync::Arc<Surfaces>>,
 }
 
 impl DrawOp {

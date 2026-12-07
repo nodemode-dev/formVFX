@@ -26,6 +26,8 @@ pub struct MatEval {
     pub roughness: f32,
     pub emissive: [f32; 3],
     pub uv_scale: [f32; 2],
+    pub lobe: [f32; 4],
+    pub surf: Option<super::light::Surface>,
 }
 
 impl MatEval {
@@ -204,7 +206,7 @@ fn mat_override(ev: &Eval, l: &Layer, m: &Material, force: bool) -> MatEval {
     let g = l.props.sub("materialOptions");
     let on = force || overriding(ev, l);
     if !on {
-        return MatEval { base: m.base, texture: m.texture.clone(), metallic: m.metallic, roughness: m.roughness, emissive: m.emissive, uv_scale: [1.0; 2] };
+        return MatEval { base: m.base, texture: m.texture.clone(), metallic: m.metallic, roughness: m.roughness, emissive: m.emissive, uv_scale: [1.0; 2], lobe: [1.0, 1.0, 1.0, 0.0], surf: None };
     }
     let col = |id: &str, d: [f64; 4]| g.and_then(|g| g.get(id)).map(|p| ev.value(l, p).color()).unwrap_or(d);
     let num = |id: &str, d: f64| g.and_then(|g| g.get(id)).map(|p| ev.value(l, p).num()).unwrap_or(d);
@@ -222,6 +224,8 @@ fn mat_override(ev: &Eval, l: &Layer, m: &Material, force: bool) -> MatEval {
         roughness: (num("roughness", 50.0) / 100.0).clamp(0.02, 1.0) as f32,
         emissive: [e[0] as f32, e[1] as f32, e[2] as f32],
         uv_scale: [tiling[0] as f32, tiling[1] as f32],
+        lobe: [1.0, 1.0, 1.0, 0.0],
+        surf: None,
     }
 }
 

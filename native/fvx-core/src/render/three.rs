@@ -235,18 +235,20 @@ impl Renderer<'_> {
         };
         let (surf, accepts, _, _) = Surface::of(ev, l);
         let mats = &lm.mats;
-        let refracts = surf.transparency > 0.0 && surf.ior > 1.001;
+        let bends = |s: &Surface| s.transparency > 0.0 && s.ior > 1.001;
+        let refracts = bends(&surf) || mats.iter().any(|m| m.surf.as_ref().is_some_and(bends));
         let thick = super::extrude::thickness(ev, l).unwrap_or(100.0);
         let view = proj.view;
         let (zoom, ortho, k) = (proj.zoom, proj.ortho, proj.k);
         let shade = |f: &Frag| -> ([f32; 4], [f32; 2]) {
             let Some(m) = mats.get(f.mat as usize) else { return ([0.0; 4], [0.0; 2]) };
+            let surf = m.surf.as_ref().unwrap_or(&surf);
             let c = m.color(f.uv);
             let n = light::norm([f.n[0] as f64, f.n[1] as f64, f.n[2] as f64]);
             let v = scene.view_dir(f.p);
             let n = if light::dot(n, v) < 0.0 { light::scale(n, -1.0) } else { n };
             let nv = light::dot(n, v) as f32;
-            let mut rgb = if accepts { scene.shade_pbr(f.p, n, [c[0], c[1], c[2]], m.metallic, m.roughness, l.id, surf.shadows > 0) } else { [c[0], c[1], c[2]] };
+            let mut rgb = if accepts { scene.shade_pbr(f.p, n, [c[0], c[1], c[2]], m.metallic, m.roughness, l.id, surf.shadows > 0, m.lobe) } else { [c[0], c[1], c[2]] };
             let refl = surf.reflection_at(nv);
             if refl > 0.0
                 && let Some((e, w)) = scene.reflection(f.p, n, v, l.id, surf.sharpness, true)

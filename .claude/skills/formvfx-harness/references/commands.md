@@ -326,7 +326,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `layer.setMask` Mask Mode
   `{layer?, mask: uid|index|name, mode?, inverted?: bool, locked?: bool, name?}`
 - `layer.setText` Edit Text
-  `{layer?, text?, font?, style?, size?, fill?, stroke?, strokeWidth?, applyFill?, applyStroke?, tracking?, leading?, justify?, fauxBold?, fauxItalic?, allCaps?, smallCaps?, baselineShift?, box?}`
+  `{layer?, text?, font?, style?, size?, fill?, stroke?, strokeWidth?, applyFill?, applyStroke?, tracking?, leading?, justify?, fauxBold?, fauxItalic?, allCaps?, smallCaps?, baselineShift?, hScale? (%), vScale? (%), tsume? (0 to 100 %), lineJoin?: miter|round|bevel, strokeOverFill?: bool, kerning?: metrics|optical|none, ligatures?: bool, superscript?: bool, subscript?: bool, box?}`
 - `layer.precompose` Pre-compose · Layer · Cmd+Shift+C
   `{layers?, name?, open?: bool}`
 - `layer.arrange` Arrange
@@ -368,7 +368,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `layer.create` Create · Layer > Create
   `{op: shapesFromText|masksFromText|shapesFromVector|editableText, layers?}`
 - `layer.addTextAnimator` Animate Text · Animation
-  `{layer?, properties: [anchor|position|scale|skew|rotation|opacity|transformAll|lineAnchor|lineSpacing|characterOffset|characterValue|blur|fillColor|fillHue|fillSaturation|fillBrightness|fillOpacity|strokeColor|strokeHue|strokeSaturation|strokeBrightness|strokeOpacity|strokeWidth|frontColor|bevelColor|sideColor|tracking] | property, name?}`
+  `{layer?, properties: [anchor|position|scale|skew|rotation|opacity|transformAll|lineAnchor|lineSpacing|characterOffset|characterValue|blur|fillColor|fillHue|fillSaturation|fillBrightness|fillOpacity|strokeColor|strokeHue|strokeSaturation|strokeBrightness|strokeOpacity|strokeWidth|frontColor|bevelColor|sideColor|backColor|tracking] | property, name?}`
 - `layer.addTextAnimatorProperty` Add Property
   `{layer?, animator?: uid|index, property: (see layer.addTextAnimator)}`
 - `layer.addTextSelector` Add Text Selector
@@ -748,7 +748,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 ## shape
 
 - `shape.add` Add Shape Item
-  `{layer?, kind: group|rect|ellipse|star|polygon|path|fill|stroke|gradientFill|gradientStroke|trim|repeater|roundCorners|offsetPaths|twist|wiggle|mergePaths|puckerBloat|zigZag|wiggleTransform, group? (uid), name?, path?}`
+  `{layer?, kind: group|rect|ellipse|star|polygon|path|fill|stroke|gradientFill|gradientStroke|trim|repeater|roundCorners|offsetPaths|twist|wiggle|mergePaths|puckerBloat|zigZag|wiggleTransform|front|bevel|side|back, group? (uid), name?, path?, property? (front, bevel, side and back only: color|ambient|diffuse|specularIntensity|specularShininess|metal|reflectionIntensity|reflectionSharpness|reflectionRolloff|transparency|transparencyRolloff|indexOfRefraction; all of them when left out)}`
 - `shape.newPath` Pen Tool (Shape Path)
   `{layer?, vertices: [[x,y]…], inTangents?, outTangents?, closed?, space?: comp|layer, fill?: [r,g,b]|#hex|false, stroke?, strokeWidth?, name?} → {layer, path}`
 - `shape.dashes.add` Add Dash or Gap

@@ -214,15 +214,19 @@ pub fn paint_ops(doc: &TextDoc, paths: Vec<BezPath>, g: &Glyph, gp: &GlyphPaint,
     let fo = (gp.fill_opacity * gp.opacity) as f32;
     let so = (gp.stroke_opacity * gp.opacity) as f32;
     if fo > 0.0 {
-        fills.push(DrawOp { paths: paths.clone(), paint: Paint::Solid(fill), opacity: fo, kind: OpKind::Fill { even_odd: false }, transform: Mat3::IDENTITY });
+        fills.push(DrawOp { paths: paths.clone(), paint: Paint::Solid(fill), opacity: fo, kind: OpKind::Fill { even_odd: false }, transform: Mat3::IDENTITY, surf: None });
         if g.style.faux_bold {
-            fills.push(DrawOp { paths: paths.clone(), paint: Paint::Solid(fill), opacity: fo, kind: OpKind::Stroke { width: g.size * 0.03, cap: 1, join: 1, miter: 4.0, dash: vec![], dash_offset: 0.0 }, transform: Mat3::IDENTITY });
+            fills.push(DrawOp { paths: paths.clone(), paint: Paint::Solid(fill), opacity: fo, kind: OpKind::Stroke { width: g.size * 0.03, cap: 1, join: 1, miter: 4.0, dash: vec![], dash_offset: 0.0 }, transform: Mat3::IDENTITY, surf: None });
         }
     }
     if so > 0.0 && gp.stroke_width > 0.0 {
-        strokes.push(DrawOp { paths, paint: Paint::Solid(stroke), opacity: so, kind: OpKind::Stroke { width: gp.stroke_width, cap: 1, join: 1, miter: 4.0, dash: vec![], dash_offset: 0.0 }, transform: Mat3::IDENTITY });
+        let (cap, join) = match doc.line_join.as_str() {
+            "miter" => (0, 0),
+            "bevel" => (0, 2),
+            _ => (1, 1),
+        };
+        strokes.push(DrawOp { paths, paint: Paint::Solid(stroke), opacity: so, kind: OpKind::Stroke { width: gp.stroke_width, cap, join, miter: 4.0, dash: vec![], dash_offset: 0.0 }, transform: Mat3::IDENTITY, surf: None });
     }
-    let _ = doc;
 }
 
 pub fn order_ops(doc: &TextDoc, per_glyph: Vec<(Vec<DrawOp>, Vec<DrawOp>)>, mode: u32) -> Vec<DrawOp> {

@@ -64,6 +64,8 @@ pub struct TextDoc {
     pub ligatures: bool,
     pub kerning: String,
     pub baseline: String,
+    pub tsume: f64,
+    pub line_join: String,
     pub runs: Vec<StyleRun>,
 }
 
@@ -222,6 +224,8 @@ impl Default for TextDoc {
             ligatures: true,
             kerning: "metrics".into(),
             baseline: "normal".into(),
+            tsume: 0.0,
+            line_join: "round".into(),
             runs: vec![],
         }
     }
@@ -728,6 +732,18 @@ pub fn apply_text_attrs(d: &mut TextDoc, p: &Json) -> Result<(), String> {
     }
     if let Some(x) = f("vScale") {
         d.v_scale = x;
+    }
+    if let Some(x) = f("tsume") {
+        d.tsume = x.clamp(0.0, 100.0);
+    }
+    if let Some(s) = o.get("lineJoin").and_then(Json::as_str) {
+        d.line_join = match s.to_ascii_lowercase().as_str() {
+            "miter" => "miter",
+            "round" => "round",
+            "bevel" => "bevel",
+            _ => return Err(format!("lineJoin is miter, round or bevel, not `{s}`")),
+        }
+        .into();
     }
     apply_paragraph_attrs(d, p)
 }
