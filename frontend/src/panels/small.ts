@@ -147,7 +147,7 @@ export class CharacterPanel implements Panel {
         <span class="fx-char-l">Stroke</span><span data-s="strokeColor"></span>
       </div>
       <div class="fx-char-row fx-char-styles">
-        <button class="fx-link" data-st="bold">Faux Bold</button><button class="fx-link" data-st="italic">Faux Italic</button><button class="fx-link" data-st="allCaps">All Caps</button><button class="fx-link" data-st="smallCaps">Small Caps</button>
+        <button class="fx-link" data-st="fauxBold" aria-pressed="false">Faux Bold</button><button class="fx-link" data-st="fauxItalic" aria-pressed="false">Faux Italic</button><button class="fx-link" data-st="allCaps" aria-pressed="false">All Caps</button><button class="fx-link" data-st="smallCaps" aria-pressed="false">Small Caps</button>
       </div>
     </div>`);
     this.family = q<HTMLSelectElement>(this.el, '.fx-char-family');
@@ -166,7 +166,10 @@ export class CharacterPanel implements Panel {
     this.strokeColor = new Swatch('#000000', (rgb, live) => this.set({ stroke: rgb }, live), 'character.stroke');
     q(this.el, '[data-s="fill"]').appendChild(this.fill.el);
     q(this.el, '[data-s="strokeColor"]').appendChild(this.strokeColor.el);
-    for (const b of Array.from(this.el.querySelectorAll<HTMLElement>('[data-st]'))) b.addEventListener('click', () => this.set({ [b.dataset.st as string]: true }));
+    for (const b of Array.from(this.el.querySelectorAll<HTMLElement>('[data-st]'))) {
+      b.dataset.automationId = `character.${b.dataset.st}`;
+      b.addEventListener('click', () => this.set({ [b.dataset.st as string]: b.getAttribute('aria-pressed') !== 'true' }));
+    }
     ctx.store.watch((st) => void this.sync(st));
   }
 
@@ -243,6 +246,10 @@ export class CharacterPanel implements Panel {
     this.stroke.set(Number(d.strokeWidth ?? 0));
     this.fill.set(d.fill);
     this.strokeColor.set(d.stroke);
+    for (const b of Array.from(this.el.querySelectorAll<HTMLElement>('[data-st]'))) {
+      const on = String(d[b.dataset.st as string] === true);
+      if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on);
+    }
   }
 }
 

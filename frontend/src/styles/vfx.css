@@ -343,6 +343,7 @@
 .fx-char-l { display: inline-flex; justify-content: center; color: var(--text-muted); font-size: var(--fs-11); white-space: nowrap; }
 .fx-para .fx-char-l { justify-content: flex-start; }
 .fx-char-styles .fx-link { height: 22px; padding: 0 8px; border: 1px solid var(--line-1); border-radius: 6px; background: var(--surface-1); font-size: var(--fs-11); }
+.fx-char-styles .fx-link[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-color); }
 
 .fx-history { flex: 1; min-height: 0; overflow: auto; }
 .fx-history-list { display: flex; flex-direction: column; padding: 2px 0; }
