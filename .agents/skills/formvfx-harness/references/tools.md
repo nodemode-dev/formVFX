@@ -345,7 +345,7 @@ set_keyframes converts composition seconds to layer time for you. Raw commands t
 
 ### text
 
-layer.newText {text, font, size, fill, justify, position}; edit with layer.setText {layer, text?, font?, size?, fill?, stroke?, strokeWidth?, tracking?, leading?, justify?, box?}. Fonts: execute text.fonts {query}. Animators: layer.addTextAnimator {layer, properties: [position|scale|rotation|opacity|fillColor|tracking|blur...]} then key its range selector (get_layer shows the paths). Presets: layer.applyTextPreset {layer, preset: typewriter|fadeUpCharacters|bounceInWords|trackingIn|scramble|blurIn|jitter|dropInLines}.
+layer.newText {text, font, size, fill, justify, position}; edit with layer.setText {layer, text?, font?, size?, fill?, stroke?, strokeWidth?, tracking?, leading?, justify?, box?}. Fonts: execute text.fonts {query}. Animators: layer.addTextAnimator {layer, properties: [position|scale|rotation|opacity|fillColor|tracking|blur...]} then key its range selector (get_layer shows the paths). Variable fonts: text.animatorFontAxes {layer} lists the axes; {layer, axis: wght|Weight|all, animator?} adds them as axis_[tag] animator properties that the selector blends per character. Presets: layer.applyTextPreset {layer, preset: typewriter|fadeUpCharacters|bounceInWords|trackingIn|scramble|blurIn|jitter|dropInLines}.
 
 ### shapes
 

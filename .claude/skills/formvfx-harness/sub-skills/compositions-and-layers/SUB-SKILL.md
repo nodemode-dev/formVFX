@@ -9,8 +9,9 @@ description: Compositions and layers in formvfx. Use to create or change a compo
 
 | Need | Command |
 | --- | --- |
-| New composition (becomes active) | `comp.new {name, width, height, frameRate, duration, background}` |
-| Change one | `comp.settings {comp, name?, width?, height?, frameRate?, duration?, background?}` |
+| New composition (becomes active) | `comp.new {name, preset?, width, height, frameRate, duration, background}` |
+| Change one | `comp.settings {comp, name?, preset?, width?, height?, frameRate?, duration?, background?, pixelAspect?, startTime?, anchor?, shutterAngle?, shutterPhase?, motionBlurSamples?, renderer?}` |
+| Size and rate presets | `comp.presets` (ids such as `hd1080-2997`, `uhd-24`, `vertical1080-30`, and the pixel aspect list); width, height or frameRate given beside `preset` win |
 | Switch the active one | `comp.open {comp}` |
 | Work area (what previews and renders cover) | `comp.workArea {start, end}` |
 | Composition switches | `comp.setSwitch {switch: hideShy|motionBlur|frameBlending|draft3d, value}` |
