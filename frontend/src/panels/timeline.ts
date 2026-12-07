@@ -16,6 +16,7 @@ const WAVE_ROWS = 3;
 const BLENDS = ['Normal', 'Dissolve', 'Dancing Dissolve', 'Darken', 'Multiply', 'Color Burn', 'Classic Color Burn', 'Linear Burn', 'Darker Color', 'Add', 'Lighten', 'Screen', 'Color Dodge', 'Classic Color Dodge', 'Linear Dodge', 'Lighter Color', 'Overlay', 'Soft Light', 'Hard Light', 'Linear Light', 'Vivid Light', 'Pin Light', 'Hard Mix', 'Difference', 'Classic Difference', 'Exclusion', 'Subtract', 'Divide', 'Hue', 'Saturation', 'Color', 'Luminosity', 'Stencil Alpha', 'Stencil Luma', 'Silhouette Alpha', 'Silhouette Luma', 'Alpha Add', 'Luminescent Premul'];
 const MATTES: Array<[string, string]> = [['', 'No Track Matte'], ['alpha', 'Alpha Matte'], ['alphaInverted', 'Alpha Inverted Matte'], ['luma', 'Luma Matte'], ['lumaInverted', 'Luma Inverted Matte']];
 const TYPE_ICON: Record<string, string> = { Text: 'iText', Shape: 'iShape', Solid: 'iSolid', Null: 'iNull', Camera: 'iCamera', Light: 'iLight', Composition: 'iComp', Footage: 'iFootage', Model: 'iModel', Primitive: 'iModel' };
+const SURFACE_PROPS: Array<[string, string]> = [['color', 'Color'], ['ambient', 'Ambient'], ['diffuse', 'Diffuse'], ['specularIntensity', 'Specular Intensity'], ['specularShininess', 'Specular Shininess'], ['metal', 'Metal'], ['reflectionIntensity', 'Reflection Intensity'], ['reflectionSharpness', 'Reflection Sharpness'], ['reflectionRolloff', 'Reflection Rolloff'], ['transparency', 'Transparency'], ['transparencyRolloff', 'Transparency Rolloff'], ['indexOfRefraction', 'Index of Refraction']];
 const LABELS = ['None', 'Red', 'Yellow', 'Aqua', 'Pink', 'Lavender', 'Peach', 'Sea Foam', 'Blue', 'Green', 'Purple', 'Orange', 'Brown', 'Fuchsia', 'Cyan', 'Sandstone', 'Dark Green'];
 
 const SWITCH_TIP: Record<string, string> = {
@@ -757,7 +758,15 @@ export class TimelinePanel implements Panel {
         items.push({ label: 'Add Selector', children: ['range', 'wiggly', 'expression'].map((k) => ({ label: k, run: () => void this.ctx.run('layer.addTextSelector', { layer: layer.id, animator: g.uid, kind: k }) })) });
       }
       if (g.match === 'contents') {
-        items.push('-', { label: 'Add', children: ['rectangle', 'ellipse', 'polystar', 'path', 'fill', 'stroke', 'gradientFill', 'gradientStroke', 'mergePaths', 'offsetPaths', 'puckerBloat', 'repeater', 'roundCorners', 'trimPaths', 'twist', 'wigglePaths', 'wiggleTransform', 'zigZag'].map((k) => ({ label: k, run: () => void this.ctx.run('shape.add', { layer: layer.id, kind: k }) })) });
+        const add = (k: string, label: string): PopupEntry => ({ label, run: () => void this.ctx.run('shape.add', { layer: layer.id, kind: k }) });
+        const surface = (k: string, label: string): PopupEntry => ({ label, children: SURFACE_PROPS.map(([p, pl]) => ({ label: pl, enabled: layer.is3d, run: () => void this.ctx.run('shape.add', { layer: layer.id, kind: k, property: p }) })) });
+        items.push('-', { label: 'Add', children: [
+          add('group', 'Group (empty)'), '-',
+          add('rectangle', 'Rectangle'), add('ellipse', 'Ellipse'), add('polystar', 'Polystar'), add('path', 'Path'), '-',
+          add('fill', 'Fill'), add('stroke', 'Stroke'), add('gradientFill', 'Gradient Fill'), add('gradientStroke', 'Gradient Stroke'), '-',
+          surface('front', 'Front'), surface('bevel', 'Bevel'), surface('side', 'Side'), surface('back', 'Back'), '-',
+          add('mergePaths', 'Merge Paths'), add('offsetPaths', 'Offset Paths'), add('puckerBloat', 'Pucker & Bloat'), add('repeater', 'Repeater'), add('roundCorners', 'Round Corners'), add('trimPaths', 'Trim Paths'), add('twist', 'Twist'), add('wigglePaths', 'Wiggle Paths'), add('wiggleTransform', 'Wiggle Transform'), add('zigZag', 'Zig Zag'),
+        ] });
       }
       if (items.length) contextMenu(e.clientX, e.clientY, items);
     });
