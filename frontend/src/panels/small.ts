@@ -1,11 +1,12 @@
 import type { Ctx } from '../app/ctx';
 import { timecode } from '../engine/time';
-import type { LayerRow, UiState } from '../engine/types';
+import type { UiState } from '../engine/types';
 import type { Panel } from '../ui/dock';
 import { el, patchList, q, setClass, setText } from '../ui/dom';
 import { pickFiles } from '../ui/file-dialog';
 import { icon } from '../ui/icons';
-import { Scrub, Swatch } from '../ui/widgets';
+import { TextControls } from '../ui/text-controls';
+import { Scrub } from '../ui/widgets';
 
 export class InfoPanel implements Panel {
   readonly id = 'info';
@@ -125,126 +126,18 @@ export class CharacterPanel implements Panel {
   readonly id = 'character';
   readonly title = 'Character';
   readonly el: HTMLElement;
-  private fonts: string[] = [];
-  private readonly family: HTMLSelectElement;
-  private readonly size: Scrub;
-  private readonly tracking: Scrub;
-  private readonly leading: Scrub;
-  private readonly stroke: Scrub;
-  private readonly fill: Swatch;
-  private readonly strokeColor: Swatch;
+  private readonly tc: TextControls;
 
-  constructor(private readonly ctx: Ctx) {
-    this.el = el(`<div class="fx-char">
-      <div class="fx-char-row"><select class="fx-select fx-char-family" data-automation-id="character.family"></select></div>
-      <div class="fx-char-grid">
-        <span class="fx-char-l" title="Font size">${icon('iText', 13)}</span><span data-s="size"></span>
-        <span class="fx-char-l" title="Leading">${icon('leading', 13)}</span><span data-s="leading"></span>
-        <span class="fx-char-l" title="Tracking">VA</span><span data-s="tracking"></span>
-        <span class="fx-char-l" title="Stroke width">${icon('vPen', 13)}</span><span data-s="stroke"></span>
-        <span class="fx-char-l">Fill</span><span data-s="fill"></span>
-        <span class="fx-char-l">Stroke</span><span data-s="strokeColor"></span>
-      </div>
-      <div class="fx-char-row fx-char-styles">
-        <button class="fx-link" data-st="bold">Faux Bold</button><button class="fx-link" data-st="italic">Faux Italic</button><button class="fx-link" data-st="allCaps">All Caps</button><button class="fx-link" data-st="smallCaps">Small Caps</button>
-      </div>
-    </div>`);
-    this.family = q<HTMLSelectElement>(this.el, '.fx-char-family');
-    this.family.addEventListener('pointerdown', () => void this.loadFonts());
-    this.family.addEventListener('keydown', () => void this.loadFonts());
-    this.family.addEventListener('change', () => this.set({ font: this.family.value }));
-    const mk = (key: string, step: number, decimals: number, suffix: string, param: string): Scrub => {
-      const s = new Scrub({ value: 0, step, decimals, suffix, onChange: (v, live) => this.set({ [param]: v }, live), onEnd: () => this.end(), id: `character.${key}` });
-      q(this.el, `[data-s="${key}"]`).appendChild(s.el);
-      return s;
-    };
-    this.size = mk('size', 0.5, 1, ' px', 'size');
-    this.leading = mk('leading', 0.5, 1, ' px', 'leading');
-    this.tracking = mk('tracking', 1, 0, '', 'tracking');
-    this.stroke = mk('stroke', 0.25, 1, ' px', 'strokeWidth');
-    this.fill = new Swatch('#ffffff', (rgb, live) => this.set({ fill: rgb }, live), 'character.fill');
-    this.strokeColor = new Swatch('#000000', (rgb, live) => this.set({ stroke: rgb }, live), 'character.stroke');
-    q(this.el, '[data-s="fill"]').appendChild(this.fill.el);
-    q(this.el, '[data-s="strokeColor"]').appendChild(this.strokeColor.el);
-    for (const b of Array.from(this.el.querySelectorAll<HTMLElement>('[data-st]'))) b.addEventListener('click', () => this.set({ [b.dataset.st as string]: true }));
-    ctx.store.watch((st) => void this.sync(st));
-  }
-
-  private merge: string | null = null;
-
-  private target(): LayerRow | undefined {
-    const st = this.ctx.store.state;
-    return st?.layers.find((l) => l.selected && l.type === 'Text');
-  }
-
-  private set(params: Record<string, unknown>, live = false): void {
-    const l = this.target();
-    if (!l && !this.ctx.store.state?.textEdit) return;
-    if (live && !this.merge) this.merge = `chr-${Date.now()}`;
-    const p: Record<string, unknown> = { ...params };
-    if (l) p.layer = l.id;
-    if (this.merge) p.merge = this.merge;
-    void this.ctx.run('layer.setText', p, true);
-  }
-
-  private end(): void {
-    this.merge = null;
-    this.ctx.endGesture();
-  }
-
-  private fontsState: 'none' | 'asking' | 'done' = 'none';
-
-  private async loadFonts(): Promise<void> {
-    if (this.fontsState !== 'none') return;
-    this.fontsState = 'asking';
-    type Family = { family: string };
-    const r = await Promise.resolve(this.ctx.run<Family[] | { families?: Family[] }>('text.fonts', {}, true)).catch(() => undefined);
-    if (!r) { this.fontsState = 'none'; return; }
-    this.fontsState = 'done';
-    this.fonts = (Array.isArray(r) ? r : r.families ?? []).map((f) => f.family).filter((f) => typeof f === 'string' && f.length > 0);
-    if (!this.fonts.length) return;
-    if (document.activeElement === this.family) this.family.addEventListener('blur', () => this.fillFonts(), { once: true });
-    else this.fillFonts();
-  }
-
-  private fillFonts(): void {
-    const cur = this.family.value;
-    const list = cur && !this.fonts.includes(cur) ? [cur, ...this.fonts] : this.fonts;
-    this.family.replaceChildren(...list.map((f) => Object.assign(document.createElement('option'), { value: f, textContent: f })));
-    if (cur) this.family.value = cur;
+  constructor(ctx: Ctx) {
+    this.tc = new TextControls(ctx, 'character');
+    const p = this.tc.parts;
+    this.el = el('<div class="fx-char"></div>');
+    this.el.append(p.family, p.style, p.size, p.kern, p.strokeRow, p.scale, p.shift, p.join, p.paint, p.styles, p.ligatures);
+    ctx.store.watch((st) => this.sync(st));
   }
 
   private sync(st: UiState): void {
-    const l = this.target();
-    setClass(this.el, 'is-inactive', !l);
-    if (!l) return;
-    if (this.fontsState === 'none') void this.loadFonts();
-    const tree = st.trees[String(l.id)];
-    if (!tree) {
-      this.ctx.store.wantTrees('character', [l.id]);
-      return;
-    }
-    let doc: Record<string, unknown> | null = null;
-    const find = (g: { children: unknown[] }): void => {
-      for (const c of g.children as Array<{ k: string; match: string; doc?: Record<string, unknown>; children?: unknown[] }>) {
-        if (c.k === 'p' && c.match === 'sourceText' && c.doc) doc = c.doc;
-        if (c.k === 'g' && c.children) find(c as { children: unknown[] });
-      }
-    };
-    find(tree);
-    const d = doc as Record<string, unknown> | null;
-    if (!d) return;
-    if (document.activeElement !== this.family) {
-      const font = String(d.font ?? '');
-      if (font && !Array.from(this.family.options).some((o) => o.value === font)) this.family.appendChild(Object.assign(document.createElement('option'), { value: font, textContent: font }));
-      this.family.value = font;
-    }
-    this.size.set(Number(d.size ?? 0));
-    this.leading.set(Number(d.leading ?? Number(d.size ?? 0) * 1.2));
-    this.tracking.set(Number(d.tracking ?? 0));
-    this.stroke.set(Number(d.strokeWidth ?? 0));
-    this.fill.set(d.fill);
-    this.strokeColor.set(d.stroke);
+    setClass(this.el, 'is-inactive', !this.tc.sync(st));
   }
 }
 

@@ -12,6 +12,7 @@ import { FlowchartPanel } from '../panels/flowchart';
 import { FootagePanel } from '../panels/footage';
 import { MediaBrowserPanel } from '../panels/media-browser';
 import { ProjectPanel } from '../panels/project';
+import { PropertiesPanel } from '../panels/properties';
 import { AlignPanel, CharacterPanel, CommandPanel, HistoryPanel, InfoPanel, ParagraphPanel, PreviewPanel, RenderQueuePanel } from '../panels/small';
 import { ColorScopesPanel, ProgressPanel } from '../panels/scopes';
 import { LearnPanel } from '../panels/learn';
@@ -78,7 +79,6 @@ const COMMAND_PANELS: Array<[string, string, string[], string]> = [
   ['colorScopes', 'Color Scopes', ['scopes.', 'view.scopes'], 'Waveform, parade, vectorscope and histogram.'],
   ['createNullsFromPaths', 'Create Nulls From Paths', ['path.'], 'Points follow nulls, nulls follow points, trace a path.'],
   ['vrCompEditor', 'VR Comp Editor', ['vr.', 'comp.vr'], '360 and VR composition editing.'],
-  ['properties', 'Properties', ['layer.setTransform', 'prop.'], 'The selected layer’s main properties.'],
   ['tools', 'Tools', ['tool.'], 'Tools.'],
 ];
 
@@ -295,6 +295,7 @@ class App {
     this.dock.register('align', 'Align', () => new AlignPanel(ctx));
     this.dock.register('character', 'Character', () => new CharacterPanel(ctx));
     this.dock.register('paragraph', 'Paragraph', () => new ParagraphPanel(ctx));
+    this.dock.register('properties', 'Properties', () => new PropertiesPanel(ctx));
     this.dock.register('renderQueue', 'Render Queue', () => new RenderQueuePanel(ctx));
     this.dock.register('history', 'History', () => new HistoryPanel(ctx));
     this.dock.register('learn', 'Learn', () => new LearnPanel(ctx));

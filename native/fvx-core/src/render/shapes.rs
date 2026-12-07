@@ -1,7 +1,9 @@
 use kurbo::{ParamCurve, ParamCurveArclen, PathSeg};
 
+use std::sync::Arc;
+
 use super::shapeops;
-use super::vector::{DrawOp, OpKind, Paint};
+use super::vector::{DrawOp, OpKind, Paint, SurfMat, Surfaces};
 use crate::eval::Eval;
 use crate::geom::Mat3;
 use crate::model::path::BezPath;
@@ -82,8 +84,33 @@ struct Out {
     ops: Vec<DrawOp>,
 }
 
+fn surfaces(c: &Ctx, contents: &Group) -> Option<Arc<Surfaces>> {
+    let mut s: Surfaces = [None; 4];
+    for node in &contents.children {
+        let Node::Group(item) = node else { continue };
+        let Some(i) = crate::model::prop::SURFACES.iter().position(|(k, _)| *k == item.id).filter(|_| item.enabled) else { continue };
+        let num = |id: &str| c.v(item, id).map(|v| v.num() as f32);
+        s[i] = Some(SurfMat {
+            color: item.get("color").map(|_| c.c(item, "color")),
+            ambient: num("ambient"),
+            diffuse: num("diffuse"),
+            spec: num("specularIntensity"),
+            shininess: num("specularShininess"),
+            metal: num("metal"),
+            reflection: num("reflectionIntensity"),
+            sharpness: num("reflectionSharpness"),
+            refl_rolloff: num("reflectionRolloff"),
+            transparency: num("transparency"),
+            trans_rolloff: num("transparencyRolloff"),
+            ior: num("indexOfRefraction"),
+        });
+    }
+    s.iter().any(Option::is_some).then(|| Arc::new(s))
+}
+
 fn walk(c: &Ctx, contents: &Group, m: Mat3, opacity: f64) -> Out {
     let mut out = Out { paths: vec![], ops: vec![] };
+    let here = surfaces(c, contents);
     for node in &contents.children {
         let Node::Group(item) = node else { continue };
         if !item.enabled {
@@ -100,7 +127,12 @@ fn walk(c: &Ctx, contents: &Group, m: Mat3, opacity: f64) -> Out {
                 if let Some(inner) = item.sub("contents") {
                     let sub = walk(c, inner, m * gm, opacity * go);
                     out.paths.extend(sub.paths);
-                    out.ops.extend(sub.ops);
+                    out.ops.extend(sub.ops.into_iter().map(|mut o| {
+                        if o.surf.is_none() {
+                            o.surf = here.clone();
+                        }
+                        o
+                    }));
                 }
             }
             "fill" | "gradientFill" => {
@@ -110,7 +142,7 @@ fn walk(c: &Ctx, contents: &Group, m: Mat3, opacity: f64) -> Out {
                 } else {
                     gradient_paint(c, item)
                 };
-                out.ops.push(DrawOp { paths: out.paths.clone(), paint, opacity: op_opacity, kind: OpKind::Fill { even_odd: c.e(item, "rule") == 1 }, transform: Mat3::IDENTITY });
+                out.ops.push(DrawOp { paths: out.paths.clone(), paint, opacity: op_opacity, kind: OpKind::Fill { even_odd: c.e(item, "rule") == 1 }, transform: Mat3::IDENTITY, surf: here.clone() });
             }
             "stroke" | "gradientStroke" => {
                 let op_opacity = (c.f(item, "opacity", 100.0) / 100.0 * opacity) as f32;
@@ -147,7 +179,7 @@ fn walk(c: &Ctx, contents: &Group, m: Mat3, opacity: f64) -> Out {
                     let w = wave.unwrap_or(shapeops::WaveSpec { amount: 0.0, cycles_units: false, wavelength: 20.0, cycles: 10.0, phase: 0.0 });
                     let width = c.f(item, "width", 2.0) * scale;
                     let polys: Vec<BezPath> = out.paths.iter().flat_map(|p| shapeops::tapered(p, width, c.e(item, "cap"), &t, &w)).collect();
-                    out.ops.push(DrawOp { paths: polys, paint, opacity: op_opacity, kind: OpKind::Fill { even_odd: false }, transform: Mat3::IDENTITY });
+                    out.ops.push(DrawOp { paths: polys, paint, opacity: op_opacity, kind: OpKind::Fill { even_odd: false }, transform: Mat3::IDENTITY, surf: here.clone() });
                     continue;
                 }
                 out.ops.push(DrawOp {
@@ -156,6 +188,7 @@ fn walk(c: &Ctx, contents: &Group, m: Mat3, opacity: f64) -> Out {
                     opacity: op_opacity,
                     kind: OpKind::Stroke { width: c.f(item, "width", 2.0) * scale, cap: c.e(item, "cap"), join: c.e(item, "join"), miter: c.f(item, "miter", 4.0), dash: dashes, dash_offset: c.f(item, "dashOffset", 0.0) * scale },
                     transform: Mat3::IDENTITY,
+                    surf: None,
                 });
             }
             "trim" => {

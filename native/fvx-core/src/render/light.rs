@@ -314,7 +314,7 @@ impl Scene {
                     let base = [h.color[0], h.color[1], h.color[2]];
                     let lit = match h.mesh.and_then(|(mi, mat)| m.meshes.get(mi).and_then(|x| x.1.get(mat as usize)).map(|mt| (m.meshes[mi].0, mt))) {
                         Some((id, mt)) => {
-                            let s = self.shade_pbr(h.p, h.n, base, mt.metallic, mt.roughness, id, false);
+                            let s = self.shade_pbr(h.p, h.n, base, mt.metallic, mt.roughness, id, false, mt.lobe);
                             [s[0] + mt.emissive[0], s[1] + mt.emissive[1], s[2] + mt.emissive[2]]
                         }
                         None => base,
@@ -502,12 +502,14 @@ impl Scene {
         (out, only)
     }
 
-    pub fn shade_pbr(&self, p: [f64; 3], n: [f64; 3], base: [f32; 3], metallic: f32, rough: f32, self_id: u64, shadows: bool) -> [f32; 3] {
+    pub fn shade_pbr(&self, p: [f64; 3], n: [f64; 3], base: [f32; 3], metallic: f32, rough: f32, self_id: u64, shadows: bool, lobe: [f32; 4]) -> [f32; 3] {
         let v = self.view_dir(p);
         let n = if dot(n, v) < 0.0 { scale(n, -1.0) } else { n };
         let nv = dot(n, v).max(1e-4) as f32;
         let a = (rough * rough).max(0.002);
-        let f0 = [0, 1, 2].map(|k| 0.04 * (1.0 - metallic) + base[k] * metallic);
+        let [amb_k, dif_k, spec_k, tint_k] = lobe;
+        let top = base[0].max(base[1]).max(base[2]).max(1e-4);
+        let f0 = [0, 1, 2].map(|k| (0.04 * (1.0 - metallic) + base[k] * metallic) * (1.0 - tint_k + tint_k * base[k] / top));
         let kd = [0, 1, 2].map(|k| base[k] * (1.0 - metallic));
         let mut out = [0.0f32; 3];
         let direct = |to_l: [f64; 3], col: [f32; 3], out: &mut [f32; 3]| {
@@ -524,21 +526,21 @@ impl Scene {
             for c in 0..3 {
                 let f = f0[c] + (1.0 - f0[c]) * (1.0 - vh).powi(5);
                 let spec = d * g * f / (4.0 * nv * nl).max(1e-4);
-                out[c] += col[c] * nl * (kd[c] * (1.0 - f) + spec * std::f32::consts::PI);
+                out[c] += col[c] * nl * (kd[c] * (1.0 - f) * dif_k + spec * std::f32::consts::PI * spec_k);
             }
         };
         if self.lights.iter().all(|l| l.kind == AMBIENT) && self.env.is_none() {
             direct(norm(add(v, [0.0, -0.4, 0.0])), [0.85; 3], &mut out);
             let amb = if self.lights.is_empty() { [0.3f32; 3] } else { [0.0; 3] };
             for c in 0..3 {
-                out[c] += kd[c] * amb[c];
+                out[c] += kd[c] * amb[c] * amb_k;
             }
         }
         for (li, l) in self.lights.iter().enumerate() {
             match l.kind {
                 AMBIENT => {
                     for c in 0..3 {
-                        out[c] += kd[c] * l.color[c];
+                        out[c] += kd[c] * l.color[c] * amb_k;
                     }
                 }
                 ENVIRONMENT => {
@@ -548,7 +550,7 @@ impl Scene {
                     let refl = env.sample(r, rough);
                     for c in 0..3 {
                         let f = f0[c] + ((1.0 - rough).max(f0[c]) - f0[c]) * (1.0 - nv).powi(5);
-                        out[c] += l.color[c] * (kd[c] * irr[c] + refl[c] * f);
+                        out[c] += l.color[c] * (kd[c] * irr[c] * amb_k + refl[c] * f * spec_k);
                     }
                 }
                 _ => {

@@ -227,13 +227,14 @@ fn to_paint(p: &SvgPaint) -> Paint {
 pub fn ops(doc: &SvgDoc) -> Vec<DrawOp> {
     let mut out = vec![];
     for s in &doc.shapes {
-        let fill = s.fill.as_ref().map(|(p, o, eo)| DrawOp { paths: s.paths.clone(), paint: to_paint(p), opacity: *o as f32, kind: OpKind::Fill { even_odd: *eo }, transform: Mat3::IDENTITY });
+        let fill = s.fill.as_ref().map(|(p, o, eo)| DrawOp { paths: s.paths.clone(), paint: to_paint(p), opacity: *o as f32, kind: OpKind::Fill { even_odd: *eo }, transform: Mat3::IDENTITY, surf: None });
         let stroke = s.stroke.as_ref().map(|st| DrawOp {
             paths: s.paths.clone(),
             paint: to_paint(&st.paint),
             opacity: st.opacity as f32,
             kind: OpKind::Stroke { width: st.width, cap: st.cap, join: st.join, miter: st.miter, dash: st.dash.clone(), dash_offset: st.dash_offset },
             transform: Mat3::IDENTITY,
+            surf: None,
         });
         if s.stroke_first {
             out.extend(stroke);

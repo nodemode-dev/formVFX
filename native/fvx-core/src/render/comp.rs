@@ -610,7 +610,7 @@ impl<'a> Renderer<'a> {
                 let ItemKind::Solid(sd) = &item.kind else { return None };
                 let (w, h) = (sd.width as f64, sd.height as f64);
                 let c = sd.color;
-                let op = DrawOp { paths: vec![BezPath::polygon(&[[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]], true)], paint: Paint::Solid([c[0] as f32, c[1] as f32, c[2] as f32, 1.0]), opacity: 1.0, kind: OpKind::Fill { even_odd: false }, transform: Mat3::IDENTITY };
+                let op = DrawOp { paths: vec![BezPath::polygon(&[[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]], true)], paint: Paint::Solid([c[0] as f32, c[1] as f32, c[2] as f32, 1.0]), opacity: 1.0, kind: OpKind::Fill { even_odd: false }, transform: Mat3::IDENTITY, surf: None };
                 Some(Source::Vector(vec![op], Some([0.0, 0.0, w, h])))
             }
             LayerKind::Footage => {
@@ -754,7 +754,7 @@ impl<'a> Renderer<'a> {
         if l.switches.quality == crate::model::Quality::Wireframe {
             let b = content_bounds(ev, l).unwrap_or([0.0, 0.0, sw, sh]);
             let k = m.max_scale().max(1e-6);
-            let op = DrawOp { paths: vec![BezPath::polygon(&[[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]], true)], paint: Paint::Solid([1.0, 1.0, 1.0, 1.0]), opacity: 1.0, kind: OpKind::Stroke { width: 1.0 / k, cap: 0, join: 0, miter: 4.0, dash: vec![], dash_offset: 0.0 }, transform: Mat3::IDENTITY };
+            let op = DrawOp { paths: vec![BezPath::polygon(&[[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]], true)], paint: Paint::Solid([1.0, 1.0, 1.0, 1.0]), opacity: 1.0, kind: OpKind::Stroke { width: 1.0 / k, cap: 0, join: 0, miter: 4.0, dash: vec![], dash_offset: 0.0 }, transform: Mat3::IDENTITY, surf: None };
             let img = vector::rasterize(&[op], &m, cw, ch, 0, 0)?;
             return Some(Parts::Tile(Tile { x0: 0, y0: 0, img }));
         }
@@ -904,7 +904,7 @@ impl<'a> Renderer<'a> {
         };
         let m = Mat3::scale(s, s) * m_lc;
         let (sw, sh) = self.project.source_size(l, comp);
-        let area = DrawOp { paths: vec![BezPath::polygon(&[[0.0, 0.0], [sw, 0.0], [sw, sh], [0.0, sh]], true)], paint: Paint::Solid([1.0; 4]), opacity: 1.0, kind: OpKind::Fill { even_odd: false }, transform: Mat3::IDENTITY };
+        let area = DrawOp { paths: vec![BezPath::polygon(&[[0.0, 0.0], [sw, 0.0], [sw, sh], [0.0, sh]], true)], paint: Paint::Solid([1.0; 4]), opacity: 1.0, kind: OpKind::Fill { even_odd: false }, transform: Mat3::IDENTITY, surf: None };
         let mut cov: Vec<f32> = vector::rasterize(&[area], &m, cw, ch, 0, 0).map(|i| i.px.chunks_exact(4).map(|p| p[3]).collect()).unwrap_or_else(|| vec![0.0; cw * ch]);
         let masks = active_masks(ev, l);
         if let Some(mc) = mask_coverage(&masks, &m, cw, ch, 0, 0) {

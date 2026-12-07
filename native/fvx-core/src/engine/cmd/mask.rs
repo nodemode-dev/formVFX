@@ -210,6 +210,40 @@ pub fn add_shape(e: &mut Engine, p: &Json) -> Res {
     if l.contents().is_none() {
         return Err(format!("{} is not a shape layer", l.name));
     }
+    if let Some(&(sid, sname)) = prop::SURFACES.iter().find(|(k, _)| *k == kind) {
+        let keys: Vec<&str> = match ps(p, "property") {
+            Some(k) => vec![k],
+            None => prop::SURFACE_PROPS.iter().map(|(k, _)| *k).collect(),
+        };
+        let (props, fresh) = {
+            let pj = e.proj();
+            let mut ids = pj.ids();
+            let props = keys.iter().map(|k| prop::surface_prop(&mut ids, k).ok_or_else(|| format!("unknown {sid} property `{k}`"))).collect::<Result<Vec<_>, _>>()?;
+            (props, ids.group(sid, sname, prop::GroupKind::Plain, vec![]))
+        };
+        let l = e.layer_mut(cid, lid)?;
+        let contents = match target {
+            Some(gid) => l.props.find_group_mut(gid).and_then(|grp| grp.sub_mut("contents")).ok_or("no such shape group")?,
+            None => l.props.sub_mut("contents").ok_or("no contents")?,
+        };
+        let at = match contents.children.iter().position(|c| matches!(c, Node::Group(g) if g.id == sid)) {
+            Some(i) => i,
+            None => {
+                contents.children.push(Node::Group(fresh));
+                contents.children.len() - 1
+            }
+        };
+        let Some(Node::Group(g)) = contents.children.get_mut(at) else { return Err("no surface group".into()) };
+        for pr in props {
+            if g.get(&pr.id).is_none() {
+                g.children.push(Node::Prop(pr));
+            }
+        }
+        g.children.sort_by_key(|c| prop::SURFACE_PROPS.iter().position(|(k, _)| *k == c.id()).unwrap_or(usize::MAX));
+        let uid = g.uid;
+        e.set_label(format!("Add {sname}"));
+        return Ok(json!({"layer": lid, "uid": uid}));
+    }
     let (g, extra_fill) = {
         let pj = e.proj();
         let mut ids = pj.ids();

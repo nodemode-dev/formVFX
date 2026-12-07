@@ -19,7 +19,7 @@ pub struct TextRender {
     pub ops: Vec<DrawOp>,
     pub blurred: Vec<(Vec<DrawOp>, [f64; 2])>,
     pub glyphs3d: Option<Vec<Glyph3d>>,
-    pub parts: Option<Vec<(Vec<DrawOp>, [Tint; 3])>>,
+    pub parts: Option<Vec<(Vec<DrawOp>, [Tint; 4])>>,
 }
 
 pub fn tint(base: [f64; 4], t: Tint) -> [f64; 4] {
@@ -62,7 +62,7 @@ struct Acc {
     blur: [f64; 2],
     line_spacing: [f64; 2],
     axes: Vec<(String, f64)>,
-    parts: [Tint; 3],
+    parts: [Tint; 4],
 }
 
 fn v<'a>(ev: &Eval, l: &Layer, g: &'a Group, id: &str) -> Option<Value> {
@@ -422,7 +422,7 @@ fn base_acc(g: &Glyph) -> Acc {
         blur: [0.0; 2],
         line_spacing: [0.0; 2],
         axes: vec![],
-        parts: [None; 3],
+        parts: [None; 4],
     }
 }
 
@@ -475,12 +475,13 @@ fn apply_prop(a: &mut Acc, id: &str, val: &Value, s: [f64; 3], axis_defaults: &d
             let rgb = hsv_to_rgb(hsv);
             a.paint[o..o + 3].copy_from_slice(&rgb);
         }
-        "frontColor" | "bevelColor" | "sideColor" => {
+        "frontColor" | "bevelColor" | "sideColor" | "backColor" => {
             let c = val.color();
             let i = match id {
                 "frontColor" => 0,
                 "bevelColor" => 1,
-                _ => 2,
+                "sideColor" => 2,
+                _ => 3,
             };
             add_tint(&mut a.parts[i], [c[0], c[1], c[2]], s0 * c[3]);
         }
@@ -646,7 +647,7 @@ pub fn render_text(ev: &Eval, l: &Layer, doc: &TextDoc) -> TextRender {
     let mut per_glyph: Vec<(Vec<DrawOp>, Vec<DrawOp>)> = vec![];
     let mut blurred: Vec<(Vec<DrawOp>, [f64; 2])> = vec![];
     let mut g3: Vec<Glyph3d> = vec![];
-    let mut parts = anims.iter().any(|a| a.props.iter().any(|(p, _)| matches!(p.id.as_str(), "frontColor" | "bevelColor" | "sideColor"))).then(Vec::new);
+    let mut parts = anims.iter().any(|a| a.props.iter().any(|(p, _)| matches!(p.id.as_str(), "frontColor" | "bevelColor" | "sideColor" | "backColor"))).then(Vec::new);
     let line_glyphs: Vec<Vec<usize>> = (0..lay.lines.len().max(1)).map(|li| (0..lay.glyphs.len()).filter(|i| lay.glyphs[*i].line == li).collect()).collect();
     for (gi, g) in lay.glyphs.iter().enumerate() {
         let a = &accs[gi];
