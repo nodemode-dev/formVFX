@@ -30,6 +30,7 @@ export interface UiEvents {
   focusPanel: string;
   pasted: boolean;
   revealItem: { item: number; folders: number[] };
+  renameLayer: number;
 }
 
 interface Picker {
