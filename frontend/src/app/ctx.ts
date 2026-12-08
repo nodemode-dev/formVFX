@@ -9,6 +9,7 @@ import type { CompCatalog } from '../ui/comp-settings-model';
 import { askSaveChanges } from '../ui/dialogs';
 import { pickFiles } from '../ui/file-dialog';
 import { commandForm, prefill } from '../ui/forms';
+import { runProjectSettings } from '../ui/project-settings';
 import { toast } from '../ui/toast';
 
 const REPLACES_PROJECT = new Set(['file.open', 'file.newProject', 'file.closeProject', 'file.openRecent', 'file.openDemoProject', 'templates.create']);
@@ -205,6 +206,7 @@ export class Ctx {
       if (!r) return undefined;
       return this.runChecked(command, r);
     }
+    if (empty && command === 'file.projectSettings') return runProjectSettings(this);
     if (empty && spec && FORM_FIRST.has(command)) {
       const r = await commandForm(spec, prefill(command, this.store.state));
       if (!r) return undefined;

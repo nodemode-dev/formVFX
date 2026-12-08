@@ -32,6 +32,7 @@ export interface CompFields {
   shutterAngle: number;
   shutterPhase: number;
   motionBlurSamples: number;
+  adaptiveSampleLimit: number;
   renderer: 'classic3d' | 'advanced3d';
 }
 
@@ -43,6 +44,7 @@ export const LIMITS = {
   shutterAngle: [0, 720],
   shutterPhase: [-360, 360],
   samples: [2, 64],
+  adaptiveSamples: [16, 256],
 } as const;
 
 const near = (a: number, b: number, eps = 1e-3): boolean => Math.abs(a - b) < eps;
@@ -109,6 +111,7 @@ export function compParams(f: CompFields, mode: 'new' | 'settings'): Record<stri
     shutterAngle: f.shutterAngle,
     shutterPhase: f.shutterPhase,
     motionBlurSamples: f.motionBlurSamples,
+    adaptiveSampleLimit: f.adaptiveSampleLimit,
     renderer: f.renderer,
   };
   if (mode === 'settings') base.anchor = f.anchor;

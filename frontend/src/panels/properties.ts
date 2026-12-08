@@ -3,7 +3,8 @@ import type { GroupNode, LayerRow, PropNode, UiState } from '../engine/types';
 import type { Panel } from '../ui/dock';
 import { el, q, setClass, setText } from '../ui/dom';
 import { icon } from '../ui/icons';
-import { contextMenu } from '../ui/popup';
+import { fontAxisEntry } from '../ui/layer-menu';
+import { contextMenu, type PopupEntry } from '../ui/popup';
 import { PropEditor } from '../ui/prop-editor';
 import { TextControls } from '../ui/text-controls';
 
@@ -126,7 +127,8 @@ export class PropertiesPanel implements Panel {
     if (!l) return;
     const list = await Promise.resolve(this.ctx.run<Array<{ property: string; label: string }>>('text.animatorProperties', {}, true)).catch(() => undefined);
     const r = anchor.getBoundingClientRect();
-    contextMenu(r.left, r.bottom + 2, (list ?? []).map((a) => ({ label: a.label, run: () => void this.ctx.run('layer.addTextAnimator', { layer: l.id, properties: [a.property] }) })));
+    const items: PopupEntry[] = (list ?? []).filter((a) => a.property !== 'fontAxis').map((a) => ({ label: a.label, run: () => void this.ctx.run('layer.addTextAnimator', { layer: l.id, properties: [a.property] }) }));
+    contextMenu(r.left, r.bottom + 2, [...items, '-', fontAxisEntry(this.ctx, l.id)]);
   }
 
   private async presetMenu(anchor: HTMLElement): Promise<void> {
