@@ -35,6 +35,7 @@
 .fx-cs-anchor-cell.is-on { border-color: var(--accent-color); background: var(--accent-color); }
 .fx-cs-anchor-cell.is-on::after { content: ''; width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--text-on-accent); }
 .fx-psd-tabs { justify-self: stretch; width: auto; }
+.fx-psd-tabs button { min-width: 0; padding-inline: var(--space-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fx-psd-note { min-height: 3em; margin: var(--space-1) 0 0; color: var(--text-muted); font-size: var(--fs-11); line-height: 1.5; }
 .fx-psd-error { min-height: 16px; margin: 0; color: var(--danger-text); font-size: var(--fs-12); }
 @media (max-width: 640px) {
