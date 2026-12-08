@@ -448,3 +448,11 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - `comp.new` and `comp.settings` take `adaptiveSampleLimit` (16 to 256) through `apply_extras`; the state carries it; scripts read and set `motionBlurAdaptiveSampleLimit`. Old projects load at 128 through the struct's serde default.
 - `file.projectSettings` takes `anchor` (0 to 8), stored in the project; `comp.settings` uses it when a size change names no anchor.
 - Checked through the Python module: a 40 px solid crossing 333 px per frame renders 34 visible bands at a limit of 16 and none at 64, 128 or 256; 9999 is stored as 256.
+
+## Glyphs ttf-parser cannot draw are drawn by skrifa (0.64.1)
+
+- Kind: fix. Logged: v0.64.1 · 2026-12-08. Refers to `render/layout.rs` (`outline_of`, `outline_fallback`, `FallbackPen`), `Cargo.toml` (`skrifa = "0.46"`).
+- Bitcount Grid Double (Google Fonts, a variable font with the axes CRSV, ELSH, ELXP, slnt and wght) drew nothing. Text was laid out with its advances, so the layer had a box, but every glyph was empty. Each glyph is a composite of one `px` component, and `px` has 139 variation tuples in `gvar`. ttf-parser 0.25.1 keeps at most 32 tuples on its stack (`MAX_STACK_TUPLES_LEN`) and returns no outline past that, for every instance, the default one included. 688 of the font's 709 glyphs came back empty.
+- `outline_of` still asks rustybuzz first. When that gives no outline, it clears whatever was drawn so far and asks skrifa for the same glyph at the same axis values (`axes().location` from the tags and values, `DrawSettings::unhinted` at `Size::unscaled`, so the units match ttf-parser's). A glyph that skrifa cannot draw either stays empty, as before. Glyphs that are empty by design, such as a space, also take this path once; the result is cached under the same key.
+- skrifa 0.46.2 was already in the lock through hayro, and in THIRD-PARTY-NOTICES.txt, so no new crate ships; only the direct dependency was added.
+- Checked: `A` now has 80 contours over 0..500 x 0..600 at the default instance, and -52..552 x -52..652 at wght 900 and ELSH 100, so the axes still apply. DejaVu Sans is unchanged (2 contours). "Hello" at 300 px renders through the Python module. `cargo test --no-default-features --lib` passes.

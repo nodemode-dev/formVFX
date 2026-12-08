@@ -483,6 +483,7 @@ dependencies = [
  "rustybuzz",
  "serde",
  "serde_json",
+ "skrifa 0.46.2",
  "tiny-skia",
  "usvg",
  "wasmi",
