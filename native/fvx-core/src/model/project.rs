@@ -79,6 +79,7 @@ pub struct ProjectSettings {
     pub output_space: String,
     pub renderer: String,
     pub comment: String,
+    pub anchor: u8,
 }
 
 impl Default for ProjectSettings {
@@ -99,6 +100,7 @@ impl Default for ProjectSettings {
             output_space: String::new(),
             renderer: "gpu".into(),
             comment: String::new(),
+            anchor: 4,
         }
     }
 }
@@ -173,6 +175,7 @@ pub struct Comp {
     pub shutter_angle: f64,
     pub shutter_phase: f64,
     pub motion_blur_samples: u32,
+    pub adaptive_sample_limit: u32,
     pub preserve_frame_rate: bool,
     pub preserve_resolution: bool,
     pub global_light: [f64; 2],
@@ -227,6 +230,7 @@ impl Default for Comp {
             shutter_angle: 180.0,
             shutter_phase: -90.0,
             motion_blur_samples: 16,
+            adaptive_sample_limit: 128,
             preserve_frame_rate: false,
             preserve_resolution: false,
             global_light: [120.0, 30.0],

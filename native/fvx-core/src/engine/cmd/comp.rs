@@ -93,6 +93,9 @@ fn apply_extras(c: &mut Comp, p: &Json, renderer: Option<&str>) {
     if let Some(n) = pu(p, "motionBlurSamples") {
         c.motion_blur_samples = n.clamp(2, 64) as u32;
     }
+    if let Some(n) = pu(p, "adaptiveSampleLimit") {
+        c.adaptive_sample_limit = n.clamp(16, 256) as u32;
+    }
     if let Some(b) = pb(p, "preserveFrameRate") {
         c.preserve_frame_rate = b;
     }
@@ -181,6 +184,7 @@ pub fn settings(e: &mut Engine, p: &Json) -> Res {
     if let Some(n) = ps(p, "name") {
         e.proj().item_mut(id).ok_or("no comp")?.name = n.to_string();
     }
+    let default_anchor = e.project.settings.anchor;
     let c = e.proj().comp_mut(id).ok_or("no comp")?;
     let (ow, oh) = (c.width, c.height);
     if let Some(x) = preset {
@@ -212,7 +216,7 @@ pub fn settings(e: &mut Engine, p: &Json) -> Res {
     apply_extras(c, p, renderer);
     let (nw, nh) = (c.width, c.height);
     if (nw, nh) != (ow, oh) {
-        let anchor = pu(p, "anchor").unwrap_or(4).min(8);
+        let anchor = pu(p, "anchor").unwrap_or(default_anchor as u64).min(8);
         let (ax, ay) = ((anchor % 3) as f64 / 2.0, (anchor / 3) as f64 / 2.0);
         let dx = (nw as f64 - ow as f64) * ax;
         let dy = (nh as f64 - oh as f64) * ay;

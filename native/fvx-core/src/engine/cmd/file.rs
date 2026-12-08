@@ -3,7 +3,7 @@ use std::path::Path;
 use serde_json::{Value as Json, json};
 
 use super::{add_layer, footage_layer, formats, select_only};
-use crate::engine::{Engine, Res, ecproj, pb, pf, ps};
+use crate::engine::{Engine, Res, ecproj, pb, pf, ps, pu};
 use crate::model::{AlphaMode, EXTENSION, FORMAT, Footage, Item, ItemKind, Project};
 use crate::render::media;
 
@@ -330,6 +330,9 @@ pub fn project_settings(e: &mut Engine, p: &Json) -> Res {
     }
     if let Some(b) = pb(p, "blendLinear") {
         s.blend_linear = b;
+    }
+    if let Some(a) = pu(p, "anchor") {
+        s.anchor = a.min(8) as u8;
     }
     if let Some(r) = ps(p, "renderer") {
         s.renderer = if r.eq_ignore_ascii_case("cpu") || r.to_ascii_lowercase().contains("software") { "cpu".into() } else { "gpu".into() };

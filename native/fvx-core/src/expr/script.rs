@@ -1566,6 +1566,7 @@ fn comp_get(it: &mut Interp, h: &Rc<H>, c: u64, key: &str) -> Result<Option<V>, 
         "renderer" => s(&comp.renderer),
         "renderers" => arr(vec![s("classic3d"), s("advanced3d")]),
         "motionBlurSamplesPerFrame" => V::Num(comp.motion_blur_samples as f64),
+        "motionBlurAdaptiveSampleLimit" => V::Num(comp.adaptive_sample_limit as f64),
         "hasVideo" => V::Bool(true),
         "hasAudio" => V::Bool(comp.layers.iter().any(|l| l.switches.audio && matches!(l.kind, LayerKind::Footage | LayerKind::Precomp))),
         "footageMissing" | "useProxy" | "isDropFrame" => V::Bool(false),
@@ -1629,6 +1630,10 @@ fn comp_set(it: &mut Interp, c: u64, key: &str, v: V) -> Result<(), Flow> {
         "motionBlurSamplesPerFrame" => {
             let n = it.to_number(&v)?;
             exec(it, "comp.settings", json!({"comp": c, "motionBlurSamples": n}))?;
+        }
+        "motionBlurAdaptiveSampleLimit" => {
+            let n = it.to_number(&v)?;
+            exec(it, "comp.settings", json!({"comp": c, "adaptiveSampleLimit": n}))?;
         }
         "motionGraphicsTemplateName" => {
             let n = it.to_string(&v)?;
