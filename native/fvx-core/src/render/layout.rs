@@ -54,10 +54,12 @@ pub fn outline_of(id: fontdb::ID, gid: u16, vars: &[(String, f64)]) -> Arc<Vec<B
         return v.clone();
     }
     let mut sink = Sink { paths: vec![], cur: None };
-    if let Some(data) = face_data(id)
-        && let Some(f) = face(&data, vars)
-    {
-        f.outline_glyph(GlyphId(gid), &mut sink);
+    if let Some(data) = face_data(id) {
+        let drawn = face(&data, vars).and_then(|f| f.outline_glyph(GlyphId(gid), &mut sink)).is_some();
+        if !drawn {
+            sink = Sink { paths: vec![], cur: None };
+            outline_fallback(&data, gid, vars, &mut sink);
+        }
     }
     if let Some(c) = sink.cur.take() {
         sink.paths.push(c);
@@ -69,6 +71,38 @@ pub fn outline_of(id: fontdb::ID, gid: u16, vars: &[(String, f64)]) -> Arc<Vec<B
     }
     c.insert(key, v.clone());
     v
+}
+
+struct FallbackPen<'a>(&'a mut Sink);
+
+impl skrifa::outline::OutlinePen for FallbackPen<'_> {
+    fn move_to(&mut self, x: f32, y: f32) {
+        rustybuzz::ttf_parser::OutlineBuilder::move_to(self.0, x, y);
+    }
+    fn line_to(&mut self, x: f32, y: f32) {
+        rustybuzz::ttf_parser::OutlineBuilder::line_to(self.0, x, y);
+    }
+    fn quad_to(&mut self, cx0: f32, cy0: f32, x: f32, y: f32) {
+        rustybuzz::ttf_parser::OutlineBuilder::quad_to(self.0, cx0, cy0, x, y);
+    }
+    fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
+        rustybuzz::ttf_parser::OutlineBuilder::curve_to(self.0, cx0, cy0, cx1, cy1, x, y);
+    }
+    fn close(&mut self) {
+        rustybuzz::ttf_parser::OutlineBuilder::close(self.0);
+    }
+}
+
+fn outline_fallback(data: &FaceData, gid: u16, vars: &[(String, f64)], sink: &mut Sink) {
+    use skrifa::MetadataProvider;
+    let Ok(font) = skrifa::FontRef::from_index(&data.0, data.1) else { return };
+    let Some(glyph) = font.outline_glyphs().get(skrifa::GlyphId::new(u32::from(gid))) else { return };
+    let location = font.axes().location(vars.iter().map(|(t, v)| (t.as_str(), *v as f32)));
+    let settings = skrifa::outline::DrawSettings::unhinted(skrifa::instance::Size::unscaled(), &location);
+    if glyph.draw(settings, &mut FallbackPen(sink)).is_err() {
+        sink.paths.clear();
+        sink.cur = None;
+    }
 }
 
 pub fn font_features(id: fontdb::ID) -> Vec<String> {

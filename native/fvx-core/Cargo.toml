@@ -1,6 +1,6 @@
 [package]
 name = "fvx-core"
-version = "0.64.0"
+version = "0.64.1"
 edition = "2024"
 rust-version = "1.95"
 license = "Apache-2.0"
@@ -26,6 +26,7 @@ tiny-skia = "0.12"
 kurbo = "0.13"
 rustybuzz = "0.20"
 fontdb = "0.23"
+skrifa = "0.46"
 i_overlay = "9.0.1"
 usvg = { version = "0.48.1", default-features = false }
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "parking_lot", "dx12", "metal", "gles", "vulkan", "wgsl"] }
