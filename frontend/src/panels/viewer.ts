@@ -8,6 +8,8 @@ import { onPrefChange, prefNumber, prefText } from '../engine/pref-values';
 import type { Panel } from '../ui/dock';
 import { el, q, setClass, setText } from '../ui/dom';
 import { icon } from '../ui/icons';
+import { openLayerMenu, selectForMenu } from '../ui/layer-menu';
+import { movingPoints, snapMove, snapTargets, type SnapHit, type SnapPoints } from '../engine/snap';
 import { contextMenu, type PopupEntry } from '../ui/popup';
 import { toast } from '../ui/toast';
 import { AuxViews } from './viewer-aux';
@@ -17,6 +19,7 @@ const RES_SCALE: Record<Res, number> = { auto: 0, full: 1, half: 0.5, third: 1 /
 const ADAPTIVE_LIMIT = 0.25;
 const ZOOMS = [0.015, 0.03125, 0.0625, 0.125, 0.25, 0.333, 0.5, 0.75, 1, 1.5, 2, 3, 4, 8, 16, 32];
 const RULER = 18;
+const AXIS_LEN = 60;
 
 type Drag =
   | { kind: 'pan'; start: P; pan0: P }
@@ -24,12 +27,12 @@ type Drag =
   | { kind: 'sketch'; t0: number; pts: Array<[number, number, number]> }
   | { kind: 'newGuide'; vertical: boolean; pos: number }
   | { kind: 'marquee'; start: P; cur: P; add: boolean }
-  | { kind: 'move'; start: P; items: Array<{ id: number; pos0: number[]; toParent: number[][] | null }>; merge: string; moved: boolean; shift: boolean }
+  | { kind: 'move'; start: P; items: Array<{ id: number; pos0: number[]; toParent: number[][] | null }>; merge: string; moved: boolean; shift: boolean; snap: { from: SnapPoints; to: SnapPoints; scale: P } | null; hit: SnapHit | null }
   | { kind: 'scale'; layer: number; anchor: P; start: P; toLocal: number[][]; s0: number[]; axes: [boolean, boolean]; merge: string; prop: boolean }
   | { kind: 'rotate'; layer: number; anchor: P; start: P; r0: number; merge: string }
   | { kind: 'panBehind'; layer: number; start: P; a0: number[]; p0: number[]; toLocal: number[][]; toParent: number[][] | null; merge: string }
   | { kind: 'shape'; start: P; cur: P }
-  | { kind: 'vertex'; layer: number; mask: number; start: P; last: P; toLocal: number[][] | null; merge: string }
+  | { kind: 'vertex'; layer: number; mask: number; start: P; last: P; toLocal: number[][] | null; merge: string; applied: P; snap: { from: SnapPoints; to: SnapPoints } | null; hit: SnapHit | null }
   | { kind: 'tangent'; layer: number; mask: number; index: number; vertex: P; out: boolean; toLocal: number[][] | null; merge: string; both: boolean }
   | { kind: 'motionKey'; layer: number; prop: number; time: number; toParent: number[][] | null; value: number[]; start: P; merge: string }
   | { kind: 'motionTangent'; layer: number; prop: number; time: number; side: 'in' | 'out'; keyP: P; toParent: number[][] | null; broken: boolean; merge: string }
@@ -1058,10 +1061,11 @@ export class ViewerPanel implements Panel {
             g.fill();
           }
         }
+        const r = i === 0 ? 4.5 : 3;
         g.fillStyle = sel ? col : 'rgba(0,0,0,0.65)';
-        g.fillRect(s[0] - 3, s[1] - 3, 6, 6);
+        g.fillRect(s[0] - r, s[1] - r, r * 2, r * 2);
         g.strokeStyle = col;
-        g.strokeRect(s[0] - 3, s[1] - 3, 6, 6);
+        g.strokeRect(s[0] - r, s[1] - r, r * 2, r * 2);
       });
     }
     this.drawExtras(g, accent);
@@ -1134,6 +1138,25 @@ export class ViewerPanel implements Panel {
     const d = this.drag;
     const g = this.g;
     if (!d) return;
+    if ((d.kind === 'move' || d.kind === 'vertex') && d.hit && (d.hit.x !== null || d.hit.y !== null)) {
+      const w = this.canvas.width / this.dpr;
+      const h = this.canvas.height / this.dpr;
+      g.strokeStyle = this.css('--fx-snap', '#f97316');
+      g.lineWidth = 1;
+      g.beginPath();
+      if (d.hit.x !== null) {
+        const x = Math.round(this.toScreen([d.hit.x, 0])[0]) + 0.5;
+        g.moveTo(x, 0);
+        g.lineTo(x, h);
+      }
+      if (d.hit.y !== null) {
+        const y = Math.round(this.toScreen([0, d.hit.y])[1]) + 0.5;
+        g.moveTo(0, y);
+        g.lineTo(w, y);
+      }
+      g.stroke();
+      return;
+    }
     if (d.kind === 'newGuide') {
       const p = this.toScreen(d.vertical ? [d.pos, 0] : [0, d.pos]);
       g.strokeStyle = prefText('grids.guideColor', this.css('--fx-guide', '#35d0ff'));
@@ -1454,8 +1477,9 @@ export class ViewerPanel implements Panel {
       return;
     }
     const sel = new Set(st.selection.layers);
+    const onVertex = (this.ov?.paths ?? []).some((p) => p.vertices.some((v) => dist(this.toScreen(v), s) <= 6));
     for (const l of this.ov?.layers ?? []) {
-      if (!l.selected || !l.quad || tool !== 'selection') continue;
+      if (!l.selected || !l.quad || tool !== 'selection' || onVertex) continue;
       const hs = handles(l.quad.map((p) => this.toScreen(p)));
       const hi = hs.findIndex((h) => dist(h, s) <= 7);
       if (hi >= 0 && l.toLocal && l.anchor) {
@@ -1492,8 +1516,9 @@ export class ViewerPanel implements Panel {
               await this.ctx.run('mask.convertVertex', { layer: p.layer, mask: p.uid, index: i });
               return;
             }
+            const already = e.shiftKey ? (this.ov?.paths ?? []).flatMap((o) => o.selected.filter((k) => !(o === p && k === i)).map((k) => o.vertices[k])) : [];
             await this.ctx.run('mask.selectVertices', { vertices: [{ layer: p.layer, mask: p.uid, index: i }], add: e.shiftKey });
-            this.drag = { kind: 'vertex', layer: p.layer, mask: p.uid, start: c, last: c, toLocal: p.toLocal, merge: await this.ctx.gesture() };
+            this.drag = { kind: 'vertex', layer: p.layer, mask: p.uid, start: c, last: c, toLocal: p.toLocal, merge: await this.ctx.gesture(), applied: [0, 0], snap: this.vertexSnapSetup([...already, p.vertices[i]]), hit: null };
             return;
           }
         }
@@ -1545,10 +1570,54 @@ export class ViewerPanel implements Panel {
       const now = this.ctx.store.state?.selection.layers ?? [hit];
       const ids = now.includes(hit) ? now : [hit];
       const items = await Promise.all(ids.map(async (id) => ({ id, pos0: await this.posOf(id, 'transform/position'), toParent: this.ovLayer(id)?.toParent ?? null })));
-      this.drag = { kind: 'move', start: c, items, merge: await this.ctx.gesture(), moved: false, shift: e.shiftKey };
+      if (ids.some((id) => this.ovLayer(id)?.is3d && !this.ovLayer(id)?.axes)) {
+        try {
+          this.ov = await this.ctx.client.call<Overlays>('ui.overlays', {});
+        } catch {
+          this.ov = this.ov ?? null;
+        }
+      }
+      this.drag = { kind: 'move', start: c, items, merge: await this.ctx.gesture(), moved: false, shift: e.shiftKey, snap: this.snapSetup(ids), hit: null };
       return;
     }
     this.drag = { kind: 'marquee', start: s, cur: s, add: e.shiftKey };
+  }
+
+  private snapSetup(ids: number[]): { from: SnapPoints; to: SnapPoints; scale: P } | null {
+    const ov = this.ov;
+    if (!ov) return null;
+    const moving = ov.layers.filter((l) => ids.includes(l.id) && l.quad && !l.camera && !l.light);
+    if (!moving.length) return null;
+    let scale: P = [1, 1];
+    const deep = moving.filter((l) => l.is3d);
+    if (deep.length) {
+      if (deep.length !== moving.length) return null;
+      const ax = deep[0].axes;
+      if (!ax) return null;
+      const ex = sub(ax.ends[0], ax.origin);
+      const ey = sub(ax.ends[1], ax.origin);
+      if (Math.abs(ex[1]) > Math.abs(ex[0]) * 0.02 || Math.abs(ey[0]) > Math.abs(ey[1]) * 0.02 || Math.abs(ex[0]) < 1e-3 || Math.abs(ey[1]) < 1e-3) return null;
+      scale = [ex[0] / AXIS_LEN, ey[1] / AXIS_LEN];
+    }
+    const others = ov.layers.filter((l) => !ids.includes(l.id) && l.visible && l.quad && !l.camera && !l.light).map((l) => l.quad as P[]);
+    const anchors = moving.flatMap((l) => (l.anchor ? [l.anchor as P] : []));
+    return { from: movingPoints(moving.map((l) => l.quad as P[]), anchors), to: snapTargets(ov.width, ov.height, others, ov.guides ?? []), scale };
+  }
+
+  private vertexSnapSetup(points: P[]): { from: SnapPoints; to: SnapPoints } | null {
+    const ov = this.ov;
+    if (!ov || !points.length) return null;
+    const others = ov.layers.filter((l) => l.visible && l.quad && !l.camera && !l.light).map((l) => l.quad as P[]);
+    const to = snapTargets(ov.width, ov.height, others, ov.guides ?? []);
+    const moving = new Set(points.map((q) => `${q[0]},${q[1]}`));
+    for (const p of ov.paths) {
+      for (const v of p.vertices) {
+        if (moving.has(`${v[0]},${v[1]}`)) continue;
+        to.x.push(v[0]);
+        to.y.push(v[1]);
+      }
+    }
+    return { from: movingPoints([], points), to };
   }
 
   private async penDown(c: P, s: P, e: PointerEvent): Promise<void> {
@@ -1673,6 +1742,24 @@ export class ViewerPanel implements Panel {
         if (e.shiftKey) delta = Math.abs(delta[0]) > Math.abs(delta[1]) ? [delta[0], 0] : [0, delta[1]];
         if (!d.moved && Math.hypot(delta[0], delta[1]) * this.zoom < 2) return;
         d.moved = true;
+        const had = d.hit;
+        d.hit = null;
+        if (d.snap && !!this.ctx.store.state?.snapping !== (e.ctrlKey || e.metaKey)) {
+          const r = snapMove(d.snap.from, delta, d.snap.to, 8 / this.zoom);
+          if (!e.shiftKey) {
+            delta = r.delta;
+            d.hit = r.hit;
+          } else if (delta[1] === 0) {
+            delta = [r.delta[0], 0];
+            d.hit = { x: r.hit.x, y: null };
+          } else {
+            delta = [0, r.delta[1]];
+            d.hit = { x: null, y: r.hit.y };
+          }
+        }
+        if (had?.x !== d.hit?.x || had?.y !== d.hit?.y) this.schedule();
+        const k = d.snap?.scale ?? [1, 1];
+        delta = [delta[0] / k[0], delta[1] / k[1]];
         for (const it of d.items) {
           const pd = applyVec(it.toParent, delta);
           const v = [...it.pos0];
@@ -1722,8 +1809,19 @@ export class ViewerPanel implements Panel {
         return;
       }
       case 'vertex': {
-        const step = applyVec(d.toLocal, sub(c, d.last));
+        let total = sub(c, d.start);
+        const had = d.hit;
+        d.hit = null;
+        if (d.snap && !!this.ctx.store.state?.snapping !== (e.ctrlKey || e.metaKey)) {
+          const r = snapMove(d.snap.from, total, d.snap.to, 8 / this.zoom);
+          total = r.delta;
+          d.hit = r.hit;
+        }
+        if (had?.x !== d.hit?.x || had?.y !== d.hit?.y) this.schedule();
+        const step = applyVec(d.toLocal, sub(total, d.applied));
+        d.applied = total;
         d.last = c;
+        if (step[0] === 0 && step[1] === 0) return;
         void this.ctx.run('mask.moveVertices', { delta: step, merge: d.merge }, true);
         return;
       }
@@ -1798,6 +1896,7 @@ export class ViewerPanel implements Panel {
     this.drag = null;
     if (!d) return;
     const s = this.local(e);
+    if ((d.kind === 'move' || d.kind === 'vertex') && d.hit) this.schedule();
     if (d.kind === 'ofx') {
       while (d.busy) await new Promise((r) => setTimeout(r, 16));
       await this.ofxPen(d, 'up', apply(d.toLocal, this.toComp(s)));
@@ -1823,8 +1922,16 @@ export class ViewerPanel implements Panel {
       if (dist(d.start, s) < 3) {
         if (!d.add) await this.ctx.run('edit.deselectAll', {}, true);
       } else {
-        const ids = (this.ov?.layers ?? []).filter((l) => l.visible && !l.locked && l.quad && quadHitsBox(l.quad, a, b)).map((l) => l.id);
-        await this.ctx.run('layer.select', d.add ? { layers: ids, add: true } : { layers: ids });
+        const lo: P = [Math.min(a[0], b[0]), Math.min(a[1], b[1])];
+        const hi: P = [Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+        const locked = new Set((this.ov?.layers ?? []).filter((l) => l.locked).map((l) => l.id));
+        const vertices = (this.ov?.paths ?? []).filter((p) => !locked.has(p.layer)).flatMap((p) => p.vertices.flatMap((v, index) => (v[0] >= lo[0] && v[0] <= hi[0] && v[1] >= lo[1] && v[1] <= hi[1] ? [{ layer: p.layer, mask: p.uid, index }] : [])));
+        if (vertices.length) {
+          await this.ctx.run('mask.selectVertices', { vertices, add: d.add });
+        } else {
+          const ids = (this.ov?.layers ?? []).filter((l) => l.visible && !l.locked && l.quad && quadHitsBox(l.quad, a, b)).map((l) => l.id);
+          await this.ctx.run('layer.select', d.add ? { layers: ids, add: true } : { layers: ids });
+        }
       }
       this.draw();
       return;
@@ -1939,14 +2046,6 @@ export class ViewerPanel implements Panel {
     const c = this.toComp(this.local(e));
     const hit = this.hitLayer(c);
     const items: PopupEntry[] = [];
-    if (hit) {
-      items.push({ label: 'Select Layer', run: () => void this.ctx.run('layer.select', { layers: [hit] }) });
-      items.push('-');
-      for (const [label, cmd] of [['Precompose...', 'layer.precompose'], ['Duplicate', 'edit.duplicate'], ['Delete', 'edit.clear'], ['Bring Layer to Front', 'layer.bringToFront'], ['Send Layer to Back', 'layer.sendToBack']]) {
-        items.push({ label, run: () => void this.ctx.run('layer.select', { layers: [hit] }).then(() => this.ctx.invoke(cmd)) });
-      }
-    }
-    items.push('-');
     items.push({ label: 'New Solid...', run: () => void this.ctx.invoke('layer.newSolid') });
     items.push({ label: 'New Text', run: () => void this.ctx.run('layer.newText', { text: 'Text', position: c }) });
     items.push({ label: 'New Null Object', run: () => void this.ctx.run('layer.newNull') });
@@ -1957,6 +2056,12 @@ export class ViewerPanel implements Panel {
     items.push('-');
     items.push({ label: 'Fit Composition in Viewer', run: () => this.fit() });
     items.push(...this.menu());
+    if (hit) {
+      const at: P = [e.clientX, e.clientY];
+      const more: PopupEntry[] = [{ label: 'Composition', children: items }];
+      void selectForMenu(this.ctx, hit).then(() => openLayerMenu(this.ctx, at[0], at[1], more));
+      return;
+    }
     contextMenu(e.clientX, e.clientY, items);
   }
 

@@ -298,6 +298,32 @@ pub fn select(e: &mut Engine, p: &Json) -> Res {
     Ok(json!({"layers": e.state.selected_layers}))
 }
 
+pub fn invert_selection(e: &mut Engine, p: &Json) -> Res {
+    let cid = e.comp_id(p.get("comp"))?;
+    let c = e.project.comp(cid).ok_or("no composition")?;
+    let ids: Vec<u64> = c.layers.iter().map(|l| l.id).filter(|id| !e.state.selected_layers.contains(id)).collect();
+    select(e, &json!({"comp": cid, "layers": ids}))
+}
+
+pub fn select_children(e: &mut Engine, p: &Json) -> Res {
+    let (cid, mut ids) = e.layers_param(p)?;
+    if ids.is_empty() {
+        return Err("select the parent layers first".into());
+    }
+    let c = e.project.comp(cid).ok_or("no composition")?;
+    let mut i = 0;
+    while i < ids.len() {
+        let parent = ids[i];
+        for l in c.layers.iter().filter(|l| l.parent == Some(parent)) {
+            if !ids.contains(&l.id) {
+                ids.push(l.id);
+            }
+        }
+        i += 1;
+    }
+    select(e, &json!({"comp": cid, "layers": ids, "add": true}))
+}
+
 pub fn rename(e: &mut Engine, p: &Json) -> Res {
     let (cid, lid) = e.layer_param(p)?;
     let name = ps(p, "name").ok_or("pass `name`")?.to_string();

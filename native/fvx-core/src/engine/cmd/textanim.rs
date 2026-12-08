@@ -296,7 +296,8 @@ pub fn animator_font_axes(e: &mut Engine, p: &Json) -> Res {
     let which = p.get("animator").cloned();
     let r = with_layer(e, cid, lid, |l, ids| {
         let prs: Vec<Prop> = picked.iter().map(|ax| prop::font_axis_prop(ids, &ax.tag, &ax.name, ax.default, ax.min, ax.max)).collect();
-        let i = match pick_animator(l, which.as_ref()) {
+        let fresh = which.as_ref().and_then(Json::as_str) == Some("new");
+        let i = match if fresh { None } else { pick_animator(l, which.as_ref()) } {
             Some(i) => i,
             None => {
                 new_animator(l, ids, &[], None, true);

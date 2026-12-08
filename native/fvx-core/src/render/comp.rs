@@ -547,8 +547,8 @@ impl<'a> Renderer<'a> {
     }
 
     fn motion_blurred(&self, ev: &Eval, comp: &Comp, l: &Layer, s: f64, depth: u32, scene: Option<&super::light::Scene>) -> Option<Tile> {
-        let n = comp.motion_blur_samples.clamp(2, 64) as usize;
         let fd = comp.frame_duration();
+        let n = self.blur_samples(ev, comp, l, s, fd);
         let (w, h) = self.comp_size(comp, s);
         let mut acc = Img::new(w, h);
         let mut any = false;
@@ -584,6 +584,23 @@ impl<'a> Renderer<'a> {
         }
         acc.scale_all(1.0 / n as f32);
         Some(Tile::full(acc))
+    }
+
+    fn blur_samples(&self, ev: &Eval, comp: &Comp, l: &Layer, s: f64, fd: f64) -> usize {
+        let base = comp.motion_blur_samples.clamp(2, 64) as usize;
+        if l.is_3d() {
+            return base;
+        }
+        let limit = (comp.adaptive_sample_limit.clamp(16, 256) as usize).max(base);
+        let (sw, sh) = self.project.source_size(l, comp);
+        let corners = [[0.0, 0.0], [sw, 0.0], [0.0, sh], [sw, sh]];
+        let at = |f: f64| {
+            let m = ev.at(ev.t + (comp.shutter_phase + f * comp.shutter_angle) / 360.0 * fd).layer_to_comp(l);
+            corners.map(|c| m.apply(c[0], c[1]))
+        };
+        let pts = [at(0.0), at(0.25), at(0.5), at(0.75), at(1.0)];
+        let travel = (0..4).map(|i| pts[i].iter().zip(&pts[i + 1]).map(|(a, b)| (b[0] - a[0]).hypot(b[1] - a[1])).fold(0.0, f64::max)).sum::<f64>() * s;
+        ((travel / 2.0).ceil() as usize).clamp(base, limit)
     }
 
     fn effects_on(&self, l: &Layer) -> bool {

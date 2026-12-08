@@ -893,7 +893,7 @@ dependencies = [
 
 [[package]]
 name = "formvfx"
-version = "0.63.0"
+version = "0.64.0"
 dependencies = [
  "objc2",
  "objc2-app-kit",

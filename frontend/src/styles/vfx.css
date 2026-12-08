@@ -7,6 +7,7 @@
   --fx-cti: #4d93ff;
   --fx-hot: #6aa8ff;
   --fx-guide: #35d0ff;
+  --fx-snap: var(--accent-color);
   --fx-expr: #ff7a6b;
   --fx-wave: #5fc88a;
   --fx-flow-comp: #3d5a8c;
@@ -365,11 +366,11 @@
 .fx-tc-st[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-color); }
 .fx-tc-st sup, .fx-tc-st sub { font-size: 0.65em; }
 .fx-tc-st small { font-size: 0.72em; }
-.fx-props { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fx-props { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
 .fx-props-empty { padding: 16px 8px; color: var(--text-muted); font-size: var(--fs-12); text-align: center; }
 .fx-props-empty[hidden], .fx-props-sec[hidden], .fx-props-body[hidden], .fx-props-extra[hidden], .fx-props-note[hidden] { display: none; }
-.fx-props-layer { padding: 0 4px; color: var(--text-secondary); font-size: var(--fs-12); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fx-props-sec { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 10px; background: var(--surface-1); }
+.fx-props-layer { flex: none; min-height: 16px; line-height: 16px; padding: 0 4px; color: var(--text-secondary); font-size: var(--fs-12); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fx-props-sec { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 10px; background: var(--surface-1); }
 .fx-props-head { display: flex; align-items: center; gap: 6px; min-height: 22px; }
 .fx-props-twirl { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 0; white-space: nowrap; border: 0; background: none; color: var(--text-primary); font: inherit; font-size: var(--fs-12); font-weight: 600; cursor: pointer; }
 .fx-props-twirl svg { color: var(--text-muted); transition: transform 0.12s ease; }

@@ -240,7 +240,7 @@ impl Engine {
             "renderer": if comp.advanced_3d() { "Advanced3D" } else { "Classic3D" }, "has3d": comp.has_3d(), "view3d": super::cmd::view3d::state_name(super::cmd::view3d::current(self, cid)), "markers": comp.markers.iter().map(marker_json).collect::<Vec<_>>(),
             "guides": comp.guides.iter().map(|g| json!({"vertical": g.vertical, "position": g.position})).collect::<Vec<_>>(),
             "hasAudio": audio::comp_has_audio(pj, cid),
-            "shutterAngle": comp.shutter_angle, "shutterPhase": comp.shutter_phase, "motionBlurSamples": comp.motion_blur_samples,
+            "shutterAngle": comp.shutter_angle, "shutterPhase": comp.shutter_phase, "motionBlurSamples": comp.motion_blur_samples, "adaptiveSampleLimit": comp.adaptive_sample_limit,
             "preserveFrameRate": comp.preserve_frame_rate, "preserveResolution": comp.preserve_resolution,
         });
         let sel: HashSet<u64> = self.state.selected_layers.iter().copied().collect();

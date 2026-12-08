@@ -5,6 +5,7 @@ import type { Panel } from '../ui/dock';
 import { el, q, setClass, setHtml, setText } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { contextMenu, type PopupEntry } from '../ui/popup';
+import { openLayerMenu, selectForMenu } from '../ui/layer-menu';
 import { PropEditor } from '../ui/prop-editor';
 import { promptName } from '../ui/dialogs';
 import { GraphView } from './graph';
@@ -152,6 +153,10 @@ export class TimelinePanel implements Panel {
       });
     });
     ctx.ui.on('reveal', (r) => this.applyRevealEvent(r));
+    ctx.ui.on('renameLayer', (id) => {
+      const node = this.rowsEl.querySelector<HTMLElement>(`[data-key="L${id}"] .fx-name`);
+      if (node) this.rename(id, node);
+    });
     new ResizeObserver(() => this.resized()).observe(this.right);
   }
 
@@ -563,6 +568,7 @@ export class TimelinePanel implements Panel {
     node.addEventListener('pointerdown', (e) => {
       if ((e.target as HTMLElement).closest('button, select, input')) return;
       const st = this.ctx.store.state;
+      if (e.button === 2 && st?.selection.layers.includes(id)) return;
       if (e.shiftKey && st?.selection.layers.length) {
         const rows = st.layers;
         const a = rows.findIndex((x) => x.id === st.selection.layers[0]);
@@ -578,7 +584,7 @@ export class TimelinePanel implements Panel {
     });
     node.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      void this.ctx.run('layer.select', { layers: [id] }).then(() => this.layerMenu(e.clientX, e.clientY));
+      this.layerMenu(id, e.clientX, e.clientY);
     });
     node.draggable = true;
     node.addEventListener('dragstart', (e) => {
@@ -596,40 +602,8 @@ export class TimelinePanel implements Panel {
     });
   }
 
-  private layerMenu(x: number, y: number): void {
-    const cmd = (label: string, id: string, params?: Record<string, unknown>): PopupEntry => ({ label, run: () => void this.ctx.invoke(id, params ?? null) });
-    contextMenu(x, y, [
-      cmd('Rename', 'layer.rename'),
-      cmd('Layer Settings...', 'layer.settings'),
-      '-',
-      cmd('Precompose...', 'layer.precompose'),
-      cmd('Duplicate', 'edit.duplicate'),
-      cmd('Split Layer', 'edit.splitLayer'),
-      cmd('Delete', 'edit.clear'),
-      '-',
-      { label: 'Effect', children: () => this.effectMenu() },
-      cmd('Time Stretch...', 'layer.timeStretch'),
-      cmd('Enable Time Remapping', 'layer.enableTimeRemap'),
-      cmd('Freeze Frame', 'layer.freezeFrame'),
-      '-',
-      cmd('3D Layer', 'layer.setSwitch', { switch: 'threeD' }),
-      cmd('Auto-Orient...', 'layer.autoOrient'),
-      cmd('Convert to Editable Text', 'layer.create', { op: 'editableText' }),
-      cmd('Create Shapes from Text', 'layer.create', { op: 'shapesFromText' }),
-      cmd('Create Masks from Text', 'layer.create', { op: 'masksFromText' }),
-      '-',
-      cmd('Reveal Layer Source in Project', 'layer.revealSource'),
-    ]);
-  }
-
-  private async effectMenu(): Promise<PopupEntry[]> {
-    const fx = await this.ctx.effects();
-    const cats = new Map<string, PopupEntry[]>();
-    for (const e of fx) {
-      if (!cats.has(e.category)) cats.set(e.category, []);
-      cats.get(e.category)?.push({ label: e.name, run: () => void this.ctx.run('effect.apply', { effect: e.id }) });
-    }
-    return [...cats.entries()].sort().map(([label, children]) => ({ label, children }));
+  private layerMenu(id: number, x: number, y: number): void {
+    void selectForMenu(this.ctx, id).then(() => openLayerMenu(this.ctx, x, y));
   }
 
   private rename(id: number, name: HTMLElement): void {
@@ -701,7 +675,7 @@ export class TimelinePanel implements Panel {
       const pressed = on[k] ? 'true' : 'false';
       if (b.getAttribute('aria-pressed') !== pressed) b.setAttribute('aria-pressed', pressed);
       if (k === 'audio') b.style.visibility = l.hasAudio ? '' : 'hidden';
-      if (k === 'video') b.style.visibility = l.hasVideo || l.type === 'Null' ? '' : 'hidden';
+      if (k === 'video') b.style.visibility = l.hasVideo || !l.hasAudio ? '' : 'hidden';
       if (k === 'fx') b.style.visibility = l.effects.length ? '' : 'hidden';
       if (k === 'quality') setHtml(b, icon(sw.quality === 'Draft' ? 'sDraft' : sw.quality === 'Wireframe' ? 'sWire' : 'sBest', 12), sw.quality);
     }
@@ -773,7 +747,7 @@ export class TimelinePanel implements Panel {
   }
 
   private fontAxesMenu(layer: number, animator?: number): PopupEntry {
-    const add = (axis: string): void => void this.ctx.run('text.animatorFontAxes', animator === undefined ? { layer, axis } : { layer, axis, animator });
+    const add = (axis: string): void => void this.ctx.run('text.animatorFontAxes', { layer, axis, animator: animator ?? 'new' });
     return {
       label: 'Variable Font Axes',
       children: async (): Promise<PopupEntry[]> => {
@@ -1380,7 +1354,7 @@ export class TimelinePanel implements Panel {
       return;
     }
     if (row?.kind === 'layer') {
-      void this.ctx.run('layer.select', { layers: [row.layer.id] }).then(() => this.layerMenu(e.clientX, e.clientY));
+      this.layerMenu(row.layer.id, e.clientX, e.clientY);
     }
   }
 

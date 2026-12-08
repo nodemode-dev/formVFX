@@ -36,6 +36,7 @@ const ADVANCED = [
   ROW('Shutter angle', '<input class="cv-input fx-cs-num" data-f="shutterAngle" inputmode="decimal" spellcheck="false"><span class="fx-cs-unit">deg</span>'),
   ROW('Shutter phase', '<input class="cv-input fx-cs-num" data-f="shutterPhase" inputmode="decimal" spellcheck="false"><span class="fx-cs-unit">deg</span>'),
   ROW('Samples', '<input class="cv-input fx-cs-num" data-f="motionBlurSamples" inputmode="numeric" spellcheck="false"><span class="fx-cs-unit">per frame</span>'),
+  ROW('Adaptive limit', '<input class="cv-input fx-cs-num" data-f="adaptiveSampleLimit" inputmode="numeric" spellcheck="false"><span class="fx-cs-unit">16 to 256</span>', 'adaptive'),
   '<div class="fx-cs-section">3D</div>',
   ROW('Renderer', '<select class="fx-select fx-cs-wide" data-f="renderer"><option value="classic3d">Classic 3D</option><option value="advanced3d">Advanced 3D (extrusion, materials)</option></select>'),
 ].join('');
@@ -52,14 +53,20 @@ function initialFields(mode: Mode, st: UiState | null): CompFields {
     startTime: c?.displayStart ?? 0,
     duration: c?.duration ?? 10,
     background: c ? colorToHex(c.background) : '#000000',
-    anchor: 4,
+    anchor: projectAnchor(st),
     preserveFrameRate: c?.preserveFrameRate ?? false,
     preserveResolution: c?.preserveResolution ?? false,
     shutterAngle: c?.shutterAngle ?? 180,
     shutterPhase: c?.shutterPhase ?? -90,
     motionBlurSamples: c?.motionBlurSamples ?? 16,
+    adaptiveSampleLimit: c?.adaptiveSampleLimit ?? 128,
     renderer: c?.renderer?.toLowerCase() === 'advanced3d' ? 'advanced3d' : 'classic3d',
   };
+}
+
+function projectAnchor(st: UiState | null): number {
+  const a = Number(st?.settings?.anchor);
+  return Number.isInteger(a) && a >= 0 && a <= 8 ? a : 4;
 }
 
 class CompSettingsDialog {
@@ -120,7 +127,7 @@ class CompSettingsDialog {
     par.append(...pars.map((p) => new Option(p.name, String(p.value))));
     const rates = this.node<HTMLSelectElement>('rates');
     rates.append(new Option('', ''), ...FRAME_RATES.map((r) => new Option(rateLabel(r), String(r))));
-    for (const [name, id] of [['name', 'name'], ['width', 'width'], ['height', 'height'], ['frameRate', 'frameRate'], ['startTime', 'startTime'], ['duration', 'duration'], ['background', 'background'], ['shutterAngle', 'shutterAngle'], ['shutterPhase', 'shutterPhase'], ['motionBlurSamples', 'motionBlurSamples'], ['renderer', 'renderer'], ['preset', 'preset'], ['pixelAspect', 'pixelAspect'], ['preserveFrameRate', 'preserveFrameRate'], ['preserveResolution', 'preserveResolution']]) {
+    for (const [name, id] of [['name', 'name'], ['width', 'width'], ['height', 'height'], ['frameRate', 'frameRate'], ['startTime', 'startTime'], ['duration', 'duration'], ['background', 'background'], ['shutterAngle', 'shutterAngle'], ['shutterPhase', 'shutterPhase'], ['motionBlurSamples', 'motionBlurSamples'], ['adaptiveSampleLimit', 'adaptiveSampleLimit'], ['anchor', 'anchor'], ['renderer', 'renderer'], ['preset', 'preset'], ['pixelAspect', 'pixelAspect'], ['preserveFrameRate', 'preserveFrameRate'], ['preserveResolution', 'preserveResolution']]) {
       this.node(name).dataset.automationId = `form.comp.${this.mode}.${id}`;
     }
     if (this.mode === 'new') setClass(q(this.dialog.scrim, '[data-f="anchor"]').closest('.fx-cs-row'), 'is-off', true);
@@ -136,6 +143,7 @@ class CompSettingsDialog {
     this.number('shutterAngle', LIMITS.shutterAngle, false, (v) => { this.f.shutterAngle = v; });
     this.number('shutterPhase', LIMITS.shutterPhase, false, (v) => { this.f.shutterPhase = v; });
     this.number('motionBlurSamples', LIMITS.samples, true, (v) => { this.f.motionBlurSamples = v; });
+    this.number('adaptiveSampleLimit', LIMITS.adaptiveSamples, true, (v) => { this.f.adaptiveSampleLimit = v; });
     this.node('lock').addEventListener('click', () => { this.locked = !this.locked; this.setRatio(this.f.width, this.f.height); this.syncDerived(); });
     this.node<HTMLSelectElement>('pixelAspect').addEventListener('change', (e) => { this.f.pixelAspect = Number((e.target as HTMLSelectElement).value); this.syncDerived(); });
     this.node<HTMLSelectElement>('rates').addEventListener('change', (e) => {
@@ -153,6 +161,17 @@ class CompSettingsDialog {
     this.node<HTMLInputElement>('preserveFrameRate').addEventListener('change', (e) => { this.f.preserveFrameRate = (e.target as HTMLInputElement).checked; });
     this.node<HTMLInputElement>('preserveResolution').addEventListener('change', (e) => { this.f.preserveResolution = (e.target as HTMLInputElement).checked; });
     for (const b of this.dialog.scrim.querySelectorAll<HTMLButtonElement>('[data-anchor]')) b.addEventListener('click', () => { this.f.anchor = Number(b.dataset.anchor); this.syncDerived(); });
+    this.node('anchor').addEventListener('keydown', (e) => {
+      const step: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+      const k = step[e.key];
+      if (!k) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const a = this.f.anchor;
+      this.f.anchor = Math.min(2, Math.max(0, Math.floor(a / 3) + k[1])) * 3 + Math.min(2, Math.max(0, (a % 3) + k[0]));
+      this.syncDerived();
+      this.dialog.scrim.querySelector<HTMLButtonElement>(`[data-anchor="${this.f.anchor}"]`)?.focus();
+    });
   }
 
   private number(name: string, range: readonly [number, number], integer: boolean, set: (v: number) => void): void {
@@ -240,6 +259,7 @@ class CompSettingsDialog {
     this.node<HTMLInputElement>('shutterAngle').value = String(f.shutterAngle);
     this.node<HTMLInputElement>('shutterPhase').value = String(f.shutterPhase);
     this.node<HTMLInputElement>('motionBlurSamples').value = String(f.motionBlurSamples);
+    this.node<HTMLInputElement>('adaptiveSampleLimit').value = String(f.adaptiveSampleLimit);
     this.node<HTMLInputElement>('preserveFrameRate').checked = f.preserveFrameRate;
     this.node<HTMLInputElement>('preserveResolution').checked = f.preserveResolution;
     this.node<HTMLSelectElement>('renderer').value = f.renderer;
@@ -264,6 +284,7 @@ class CompSettingsDialog {
     setText(this.note('start'), `Base ${Math.round(f.frameRate)}`);
     setText(this.note('duration'), `${frameOf(f.duration, f.frameRate)} frames`);
     setText(this.note('anchor'), this.mode === 'new' ? 'Used when resizing an existing composition' : 'Where layers stay when the size changes');
+    setText(this.note('adaptive'), '2D layers sample more as they move faster');
     for (const b of this.dialog.scrim.querySelectorAll<HTMLButtonElement>('[data-anchor]')) {
       const on = Number(b.dataset.anchor) === f.anchor;
       setClass(b, 'is-on', on);

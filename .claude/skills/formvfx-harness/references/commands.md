@@ -2,11 +2,11 @@
 
 Generated from the formvfx engine by `./formvfx agents sync`; do not edit by hand.
 
-702 commands in 62 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
+705 commands in 62 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
 
 ## Contents
 
-`file` (59) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (28) `layer` (113) `prop` (17) `keys` (34) `anim` (8) `time` (13) `markers` (5) `effect` (18) `mask` (17) `path` (6) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (6) `track` (22) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (4) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `physics` (1) `rig` (2)
+`file` (59) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (28) `layer` (115) `prop` (17) `keys` (34) `anim` (8) `time` (13) `markers` (5) `effect` (18) `mask` (17) `path` (7) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (6) `track` (22) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (4) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `physics` (1) `rig` (2)
 
 ## file
 
@@ -28,7 +28,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `file.importMultiple` Multiple Files · File > Import · Cmd+Alt+I
   `{paths: [string], importAs?: footage|composition|compositionLayerSizes, layer? (a PSD or EXR layer name or index), page?: number from 1, sequence?: bool, sequenceFrameRate?: fps}`
 - `file.projectSettings` Project Settings · File · Cmd+Alt+Shift+K
-  `{bitDepth?: 8|16|32, timeDisplay?: timecode|frames, frameStart?, audioRate?, colorEngine?: profiles|ocio, ocioConfig? (.ocio path, empty for the built-in ACES config), workingSpace? (none, srgb, rec709, rec2020, p3, acescg ... or an OCIO colour space), linearize?: bool, blendLinear?: bool, display?, view? (OCIO), hdr?: clip|toneMap, outputSpace?, renderer?: gpu|cpu}`
+  `{bitDepth?: 8|16|32, timeDisplay?: timecode|frames, frameStart?, audioRate?, colorEngine?: profiles|ocio, ocioConfig? (.ocio path, empty for the built-in ACES config), workingSpace? (none, srgb, rec709, rec2020, p3, acescg ... or an OCIO colour space), linearize?: bool, blendLinear?: bool, anchor? 0-8 (default anchor for composition resizes, 4 = centre), display?, view? (OCIO), hdr?: clip|toneMap, outputSpace?, renderer?: gpu|cpu}`
 - `file.cycleBitDepth` Cycle Bit Depth
 - `file.interpretFootage` Interpret Footage · File > Interpret Footage · Cmd+Alt+G
   `{items?: [id], frameRate?, alpha?: straight|premultiplied|ignore, loops?, pixelAspect?, colorProfile? (auto, a profile id or an OCIO colour space), preserveRgb?: bool}`
@@ -221,13 +221,13 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `comp.revealInProject` Reveal Composition in Project · Layer > Reveal
   `{comp?}`
 - `comp.new` New Composition · Composition · Cmd+N
-  `{name?, preset? (an id or name from comp.presets; width, height and frameRate given beside it win), width?, height?, frameRate?, duration? (s), background? [r,g,b]|#hex, pixelAspect?, startTime? (s), shutterAngle?, shutterPhase?, motionBlurSamples?, preserveFrameRate?: bool, preserveResolution?: bool, renderer? (classic3d or advanced3d), open?: bool}`
+  `{name?, preset? (an id or name from comp.presets; width, height and frameRate given beside it win), width?, height?, frameRate?, duration? (s), background? [r,g,b]|#hex, pixelAspect?, startTime? (s), shutterAngle?, shutterPhase?, motionBlurSamples?, adaptiveSampleLimit? 16-256, preserveFrameRate?: bool, preserveResolution?: bool, renderer? (classic3d or advanced3d), open?: bool}`
 - `comp.open` Open Composition
   `{comp: id|name}`
 - `comp.close` Close Composition
   `{comp?}`
 - `comp.settings` Composition Settings · Composition
-  `{comp?, name?, preset? (an id or name from comp.presets; width, height and frameRate given beside it win), width?, height?, anchor? 0-8 (4 = centre), frameRate?, duration?, background?, pixelAspect?, startTime?, shutterAngle?, shutterPhase?, motionBlurSamples?, preserveFrameRate?: bool, preserveResolution?: bool, renderer? (classic3d or advanced3d)}`
+  `{comp?, name?, preset? (an id or name from comp.presets; width, height and frameRate given beside it win), width?, height?, anchor? 0-8 (default: the project's anchor, 4 = centre), frameRate?, duration?, background?, pixelAspect?, startTime?, shutterAngle?, shutterPhase?, motionBlurSamples?, adaptiveSampleLimit? 16-256, preserveFrameRate?: bool, preserveResolution?: bool, renderer? (classic3d or advanced3d)}`
 - `comp.presets` Composition Presets
   `{} -> {presets: [{id, name, width, height, pixelAspect, frameRate}], pixelAspects: [{value, name}]} · the presets comp.new and comp.settings take as preset`
 - `comp.info` Composition Info
@@ -307,6 +307,10 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
   `{item: id|name, time? (s), index? (1-based), position? [x,y], duration? (s, stills)}`
 - `layer.select` Select Layers
   `{layers: [id|name|#n], add?: bool, toggle?: bool}`
+- `layer.invertSelection` Invert Selection
+  `{comp?} · selects every layer that is not selected, and deselects the rest`
+- `layer.selectChildren` Select Children
+  `{layers?} · adds every layer parented to the selected layers, at any depth, to the selection`
 - `layer.rename` Rename Layer
   `{layer?, name}`
 - `layer.setComment` Layer Comment
@@ -729,8 +733,10 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
   `{layer?, mask? (a mask or shape path group uid), scale?: % | [x%, y%], rotation?: deg, offset?: [dx, dy], anchor?: [x, y]}`
 - `path.rotoBezier` RotoBezier · Layer > Mask and Shape Path
   `{layer?, mask?, value?: bool (default toggle)} · automatic tangents on every vertex`
+- `path.closed` Closed · Layer > Mask and Shape Path
+  `{layer?, mask?, value?: bool (default toggle)} · opens or closes the path of the selected vertex, else the selected or first mask or shape path`
 - `path.setFirstVertex` Set First Vertex · Layer > Mask and Shape Path
-  `{layer?, mask?, index (0-based)}`
+  `{layer?, mask?, index? (0-based; default the selected vertex)} · the path must be closed`
 - `path.convertToBezier` Convert to Bezier Path · Layer > Mask and Shape Path
   `{layer?, prop? (a rectangle, ellipse or star group; default selected or all), mask? (a mask: turns RotoBezier off)} · replaces a parametric shape with a Path`
 - `path.groupShapes` Group Shapes · Layer · Cmd+G
@@ -782,7 +788,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `text.fontFeatures` OpenType Features
   `{layer?, font?, style?} → {family, style, features: [tags], axes, options: {smallCaps, superscript, stylisticSets: [n], fractions, …}}`
 - `text.animatorFontAxes` Variable Font Axes · Animation
-  `{layer?, axis?: tag|name|all (omit to list the font's axes; all adds every axis), animator?: uid|index} · each axis becomes an animator property `axis_[tag]`; the range selector blends it per character and the spacing follows the varied glyphs`
+  `{layer?, axis?: tag|name|all (omit to list the font's axes; all adds every axis), animator?: uid|index|new (default the last animator, or a new one)} · each axis becomes an animator property `axis_[tag]`; the range selector blends it per character and the spacing follows the varied glyphs`
 - `text.setSelection` Set Text Selection
   `{layer?, start, end?} | {anchor, caret} | {select: "all"} (character indices)`
 - `text.presets` Text Animation Presets

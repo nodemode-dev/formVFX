@@ -53,6 +53,7 @@ export interface Comp {
   shutterAngle?: number;
   shutterPhase?: number;
   motionBlurSamples?: number;
+  adaptiveSampleLimit?: number;
   preserveFrameRate?: boolean;
   preserveResolution?: boolean;
 }

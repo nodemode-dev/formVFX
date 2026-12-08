@@ -27,11 +27,17 @@
 .fx-cs .is-invalid { border-color: var(--danger); }
 .fx-cs-section { margin-top: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--line-1); color: var(--text-primary); font-size: var(--fs-12); font-weight: 600; }
 .fx-cs-check { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-primary); font-size: var(--fs-12); cursor: pointer; }
-.fx-cs-anchor { display: grid; grid-template-columns: repeat(3, 22px); gap: 4px; }
-.fx-cs-anchor-cell { width: 22px; height: 22px; display: grid; place-items: center; border: 1px solid var(--line-2); border-radius: var(--radius-sm); background: var(--surface-1); cursor: pointer; }
-.fx-cs-anchor-cell:hover { border-color: var(--line-3); }
-.fx-cs-anchor-cell.is-on { border-color: var(--accent-line); background: var(--accent-soft); }
-.fx-cs-anchor-cell.is-on::after { content: ''; width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--accent-color); }
+.fx-cs-anchor { display: grid; grid-template-columns: repeat(3, 22px); grid-auto-rows: 22px; gap: 8px 20px; padding: 2px 0; }
+.fx-cs-row:has(.fx-cs-anchor) { min-height: 0; padding: var(--space-1) 0; }
+.fx-cs-anchor-cell { width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line-2); border-radius: var(--radius-sm); background: var(--surface-2); cursor: pointer; }
+.fx-cs-anchor-cell:hover { border-color: var(--accent-line); }
+.fx-cs-anchor-cell:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+.fx-cs-anchor-cell.is-on { border-color: var(--accent-color); background: var(--accent-color); }
+.fx-cs-anchor-cell.is-on::after { content: ''; width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--text-on-accent); }
+.fx-psd-tabs { justify-self: stretch; width: auto; }
+.fx-psd-tabs button { min-width: 0; padding-inline: var(--space-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fx-psd-note { min-height: 3em; margin: var(--space-1) 0 0; color: var(--text-muted); font-size: var(--fs-11); line-height: 1.5; }
+.fx-psd-error { min-height: 16px; margin: 0; color: var(--danger-text); font-size: var(--fs-12); }
 @media (max-width: 640px) {
   .fx-cs-row { grid-template-columns: 96px minmax(0, 1fr); }
   .fx-cs-row > .fx-cs-note { grid-column: 2; }
