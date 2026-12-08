@@ -488,28 +488,91 @@ pub fn roto_bezier(e: &mut Engine, p: &Json) -> Res {
     Ok(json!({"path": uid, "rotoBezier": on}))
 }
 
-pub fn set_first_vertex(e: &mut Engine, p: &Json) -> Res {
+fn picked_path(e: &Engine, cid: u64, lid: u64, p: &Json) -> Result<(u64, Option<usize>), String> {
+    if p.get("mask").is_none()
+        && let Some(v) = e.state.selected_vertices.iter().find(|v| v.layer == lid)
+        && let Some(uid) = e.layer_ref(cid, lid)?.props.find_group(v.mask).and_then(|g| g.get("path")).map(|pr| pr.uid)
+    {
+        return Ok((uid, Some(v.index)));
+    }
+    Ok((path_target(e, cid, lid, p)?, None))
+}
+
+fn path_closed(pr: &crate::model::prop::Prop) -> bool {
+    match &pr.value {
+        Value::Path(bp) => bp.closed,
+        _ => pr.keys.first().and_then(|k| k.value.as_path()).is_some_and(|bp| bp.closed),
+    }
+}
+
+pub fn closed_state(e: &Engine) -> Option<bool> {
+    let cid = e.state.active_comp?;
+    let lid = *e.state.selected_layers.first()?;
+    let (uid, _) = picked_path(e, cid, lid, &Json::Null).ok()?;
+    e.layer_ref(cid, lid).ok()?.props.find(uid).map(path_closed)
+}
+
+pub fn set_closed(e: &mut Engine, p: &Json) -> Res {
     let (cid, lid) = e.layer_param(p)?;
-    let uid = path_target(e, cid, lid, p)?;
-    let i = pu(p, "index").ok_or("pass `index` (the vertex to make first)")? as usize;
+    let (uid, _) = picked_path(e, cid, lid, p)?;
     let l = e.layer_mut(cid, lid)?;
     let pr = l.props.find_mut(uid).ok_or("no path")?;
+    let on = pb(p, "value").unwrap_or(!path_closed(pr));
+    if let Value::Path(bp) = &mut pr.value {
+        bp.closed = on;
+    }
+    for k in pr.keys.iter_mut() {
+        if let Value::Path(bp) = &mut k.value {
+            bp.closed = on;
+        }
+    }
+    e.set_label(if on { "Close Path" } else { "Open Path" });
+    Ok(json!({"path": uid, "closed": on}))
+}
+
+pub fn set_first_vertex(e: &mut Engine, p: &Json) -> Res {
+    let (cid, lid) = e.layer_param(p)?;
+    let (uid, picked) = picked_path(e, cid, lid, p)?;
+    let i = match pu(p, "index") {
+        Some(i) => i as usize,
+        None => picked.ok_or("select the vertex to make first: click it in the Composition viewer (or pass `index`)")?,
+    };
+    let group = e.layer_ref(cid, lid)?.props.parent_of(uid).map(|g| g.uid);
+    let l = e.layer_mut(cid, lid)?;
+    let pr = l.props.find_mut(uid).ok_or("no path")?;
+    if !path_closed(pr) {
+        return Err("Set First Vertex works on a closed path: turn on Closed first".into());
+    }
+    let n = match &pr.value {
+        Value::Path(bp) => bp.vertices.len(),
+        _ => pr.keys.first().and_then(|k| k.value.as_path()).map(|bp| bp.vertices.len()).unwrap_or(0),
+    };
+    if n == 0 {
+        return Err("the path has no vertices".into());
+    }
+    let k = i % n;
     let rot = |bp: &mut BezPath| {
-        let n = bp.vertices.len();
-        if n == 0 || !bp.closed {
+        let m = bp.vertices.len();
+        if m == 0 {
             return;
         }
-        let k = i % n;
-        bp.vertices.rotate_left(k);
-        bp.ins.rotate_left(k);
-        bp.outs.rotate_left(k);
+        let bp2 = std::mem::take(bp).normalized();
+        *bp = bp2;
+        bp.vertices.rotate_left(k % m);
+        bp.ins.rotate_left(k % m);
+        bp.outs.rotate_left(k % m);
     };
     if let Value::Path(bp) = &mut pr.value {
         rot(bp);
     }
-    for k in pr.keys.iter_mut() {
-        if let Value::Path(bp) = &mut k.value {
+    for key in pr.keys.iter_mut() {
+        if let Value::Path(bp) = &mut key.value {
             rot(bp);
+        }
+    }
+    if let Some(g) = group {
+        for v in e.state.selected_vertices.iter_mut().filter(|v| v.layer == lid && v.mask == g) {
+            v.index = (v.index + n - k) % n;
         }
     }
     e.set_label("Set First Vertex");

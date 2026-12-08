@@ -257,7 +257,10 @@ fn tree(recent_paths: &[String], projects: &[String], footage: &[String], axes: 
                         I("layer.mask.hideLocked"),
                     ],
                 ),
-                Sub("Mask and Shape Path", vec![I("path.rotoBezier"), I("path.setFirstVertex"), I("path.convertToBezier"), S, I("path.freeTransform")]),
+                Sub(
+                    "Mask and Shape Path",
+                    vec![I("path.rotoBezier"), I("path.closed"), S, I("path.setFirstVertex"), I("path.convertToBezier"), S, I("path.groupShapes"), I("path.ungroupShapes"), S, I("path.freeTransform")],
+                ),
                 Sub("Track Matte", ["None", "Alpha", "Alpha Inverted", "Luma", "Luma Inverted", "Layer Above", "Layer Below"].iter().zip(["none", "alpha", "alphaInverted", "luma", "lumaInverted", "above", "below"]).map(|(l, op)| P("layer.trackMatte", l, json!({"op": op}))).collect()),
                 Sub("Switches", vec![I("layer.hideOtherVideo"), I("layer.showAllVideo"), I("layer.unlockAll")]),
                 Sub("Markers", vec![I("layer.markersLock"), I("layer.deleteAllMarkers"), I("layer.updateMarkersFromSource")]),
@@ -537,6 +540,93 @@ fn tree(recent_paths: &[String], projects: &[String], footage: &[String], axes: 
     ]
 }
 
+fn first_layer(e: &Engine) -> Option<&crate::model::Layer> {
+    let c = e.project.comp(e.state.active_comp?)?;
+    c.layer(*e.state.selected_layers.first()?)
+}
+
+fn switch_on(l: &crate::model::Layer, sw: &str) -> bool {
+    let s = &l.switches;
+    match sw {
+        "video" => s.video,
+        "audio" => s.audio,
+        "solo" => s.solo,
+        "lock" => s.locked,
+        "shy" => s.shy,
+        "collapse" => s.collapse,
+        "fx" => s.effects,
+        "motionBlur" => s.motion_blur,
+        "adjustment" => s.adjustment,
+        "threeD" => s.three_d,
+        "guide" => s.guide,
+        _ => false,
+    }
+}
+
+fn take(nodes: &mut Vec<M>, path: &[&str]) -> Option<M> {
+    let (first, rest) = path.split_first()?;
+    let i = nodes.iter().position(|n| matches!(n, M::Sub(l, _) if l == first))?;
+    if rest.is_empty() {
+        return Some(nodes.remove(i));
+    }
+    match &mut nodes[i] {
+        M::Sub(_, kids) => take(kids, rest),
+        _ => None,
+    }
+}
+
+fn layer_context(mut t: Vec<M>) -> Vec<M> {
+    use M::*;
+    let mut out = vec![];
+    let put =|t: &mut Vec<M>, path: &[&str], out: &mut Vec<M>| {
+        if let Some(m) = take(t, path) {
+            out.push(m);
+        }
+    };
+    put(&mut t, &["Layer", "Mask"], &mut out);
+    put(&mut t, &["Layer", "Mask and Shape Path"], &mut out);
+    put(&mut t, &["Layer", "Quality"], &mut out);
+    let extra = take(&mut t, &["Layer", "Switches"]).map(|m| if let M::Sub(_, k) = m { k } else { vec![] }).unwrap_or_default();
+    let mut sw: Vec<M> = [("Video", "video"), ("Audio", "audio"), ("Solo", "solo"), ("Lock", "lock"), ("Shy", "shy"), ("Collapse Transformations", "collapse"), ("Effects", "fx"), ("Motion Blur", "motionBlur"), ("Adjustment Layer", "adjustment")]
+        .iter()
+        .map(|(l, s)| P("layer.setSwitch", l, json!({"switch": s})))
+        .collect();
+    sw.push(S);
+    sw.extend(extra);
+    out.push(Sub("Switches", sw));
+    put(&mut t, &["Layer", "Transform"], &mut out);
+    put(&mut t, &["Layer", "Time"], &mut out);
+    put(&mut t, &["Layer", "Frame Blending"], &mut out);
+    out.push(P("layer.setSwitch", "3D Layer", json!({"switch": "threeD"})));
+    out.push(P("layer.setSwitch", "Guide Layer", json!({"switch": "guide"})));
+    out.push(I("layer.environment"));
+    put(&mut t, &["Layer", "Markers"], &mut out);
+    out.push(S);
+    out.push(Sub("Blending Mode", crate::model::BlendMode::ALL.iter().map(|m| M::Owned("layer.setBlendMode", m.label().to_string(), json!({"mode": m.label()}))).collect()));
+    put(&mut t, &["Layer", "Track Matte"], &mut out);
+    put(&mut t, &["Layer", "Layer Styles"], &mut out);
+    out.push(S);
+    put(&mut t, &["Effect"], &mut out);
+    put(&mut t, &["Animation", "Keyframe Assistant"], &mut out);
+    out.push(Sub("Track & Stabilize", vec![I("track.camera"), I("track.warpStabilizer"), I("track.motion"), I("track.stabilize"), I("track.mask")]));
+    out.push(S);
+    out.push(Sub("Open", vec![I("layer.openLayer"), I("layer.openSource")]));
+    put(&mut t, &["Layer", "Reveal"], &mut out);
+    put(&mut t, &["Layer", "Create"], &mut out);
+    put(&mut t, &["Layer", "Camera"], &mut out);
+    out.push(I("layer.precompose"));
+    out.push(S);
+    out.push(I("layer.invertSelection"));
+    out.push(I("layer.selectChildren"));
+    out.push(S);
+    out.push(P("layer.rename", "Rename", Json::Null));
+    out.push(I("layer.settings"));
+    out.push(I("edit.duplicate"));
+    out.push(I("layer.split"));
+    out.push(P("edit.clear", "Delete", Json::Null));
+    out
+}
+
 fn footage_selected(e: &Engine, test: impl Fn(&crate::model::Footage) -> bool) -> bool {
     e.state.project_selection.iter().any(|i| matches!(e.project.item(*i).map(|it| &it.kind), Some(crate::model::ItemKind::Footage(f)) if test(f)))
 }
@@ -553,6 +643,9 @@ fn item(e: &Engine, id: &str, label: Option<&str>, params: Json) -> Json {
         "help.enableLogging" => Json::Bool(e.prefs.get("logging.enabled").and_then(Json::as_bool).unwrap_or(false)),
         "file.useProxy" => Json::Bool(e.state.project_selection.iter().any(|i| e.project.item(*i).and_then(|it| it.proxy.as_ref()).is_some_and(|p| p.enabled))),
         "layer.mask.hideLocked" => Json::Bool(e.state.hide_locked_masks),
+        "path.closed" => super::cmd::editing::closed_state(e).map(Json::Bool).unwrap_or(Json::Null),
+        "layer.setSwitch" => first_layer(e).map(|l| Json::Bool(switch_on(l, params.get("switch").and_then(Json::as_str).unwrap_or("")))).unwrap_or(Json::Null),
+        "layer.setBlendMode" => first_layer(e).map(|l| Json::Bool(params.get("mode").and_then(Json::as_str) == Some(l.blend.label()))).unwrap_or(Json::Null),
         "view.extendedViewer" => Json::Bool(e.state.viewer.extended),
         "view.shareViewOptions" => Json::Bool(e.state.viewer.share_view_options),
         "playback.scrubAudio" => Json::Bool(e.state.viewer.scrub_audio),
@@ -580,7 +673,8 @@ fn item(e: &Engine, id: &str, label: Option<&str>, params: Json) -> Json {
         "file.clearRecent" => !e.session.recent_projects.is_empty(),
         "file.clearRecentFootage" => !e.session.recent_footage.is_empty(),
         "file.importVanishingPoint" => false,
-        "layer.openSource" | "layer.revealInFinder" => has_layers,
+        "layer.openSource" | "layer.revealInFinder" | "path.closed" | "layer.selectChildren" | "layer.rename" | "layer.setSwitch" | "layer.setBlendMode" => has_layers,
+        "layer.invertSelection" => has_comp,
         "file.close" | "comp.setPosterTime" | "comp.revealInProject" | "file.exportTimeline" | "comp.openInEssentialGraphics" | "comp.vr.extractCubemap" => has_comp,
         "comp.vr.createEnvironment" | "camera.stereoRig" => e.state.active_comp.and_then(|c| e.project.comp(c)).is_some_and(|c| c.vr.is_none() && c.stereo.is_none()),
         "comp.cropToRegionOfInterest" => has_comp && e.state.roi.is_some(),
@@ -608,11 +702,11 @@ fn item(e: &Engine, id: &str, label: Option<&str>, params: Json) -> Json {
 
 fn font_axes_menu(axes: &[crate::render::layout::Axis]) -> M {
     if axes.is_empty() {
-        return M::P("text.animatorFontAxes", "Variable Font Axes", json!({"axis": "all"}));
+        return M::P("text.animatorFontAxes", "Variable Font Axes", json!({"axis": "all", "animator": "new"}));
     }
-    let mut items: Vec<M> = axes.iter().map(|a| M::Owned("text.animatorFontAxes", a.name.clone(), json!({"axis": a.tag}))).collect();
+    let mut items: Vec<M> = axes.iter().map(|a| M::Owned("text.animatorFontAxes", a.name.clone(), json!({"axis": a.tag, "animator": "new"}))).collect();
     items.push(M::S);
-    items.push(M::P("text.animatorFontAxes", "All Font Axes", json!({"axis": "all"})));
+    items.push(M::P("text.animatorFontAxes", "All Font Axes", json!({"axis": "all", "animator": "new"})));
     M::Sub("Variable Font Axes", items)
 }
 
@@ -634,6 +728,9 @@ impl Engine {
         let only = ps(p, "menu");
         let axes = if only.is_none_or(|m| m == "Animation") { super::cmd::textanim::selected_font_axes(self) } else { vec![] };
         let t = tree(&self.recent_presets, &self.session.recent_projects, &self.session.recent_footage, &axes);
+        if ps(p, "context") == Some("layer") {
+            return Json::Array(render(self, &layer_context(t)));
+        }
         let picked: Vec<M> = t.into_iter().filter(|n| match (only, n) {
             (Some(m), M::Sub(label, _)) => *label == m,
             (Some(_), _) => false,
