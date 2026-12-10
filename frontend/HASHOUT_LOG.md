@@ -576,3 +576,8 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - On start in the desktop app the window asks `desktop_entry_status` once. When the outcome is `added` (the first start of an AppImage) it shows one notice through the app's own toast: the sentence and a Remove button that calls `desktop_entry_set(false)`. A toast with an action stays 12 s; its text sits in its own span so a repeat of the same notice is still recognised and not stacked.
 - Preferences, General, Home gets "Add to the applications menu (AppImage)" only when the status says the window runs from an AppImage. The row is built with the dialog from the status read at start, so it never appears under an open dialog.
 - Both sentences are in all 23 tables; Remove already was.
+
+## The UI scale module and its start (0.65.0)
+
+- Kind: feature. Logged: v0.65.0 · 2026-12-10. Refers to `src/ui/ui-scale.ts` (new, the family's copy), `src/main.ts`.
+- `bootScale()` runs first in the entry, before any of the shell is built: in a browser it sets CSS `zoom` on the root from `formai.uiScale`; in the desktop app it does nothing, because the shell already zoomed the web view as the page loaded. `syncScale()` joins the start's other waits and copies the shell's saved value into local storage, so Zoom In and Zoom Out step from the real value.
