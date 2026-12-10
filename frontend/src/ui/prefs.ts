@@ -5,7 +5,7 @@ import { entryKnown, setEntry } from './desktop-entry';
 import { el, escapeHtml, q, setChecked, setClass, setHidden, setText, setValue } from './dom';
 import { homePref, setHomePref } from './home';
 import { icon } from './icons';
-import { readChoice, setAccent, setIntensity, setTheme, STORAGE_KEY, THEMES } from './themes';
+import { OFFERED, readChoice, setAccent, setIntensity, setTheme, STORAGE_KEY } from './themes';
 import { isLang, language, languages, setLanguage } from './i18n';
 import { readScale, setScale, UI_SCALE_EVENT, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS } from './ui-scale';
 import { colorToHex, hexToRgb } from './widgets';
@@ -479,7 +479,7 @@ export class Preferences {
     const theme = this.groupEl('Theme');
     const grid = el('<div class="fx-prefs-themes"></div>');
     const chips = new Map<string, HTMLElement>();
-    for (const [id, th] of Object.entries(THEMES)) {
+    for (const [id, th] of OFFERED) {
       const b = el<HTMLButtonElement>(`<button class="fx-theme-chip" type="button"><span class="fx-theme-sw"></span><span>${escapeHtml(th.label)}</span></button>`);
       (b.querySelector('.fx-theme-sw') as HTMLElement).style.background = th.vars['--bg-secondary'];
       setClass(b, 'is-active', id === choice.theme);

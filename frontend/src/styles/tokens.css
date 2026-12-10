@@ -189,6 +189,7 @@
   --bg-hover: rgba(255, 255, 255, 0.1);
   --border-soft: rgba(255, 255, 255, 0.12);
   --surface-1: var(--bg-primary);
+  --surface-raised: var(--bg-node);
   --line-0: var(--border-color);
 }
 
