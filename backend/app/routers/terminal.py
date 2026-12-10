@@ -96,6 +96,18 @@ async def launch(request: Request) -> dict:
         raise HTTPException(400, str(e)) from e
 
 
+@router.post("/install")
+async def install(request: Request) -> dict:
+    body = await _body(request)
+    cols, rows = _size(body)
+    kind = str(body.get("kind") or "")
+    try:
+        session = await _off(programs.install_tab, kind, _base(request), cols, rows)
+    except ValueError as e:
+        raise HTTPException(404 if kind not in terminals.TITLES else 400, str(e)) from e
+    return session.describe() | {"install": programs.INSTALL.get(kind, "")}
+
+
 @router.post("/restart")
 async def restart(request: Request) -> dict:
     session = _session((await _body(request)).get("id"))

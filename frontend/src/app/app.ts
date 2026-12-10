@@ -82,6 +82,10 @@ const COMMAND_PANELS: Array<[string, string, string[], string]> = [
   ['tools', 'Tools', ['tool.'], 'Tools.'],
 ];
 
+const INSTALLS: Array<[string, string]> = [
+  ['claude', 'Install Claude Code'], ['codex', 'Install Codex'], ['cursor', 'Install Cursor'], ['antigravity', 'Install Antigravity'], ['grok', 'Install Grok'],
+];
+
 class App {
   private readonly dock = new Dock();
   private readonly prefs = new Preferences(ctx);
@@ -208,6 +212,7 @@ class App {
       ]),
       ...this.dock.panelIds().filter((id) => !id.startsWith('ext.')).map((id) => ({ id: `panel.${id}`, label: `Show ${this.dock.titleOf(id)}`, path: 'Window', keys: '', kind: 'panel' as const, run: () => this.dock.show(id) })),
       ...(['terminal', 'chat'] as const).map((id) => ({ id: `panel.${id}`, label: id === 'chat' ? 'Show Chat' : 'Show Terminal', path: 'Window', keys: '', kind: 'panel' as const, run: () => this.showPanel(id) })),
+      ...INSTALLS.map(([kind, label]) => ({ id: `agents.install.${kind}`, label, path: 'Window', keys: '', kind: 'command' as const, run: () => void this.tdock.install(kind) })),
     ];
     this.keys.handlers = {
       reveal: (k) => this.timeline.revealKind(k),

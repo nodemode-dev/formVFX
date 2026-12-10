@@ -313,8 +313,10 @@ def _title(kind: str, title: str | None) -> str:
     return TITLES.get(kind, kind.title())
 
 
-def open_session(kind: str, argv: list[str], env: dict, cols: int = 100, rows: int = 30, title: str | None = None, cwd: str | None = None) -> Session:
+def open_session(kind: str, argv: list[str], env: dict, cols: int = 100, rows: int = 30, title: str | None = None, cwd: str | None = None, banner: str = "") -> Session:
     session = Session(os.urandom(6).hex(), _title(kind, title), kind, cwd or str(workspace.ensure()), argv, env, cols, rows)
+    if banner:
+        session.keep(banner)
     _spawn(session)
     SESSIONS[session.id] = session
     return session

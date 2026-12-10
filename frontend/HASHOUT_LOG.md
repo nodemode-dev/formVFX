@@ -563,3 +563,9 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - Kind: feature. Logged: v0.65.0 · 2026-12-10. Refers to `src/dock-adapter.ts` (`MoreKind`, `KINDS`, `tabs`, `agentStatus`), `src/app/app.ts` (Window menu, the Agent button's menu), `src/panels/agents.ts`, the 23 translation tables.
 - The adapter's extra kinds are `MoreKind` ('antigravity' | 'grok'); `grok` is in `tabs().builtin` after Antigravity, so the module's More agents row lists it and `agentStatus()` passes the engine's `grok` answer through.
 - Start Grok sits after Start Antigravity in the Window menu and the Agent button's menu; the Agents panel's note names five programs. Both strings are in all 23 tables (the note's key changed, so each table's entry was renamed and its list extended in that language).
+
+## Install buttons and Install commands for the five agent programs (0.65.0)
+
+- Kind: feature. Logged: v0.65.0 · 2026-12-10. Refers to `src/dock-adapter.ts` (`install`), `src/app/app.ts` (`INSTALLS`, the palette's extra entries), the 23 translation tables.
+- The adapter's `install(kind, { cols, rows })` posts to `/api/terminal/install` and returns the tab's record, so dock module 2.3.0 shows Install buttons in More agents and in Claude Code's not-installed note, and opens the program when its install tab ends.
+- The command palette lists Install Claude Code, Install Codex, Install Cursor, Install Antigravity and Install Grok (`agents.install.<kind>`), which call the dock's `install`. The five labels are in all 23 tables.

@@ -222,6 +222,7 @@ export function formvfxDock(deps: DockDeps): DockAdapter<MoreKind> {
       channel,
       scrollback: 8000,
     },
+    install: async (kind, o) => record(await call<TermInfo>('/api/terminal/install', { kind, cols: o.cols, rows: o.rows })),
     agentStatus: async () => {
       const now = await call<Record<string, Told>>('/api/terminal/agents');
       return Object.fromEntries(Object.entries(now).map(([kind, p]) => [kind, told(p)])) as DockAgentStatus<MoreKind>;
