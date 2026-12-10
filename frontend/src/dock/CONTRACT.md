@@ -1,6 +1,6 @@
 # The dock's engine contract
 
-Module version 2.2.1. This file travels with the shared dock folder and is the same in every app.
+Module version 2.3.0. This file travels with the shared dock folder and is the same in every app.
 
 The dock's frontend never talks to an engine. It calls the functions of `DockAdapter` (adapter.ts), and each app's adapter turns them into its engine's routes, sockets or event streams. This file says what an engine has to provide so that an adapter can deliver each function, in words that do not depend on the engine's language. Paths, header names and transports are each app's own. Where a clause says "the adapter", the engine may do the work instead; where it says "the engine", the adapter cannot make it up.
 

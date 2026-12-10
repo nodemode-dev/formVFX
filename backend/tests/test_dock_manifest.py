@@ -26,8 +26,7 @@ def test_the_shared_dock_files_match_their_manifest():
     assert kept["module"] == "dock" and kept["version"] == "2.3.0"
     now = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in DOCK.iterdir() if p.is_file() and p.name != "MANIFEST.json"}
     assert kept["files"] == now
-    contract = (DOCK / "CONTRACT.md").read_text(encoding="utf-8")
-    assert f"Module version {kept['version']}." in contract or f"\n## Module {kept['version']}\n" in contract
+    assert f"Module version {kept['version']}." in (DOCK / "CONTRACT.md").read_text(encoding="utf-8")
     assert _agents().dock_problems() == []
 
 

@@ -611,3 +611,8 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - Kind: fix. Logged: v0.65.0 · 2026-12-10. Refers to the 23 translation tables, `backend/tests/test_dock_manifest.py`.
 - Start Antigravity (the Window menu and the Agent button's menu) was in no translation table, so it showed in English beside a translated Start Codex and Start Cursor; it is in all 23 now.
 - The shared-module checks follow the new versions: the finder 1.2.0 imports `ctypes` (standard library, for Windows short names), and the dock 2.3.0 contract names its version in its "## Module 2.3.0" section while its first line still says 2.2.1 (logged for the source module); the test accepts either.
+
+## The dock 2.3.0 contract names its version in its first line (0.65.0)
+
+- Kind: fix. Logged: v0.65.0 · 2026-12-10. Refers to `src/dock/CONTRACT.md`, `src/dock/MANIFEST.json`, `backend/tests/test_dock_manifest.py`.
+- The family corrected the module's contract (its first line said 2.2.1) and its manifest hash; both are copied again whole, and the manifest test is back to its strict check of "Module version 2.3.0." in the first line.

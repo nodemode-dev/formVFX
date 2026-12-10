@@ -2,7 +2,7 @@
   "module": "dock",
   "version": "2.3.0",
   "files": {
-    "CONTRACT.md": "4619e321e32b1dcf10c4044446cb795582914824c3464cb58077846716707afe",
+    "CONTRACT.md": "0869ef88a68e468774d29cef053b05b3ba44fb84909922a1579b4d5e867683fd",
     "adapter.ts": "a07816b37e3e7511c4f5eeda7648d35ef127cdb551cb9485fec6fa036b0a783e",
     "agents.ts": "0cac544d9b9c943bd502cbd5b3e11311e289a0de7a3dfd063c998bfed728732d",
     "chat.ts": "994878030b9fbff729734d34e2baa5b018e7d0b8555c24bfb7c98962c50446fa",
