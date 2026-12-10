@@ -69,7 +69,7 @@ export class HomeScreen {
     const keyingArt = '<svg viewBox="0 0 160 90" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="58" y="10" width="44" height="72" rx="7"/><rect x="63" y="18" width="34" height="54" rx="2" stroke-dasharray="4 3"/><circle cx="97" cy="18" r="6"/><path d="M97 8v4M97 24v4M87 18h4M103 18h4"/><path d="M30 70c8-14 16-22 28-26" stroke-linecap="round"/></svg>';
     const demos = DEMOS.map((dm) => `<button class="cv-home-demo" type="button" data-cmd="demo:${dm.id}" data-automation-id="home.demo.${dm.id}"><span class="cv-home-demo-art">${dm.picture ? `<img src="${dm.picture}" alt="" loading="lazy" width="160" height="90">` : keyingArt}</span><span class="cv-home-size-name">${dm.title}</span><span class="cv-home-size-meta">${dm.line}</span></button>`).join('');
     this.root.innerHTML = `<nav class="cv-home-nav" aria-label="Home">
-      <div class="cv-home-brand">formvfx <span>by nodemode.ai</span></div>
+      <div class="cv-home-brand"><img class="fx-mark" src="/formvfx-logo.png" width="26" height="26" alt="" draggable="false">FormVFX <span translate="no">by nodemode.ai</span></div>
       ${navItem('start', 'image', 'Start')}${navItem('recent', 'history', 'Recent')}${navItem('projects', 'folder', 'Projects')}
       <div class="cv-home-nav-sep"></div>
       <div class="cv-home-nav-title">Create</div>

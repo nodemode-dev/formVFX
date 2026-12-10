@@ -599,3 +599,9 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - AMOLED Black is now the family's true black: `--bg-tertiary` is `#000000` too (so the input surface is), and `:root[data-oled]` makes `--surface-raised` the node surface, so menus and raised panels are black and read by their borders.
 - Text on the accent: `applyTheme` and the boot script set `--text-on-accent` to black or white by contrast (`accentInk`, WCAG luminance); every button, chip, menu highlight and marker label on `--accent-color` already used it, except the dock drop marker's label and "Add as tab", which were fixed white. This app's `--accent-ink` already names the accent-tinted text colour, so the readable ink keeps the name `--text-on-accent`.
 - Paper, Mist, Sage and Blossom are named in all 23 tables; FORM-DARK is a name and stays as it is.
+
+## The Home side panel's header is the family's: mark, FormVFX, by nodemode.ai (0.65.0)
+
+- Kind: change. Logged: v0.65.0 · 2026-12-10. Refers to `src/ui/home.ts` (`HomeScreen`, the nav's brand line), `src/styles/shell.css` (`.cv-home-brand`).
+- The header follows FormDeck's `fd-home-brand`: the app's own mark (`/formvfx-logo.png`, the one the title bar and About use) at 26 px, the name FormVFX, then "by nodemode.ai" muted and marked `translate="no"`. The line keeps its 36 px height and 14 px gap, now centred with 10 px between the parts, so nothing below it moves; the image has its size in the markup, so it reserves its place before it loads.
+- About FormVFX already shows `Version ${VERSION}` from `src/version.ts`, which the release bump sets; unchanged.
