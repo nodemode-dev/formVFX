@@ -550,3 +550,10 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - Properties' Add Animator lists the font's own axes, then All Font Axes, each into a new animator (`fontAxisEntry`), in place of the generic Variable Font Axis row.
 - 61 labels of both dialogs, the font axes menus and Select Children are in all 23 translation tables. Unit-only strings (px, OCIO, HDR, 3D) stay as they are.
 - Checked in headless Chromium in English, German and Japanese: Project Settings keeps one size on all five tabs; anchor top left saved to the project opens Composition Settings at top left, and a 1920 by 1080 to 1280 by 720 resize from a script keeps a centred solid at 960, 540; Adaptive limit 200 reaches the composition. No console errors. `npm run build`.
+
+## The shared dock is module 2.3.0: Grok, Install buttons and Claude Code first (0.65.0)
+
+- Kind: change. Logged: v0.65.0 · 2026-12-10. Refers to `src/dock/` (all files copied whole from the family's 2.3.0), `setup/agents.py` (`DOCK`), `agents/manifest.json`, `backend/tests/test_dock_manifest.py`.
+- What the module adds: `grok` in `DOCK_AGENTS` after Antigravity with its own picture, an optional `install(kind, { cols, rows })` on the adapter that gives a missing program an Install button in More agents (`menu.install.[kind]`) and in Claude Code's not-installed note (`note.install`), one install at a time, the program opened when the install tab ends and it is now there, and Claude Code as the first tab when the dock opens with none and Chat was not the last one shown.
+- `DOCK` in `setup/agents.py` lists `grok` after `antigravity`; the manifest test expects 2.3.0. The adapter half (the kind, the status and the install call) is its own commit.
+- No translation was added: this app's language tables carry none of the module's sentences, so its words show in English, as before.
