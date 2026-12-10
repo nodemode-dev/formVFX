@@ -122,10 +122,11 @@ function channel(id: string): DockChannel {
 }
 
 interface TermInfo { id: string; title: string; kind?: string; alive?: boolean }
-const KINDS: (PtyKind | 'antigravity')[] = ['shell', 'claude', 'codex', 'cursor', 'antigravity'];
+export type MoreKind = 'antigravity' | 'grok';
+const KINDS: (PtyKind | MoreKind)[] = ['shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok'];
 type Told = DockProgramStatus & { finding?: string; said?: string };
 const told = (p: Told): DockProgramStatus => (p.finding !== undefined && p.finding !== 'runs' && typeof p.said === 'string' ? { ...p, note: p.said } : p);
-const record = (info: TermInfo): DockTerminal<'antigravity'> => ({ id: info.id, title: info.title, alive: info.alive !== false, kind: KINDS.find((k) => k === info.kind) ?? 'shell' });
+const record = (info: TermInfo): DockTerminal<MoreKind> => ({ id: info.id, title: info.title, alive: info.alive !== false, kind: KINDS.find((k) => k === info.kind) ?? 'shell' });
 
 const UNNAMED = new Set(['cli', 'terminal', 'agent']);
 const CHOICES: ConsentChoice[] = ['deny', 'once', 'always'];
@@ -159,7 +160,7 @@ export interface DockDeps {
   openSettings(): void;
 }
 
-export function formvfxDock(deps: DockDeps): DockAdapter<'antigravity'> {
+export function formvfxDock(deps: DockDeps): DockAdapter<MoreKind> {
   const client = deps.ctx.client;
   const waiting = new Set<string>();
   return {
@@ -182,7 +183,7 @@ export function formvfxDock(deps: DockDeps): DockAdapter<'antigravity'> {
     passKey: isDockKey,
     isDockChord: () => false,
     chordLabel: () => `${mod}+J`,
-    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity'] }),
+    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok'] }),
     classes: { iconButton: 'cv-icon-btn', button: 'cv-btn', primaryButton: 'cv-btn-primary', input: 'cv-input', select: 'cv-input fx-select', note: 'cv-note' },
     t: (_key, english) => english,
     onTheme: (handler) => document.addEventListener('nm:ui-settings-changed', handler),
@@ -223,7 +224,7 @@ export function formvfxDock(deps: DockDeps): DockAdapter<'antigravity'> {
     },
     agentStatus: async () => {
       const now = await call<Record<string, Told>>('/api/terminal/agents');
-      return Object.fromEntries(Object.entries(now).map(([kind, p]) => [kind, told(p)])) as DockAgentStatus<'antigravity'>;
+      return Object.fromEntries(Object.entries(now).map(([kind, p]) => [kind, told(p)])) as DockAgentStatus<MoreKind>;
     },
     chat: {
       pane: (host): DockOwnChat => {

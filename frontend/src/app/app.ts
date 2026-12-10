@@ -44,7 +44,7 @@ import { FormExtHost } from '../formext/host';
 import { ExtensionsPanel } from '../panels/extensions';
 import { ShortcutEditor } from '../ui/shortcut-editor';
 import { Dock as TermDock } from '../dock/dock';
-import { formvfxDock, isDockKey } from '../dock-adapter';
+import { formvfxDock, isDockKey, type MoreKind } from '../dock-adapter';
 import { LearnCoach } from '../ui/learn';
 import { TemplateGallery } from '../ui/templates';
 import { applyTheme, DEFAULT_ACCENT, DEFAULT_INTENSITY, DEFAULT_THEME, saveChoice } from '../ui/themes';
@@ -104,7 +104,7 @@ class App {
   private palette!: Palette;
   private viewer!: ViewerPanel;
   private timeline!: TimelinePanel;
-  private tdock!: TermDock<'antigravity'>;
+  private tdock!: TermDock<MoreKind>;
   private effects!: EffectsPresetsPanel;
   private home!: HomeScreen;
   private status!: HTMLElement;
@@ -149,6 +149,7 @@ class App {
           { label: 'Start Codex', run: () => void this.tdock.program('codex') },
           { label: 'Start Cursor', run: () => void this.tdock.program('cursor') },
           { label: 'Start Antigravity', run: () => void this.tdock.program('antigravity') },
+          { label: 'Start Grok', run: () => void this.tdock.program('grok') },
           { label: 'Agents', run: () => this.dock.show('agents') },
           { label: 'Live Link', run: () => this.dock.show('dynamicLink') },
           { label: 'Generate with Comfy', run: () => this.dock.show('comfy') },
@@ -331,6 +332,7 @@ class App {
             { label: 'Start Codex', run: () => void this.tdock.program('codex') },
             { label: 'Start Cursor', run: () => void this.tdock.program('cursor') },
             { label: 'Start Antigravity', run: () => void this.tdock.program('antigravity') },
+            { label: 'Start Grok', run: () => void this.tdock.program('grok') },
             '-',
             { label: 'Agent Workspace Layout', run: () => this.workspace('Agent') },
             { label: 'Agent Activity and Setup', run: () => this.dock.show('agents') },

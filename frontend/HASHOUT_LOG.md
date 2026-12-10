@@ -557,3 +557,9 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - What the module adds: `grok` in `DOCK_AGENTS` after Antigravity with its own picture, an optional `install(kind, { cols, rows })` on the adapter that gives a missing program an Install button in More agents (`menu.install.[kind]`) and in Claude Code's not-installed note (`note.install`), one install at a time, the program opened when the install tab ends and it is now there, and Claude Code as the first tab when the dock opens with none and Chat was not the last one shown.
 - `DOCK` in `setup/agents.py` lists `grok` after `antigravity`; the manifest test expects 2.3.0. The adapter half (the kind, the status and the install call) is its own commit.
 - No translation was added: this app's language tables carry none of the module's sentences, so its words show in English, as before.
+
+## Grok in the dock and the Window menu (0.65.0)
+
+- Kind: feature. Logged: v0.65.0 · 2026-12-10. Refers to `src/dock-adapter.ts` (`MoreKind`, `KINDS`, `tabs`, `agentStatus`), `src/app/app.ts` (Window menu, the Agent button's menu), `src/panels/agents.ts`, the 23 translation tables.
+- The adapter's extra kinds are `MoreKind` ('antigravity' | 'grok'); `grok` is in `tabs().builtin` after Antigravity, so the module's More agents row lists it and `agentStatus()` passes the engine's `grok` answer through.
+- Start Grok sits after Start Antigravity in the Window menu and the Agent button's menu; the Agents panel's note names five programs. Both strings are in all 23 tables (the note's key changed, so each table's entry was renamed and its list extended in that language).

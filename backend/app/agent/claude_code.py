@@ -28,7 +28,7 @@ INSTALL = "Claude Code is not installed on this computer. Install it from https:
 
 
 OTHERWISE = ""
-OVERRIDES = {"claude": ("FORMVFX_CLAUDE_BIN",), "codex": ("FORMVFX_CODEX_BIN",), "cursor": ("FORMVFX_CURSOR_BIN",), "antigravity": ("FORMVFX_ANTIGRAVITY_BIN",)}
+OVERRIDES = {"claude": ("FORMVFX_CLAUDE_BIN",), "codex": ("FORMVFX_CODEX_BIN",), "cursor": ("FORMVFX_CURSOR_BIN",), "antigravity": ("FORMVFX_ANTIGRAVITY_BIN",), "grok": ("FORMVFX_GROK_BIN",)}
 
 
 class NotInstalled(RuntimeError):

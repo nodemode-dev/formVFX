@@ -13,6 +13,7 @@ INSTALL = {
     "codex": "npm install -g @openai/codex",
     "cursor": "curl https://cursor.com/install -fsS | bash",
     "antigravity": agent_lookup.install("antigravity"),
+    "grok": agent_lookup.install("grok"),
 }
 _cache: dict = {"at": 0.0, "value": None}
 

@@ -22,10 +22,10 @@ from . import claude_code, consent, workspace
 
 POSIX = os.name == "posix"
 SCROLLBACK = 256 * 1024
-AGENTS = {"claude": "claude", "codex": "codex", "cursor": "cursor-agent", "antigravity": "agy"}
-TITLES = {"claude": "Claude Code", "codex": "Codex", "cursor": "Cursor", "antigravity": "Antigravity"}
-TAB_FILE = (".agents", "mcp_config.json")
-TAB_ROOT = ("agent-tabs", "antigravity")
+AGENTS = {"claude": "claude", "codex": "codex", "cursor": "cursor-agent", "antigravity": "agy", "grok": "grok"}
+TITLES = {"claude": "Claude Code", "codex": "Codex", "cursor": "Cursor", "antigravity": "Antigravity", "grok": "Grok"}
+TAB_FILES = {"antigravity": (".agents", "mcp_config.json"), "grok": (".mcp.json",)}
+TAB_ROOT = "agent-tabs"
 TAB_GUIDE = "AGENTS.md"
 TAB_HEADER = "x-formvfx-agent-token"
 
@@ -406,24 +406,24 @@ def find_agent(binary: str) -> str | None:
     return claude_code.located(kind).path if kind else None
 
 
-def tab_folder(guide: Path) -> Path:
-    folder = config.data_dir().joinpath(*TAB_ROOT, os.urandom(6).hex())
+def tab_folder(guide: Path, kind: str = "antigravity") -> Path:
+    folder = config.data_dir().joinpath(TAB_ROOT, kind, os.urandom(6).hex())
     folder.mkdir(parents=True)
     with contextlib.suppress(OSError):
         (folder / TAB_GUIDE).write_bytes(guide.read_bytes())
     return folder
 
 
-def drop_tab_folder(folder: Path, token: str, guide: Path) -> None:
-    remove_tab_entry(folder, token)
-    path = folder.joinpath(*TAB_FILE)
+def drop_tab_folder(folder: Path, token: str, guide: Path, kind: str = "antigravity") -> None:
+    remove_tab_entry(folder, token, kind)
+    path = folder.joinpath(*TAB_FILES[kind])
     with contextlib.suppress(OSError, ValueError):
         if _tab_servers(path) == {"mcpServers": {}}:
             path.unlink()
     with contextlib.suppress(OSError):
         if (folder / TAB_GUIDE).read_bytes() == guide.read_bytes():
             (folder / TAB_GUIDE).unlink()
-    for emptied in (path.parent, folder):
+    for emptied in dict.fromkeys((path.parent, folder)):
         with contextlib.suppress(OSError):
             emptied.rmdir()
 
@@ -446,16 +446,18 @@ def _tab_replace(path: Path, data: dict) -> None:
     os.replace(part, path)
 
 
-def write_tab_entry(folder: Path, base_url: str, token: str) -> None:
-    path = folder.joinpath(*TAB_FILE)
+def write_tab_entry(folder: Path, base_url: str, token: str, kind: str = "antigravity") -> None:
+    path = folder.joinpath(*TAB_FILES[kind])
     data = _tab_servers(path)
-    entry = {"serverUrl": base_url.rstrip("/") + "/mcp", "headers": {TAB_HEADER: token, "x-formvfx-source": "mcp:Antigravity in formvfx"}}
+    headers = {TAB_HEADER: token, "x-formvfx-source": f"mcp:{TITLES[kind]} in formvfx"}
+    url = base_url.rstrip("/") + "/mcp"
+    entry = {"type": "http", "url": url, "headers": headers} if kind == "grok" else {"serverUrl": url, "headers": headers}
     data.setdefault("mcpServers", {})[claude_code.TAB_ENTRY] = entry
     _tab_replace(path, data)
 
 
-def remove_tab_entry(folder: Path, token: str) -> None:
-    path = folder.joinpath(*TAB_FILE)
+def remove_tab_entry(folder: Path, token: str, kind: str = "antigravity") -> None:
+    path = folder.joinpath(*TAB_FILES[kind])
     try:
         data = _tab_servers(path)
         entry = data.get("mcpServers", {}).get(claude_code.TAB_ENTRY)
@@ -482,18 +484,18 @@ def open_agent(kind: str, base_url: str, cols: int, rows: int) -> Session:
     guide = workspace.root() / TAB_GUIDE
     folder = None
     try:
-        if kind == "antigravity":
-            folder = tab_folder(guide)
-            write_tab_entry(folder, base_url, agent)
+        if kind in TAB_FILES:
+            folder = tab_folder(guide, kind)
+            write_tab_entry(folder, base_url, agent, kind)
         session = open_session(kind, argv, env, cols, rows, cwd=str(folder) if folder else None)
     except BaseException:
         consent.revoke(agent)
         if folder is not None:
-            drop_tab_folder(folder, agent, guide)
+            drop_tab_folder(folder, agent, guide, kind)
         raise
     session.on_close.append(lambda: consent.revoke(agent))
     if folder is not None:
-        session.on_close.append(lambda: drop_tab_folder(folder, agent, guide))
+        session.on_close.append(lambda: drop_tab_folder(folder, agent, guide, kind))
     return session
 
 

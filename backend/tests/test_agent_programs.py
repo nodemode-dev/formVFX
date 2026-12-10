@@ -41,7 +41,7 @@ def stand_ins(tmp_path, monkeypatch):
 @pytest.mark.skipif(os.name == "nt", reason="the stand-ins are shell scripts")
 def test_one_call_says_which_agent_programs_are_found(client, programs, stand_ins):
     found = client.get("/api/terminal/agents").json()
-    assert set(found) == {"claude", "codex", "cursor", "antigravity"}
+    assert set(found) == {"claude", "codex", "cursor", "antigravity", "grok"}
     where = str(stand_ins / "claude")
     assert found["claude"] == {"installed": True, "version": "9.9.9", "signedIn": True, "install": programs.INSTALL["claude"],
                                "path": where, "program": "claude", "title": "Claude Code", "finding": "runs", "how": "path",
