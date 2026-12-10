@@ -16,7 +16,7 @@
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-Vite-3178c6?style=flat-square&logo=typescript&logoColor=white">
   <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-native-2f7bf5?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: released" src="https://img.shields.io/badge/status-released-d69e2e?style=flat-square">
+  <img alt="Status: Live - v0.65.0" src="https://img.shields.io/badge/status-Live%20--%20v0.65.0-2ea043?style=flat-square">
 </p>
 
 <p align="center">
@@ -48,7 +48,7 @@
     <td width="25%" valign="top"><h3>Its own engine</h3>A compositing engine written in Rust, rendering on the GPU through wgpu or on the CPU, whichever is faster for the comp.</td>
     <td width="25%" valign="top"><h3>Plug-ins that load</h3>Loads OpenFX plug-ins and sandboxed WebAssembly effect plug-ins, with their on-screen handles in the viewer.</td>
     <td width="25%" valign="top"><h3>Templates open</h3>Opens <code>.mogrt</code> templates and <code>.aep</code> projects, and keeps its own <code>.fvxproj</code> projects.</td>
-    <td width="25%" valign="top"><h3>Agent-ready</h3>The same commands from the interface, the command line and an MCP server, so Claude Code, Codex, Cursor and Antigravity can drive every tool.</td>
+    <td width="25%" valign="top"><h3>Agent-ready</h3>The same commands from the interface, the command line and an MCP server, so Claude Code, Codex, Cursor, Antigravity and Grok can drive every tool.</td>
   </tr>
 </table>
 
@@ -85,13 +85,13 @@
 
 ## Built for agents
 
-Claude Code starts inside the app already connected, and the command line and MCP server reach the same commands as the interface. Outside agents and the command line ask once in the app window before they change anything.
+Claude Code starts inside the app already connected, Codex, Cursor, Antigravity and Grok start beside it in the terminal dock, and a program that is not on your computer has an Install button that runs its maker's installer. The command line and MCP server reach the same commands as the interface. Outside agents and the command line ask once in the app window before they change anything.
 
 ```sh
 ./formvfx state                 # the open project, active comp, selection and time
 ./formvfx exec comp.list        # list the compositions
 ./formvfx render --wait         # render the Render Queue and poll until it is done
-./formvfx mcp                   # MCP server on stdio for Claude Code, Codex, Cursor and Antigravity
+./formvfx mcp                   # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity and Grok
 ```
 
 `.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo. See [`AGENTS.md`](AGENTS.md).
@@ -149,7 +149,7 @@ cd formvfx
 On Windows use `formvfx.bat install` then `formvfx.bat`. The interface is on port 5250 and the engine on 8250; `FORMVFX_GPU=0` keeps rendering on the CPU.
 
 > [!IMPORTANT]
-> **Status:** released. FormVFX is built and bundled for macOS, Windows and Linux and has been tested on all three. [`docs/PARITY.md`](docs/PARITY.md) lists where FormVFX trails the reference compositor and what it does not do yet.
+> **Status:** live. FormVFX is built and released for macOS, Windows and Linux. [`docs/PARITY.md`](docs/PARITY.md) lists where FormVFX trails the reference compositor and what it does not do yet.
 
 **Contributing:** branch from `main`, keep changes to source here, and leave packaging and releases to FormCompiler. See [`.docs/BRANCHING.md`](.docs/BRANCHING.md) and [`AGENTS.md`](AGENTS.md).
 
