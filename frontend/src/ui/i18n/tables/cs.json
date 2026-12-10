@@ -1839,6 +1839,8 @@
 "Install Cursor": "Nainstalovat Cursor",
 "Install Antigravity": "Nainstalovat Antigravity",
 "Install Grok": "Nainstalovat Grok",
+"FormVFX was added to your applications menu. You can remove it now or turn this off at any time in Settings.": "FormVFX byl přidán do nabídky aplikací. Můžete ho hned odebrat nebo tuto funkci kdykoli vypnout v Nastavení.",
+"Add to the applications menu (AppImage)": "Přidat do nabídky aplikací (AppImage)",
 "Start Cursor's agent here": "Spustit agenta Cursor zde",
 "Start Frequency": "Počáteční frekvence",
 "Start Opacity": "Počáteční neprůhlednost",

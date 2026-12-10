@@ -1839,6 +1839,8 @@
 "Install Cursor": "Asenna Cursor",
 "Install Antigravity": "Asenna Antigravity",
 "Install Grok": "Asenna Grok",
+"FormVFX was added to your applications menu. You can remove it now or turn this off at any time in Settings.": "FormVFX lisättiin sovellusvalikkoosi. Voit poistaa sen nyt tai poistaa tämän käytöstä milloin tahansa asetuksista.",
+"Add to the applications menu (AppImage)": "Lisää sovellusvalikkoon (AppImage)",
 "Start Cursor's agent here": "Käynnistä Cursorin agentti tässä",
 "Start Frequency": "Aloitustaajuus",
 "Start Opacity": "Aloituspeittävyys",

@@ -1839,6 +1839,8 @@
 "Install Cursor": "Instalar o Cursor",
 "Install Antigravity": "Instalar o Antigravity",
 "Install Grok": "Instalar o Grok",
+"FormVFX was added to your applications menu. You can remove it now or turn this off at any time in Settings.": "O FormVFX foi adicionado ao menu de aplicativos. Você pode removê-lo agora ou desativar isso a qualquer momento em Configurações.",
+"Add to the applications menu (AppImage)": "Adicionar ao menu de aplicativos (AppImage)",
 "Start Cursor's agent here": "Iniciar o agente do Cursor aqui",
 "Start Frequency": "Frequência inicial",
 "Start Opacity": "Opacidade inicial",

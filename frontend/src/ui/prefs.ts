@@ -1,6 +1,7 @@
 import type { Ctx } from '../app/ctx';
 import { setPrefValue } from '../engine/pref-values';
 import { confirmAction, Dialog } from './dialogs';
+import { entryKnown, setEntry } from './desktop-entry';
 import { el, escapeHtml, q, setChecked, setClass, setHidden, setText, setValue } from './dom';
 import { homePref, setHomePref } from './home';
 import { icon } from './icons';
@@ -437,6 +438,15 @@ export class Preferences {
     };
     homeRow('autoShowHome', 'Show the Home screen at launch');
     homeRow('homeOnLastClose', 'Show the Home screen when the last project closes');
+    const entry = entryKnown();
+    if (entry?.appimage) {
+      const row = el<HTMLLabelElement>('<label class="fx-prefs-row"><span class="fx-prefs-label">Add to the applications menu (AppImage)</span><span class="fx-prefs-ctl"><input type="checkbox" class="fx-check" data-automation-id="preferences.desktopEntry"></span></label>');
+      const box = q<HTMLInputElement>(row, 'input');
+      box.checked = entry.enabled;
+      box.addEventListener('change', () => void setEntry(box.checked).then((s) => setChecked(box, s?.enabled ?? box.checked)));
+      syncs.push(() => setChecked(box, entryKnown()?.enabled ?? box.checked));
+      rows.appendChild(row);
+    }
     const reset = this.groupEl('Reset');
     const btn = el<HTMLButtonElement>('<button class="cv-btn cv-btn-danger fx-prefs-reset" type="button" data-automation-id="preferences.resetAll">Reset All Preferences...</button>');
     q(reset, '.fx-prefs-rows').append(btn, el('<p class="fx-note fx-prefs-note">Clears the theme, language, panel layout, Home choices and every other setting this window keeps. Settings held by the engine and your projects are not touched.</p>'));

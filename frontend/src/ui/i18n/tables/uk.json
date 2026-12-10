@@ -1839,6 +1839,8 @@
 "Install Cursor": "Встановити Cursor",
 "Install Antigravity": "Встановити Antigravity",
 "Install Grok": "Встановити Grok",
+"FormVFX was added to your applications menu. You can remove it now or turn this off at any time in Settings.": "FormVFX додано до меню застосунків. Ви можете вилучити його зараз або будь-коли вимкнути це в налаштуваннях.",
+"Add to the applications menu (AppImage)": "Додати до меню застосунків (AppImage)",
 "Start Cursor's agent here": "Запустити агента Cursor тут",
 "Start Frequency": "Початкова частота",
 "Start Opacity": "Початкова непрозорість",

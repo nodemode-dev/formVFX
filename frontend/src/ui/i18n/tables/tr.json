@@ -1839,6 +1839,8 @@
 "Install Cursor": "Cursor'ı Yükle",
 "Install Antigravity": "Antigravity'yi Yükle",
 "Install Grok": "Grok'u Yükle",
+"FormVFX was added to your applications menu. You can remove it now or turn this off at any time in Settings.": "FormVFX uygulamalar menünüze eklendi. Şimdi kaldırabilir veya bunu istediğiniz zaman Ayarlar'dan kapatabilirsiniz.",
+"Add to the applications menu (AppImage)": "Uygulamalar menüsüne ekle (AppImage)",
 "Start Cursor's agent here": "Cursor'ın ajanını burada başlat",
 "Start Frequency": "Başlangıç Frekansı",
 "Start Opacity": "Başlangıç Opaklığı",

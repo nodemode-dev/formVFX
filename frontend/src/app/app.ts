@@ -49,6 +49,7 @@ import { LearnCoach } from '../ui/learn';
 import { TemplateGallery } from '../ui/templates';
 import { applyTheme, DEFAULT_ACCENT, DEFAULT_INTENSITY, DEFAULT_THEME, saveChoice } from '../ui/themes';
 import { toast } from '../ui/toast';
+import { announceEntry } from '../ui/desktop-entry';
 import { ctx, type ToolId } from './ctx';
 
 const TOOL_GROUPS: Array<{ key: string; tools: Array<[ToolId, string, string]> }> = [
@@ -516,6 +517,7 @@ class App {
       if (this.extended && !this.extended.closed) this.viewerChannel.postMessage({ comp: ctx.store.comp?.id ?? null, time: t });
     });
     ctx.client.events.on('toast', (ev) => toast(String(ev.message), ev.error ? 'error' : 'info'));
+    void announceEntry();
     ctx.client.events.on('openUrl', (ev) => window.open(String(ev.url), '_blank'));
     ctx.client.events.on('uiRequest', (ev) => this.uiRequest(ev));
     ctx.client.events.on('uiAction', (ev) => {

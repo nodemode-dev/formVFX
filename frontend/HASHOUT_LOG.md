@@ -569,3 +569,10 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - Kind: feature. Logged: v0.65.0 · 2026-12-10. Refers to `src/dock-adapter.ts` (`install`), `src/app/app.ts` (`INSTALLS`, the palette's extra entries), the 23 translation tables.
 - The adapter's `install(kind, { cols, rows })` posts to `/api/terminal/install` and returns the tab's record, so dock module 2.3.0 shows Install buttons in More agents and in Claude Code's not-installed note, and opens the program when its install tab ends.
 - The command palette lists Install Claude Code, Install Codex, Install Cursor, Install Antigravity and Install Grok (`agents.install.<kind>`), which call the dock's `install`. The five labels are in all 23 tables.
+
+## The applications menu notice and its setting (0.65.0)
+
+- Kind: feature. Logged: v0.65.0 · 2026-12-10. Refers to `src/ui/desktop-entry.ts` (new: `announceEntry`, `entryKnown`, `setEntry`), `src/ui/toast.ts` (`toast` takes an action), `src/styles/panels.css` (`.cv-toast.has-action`, `.cv-toast-act`), `src/ui/prefs.ts` (`fillGeneral`), `src/app/app.ts`, the 23 translation tables.
+- On start in the desktop app the window asks `desktop_entry_status` once. When the outcome is `added` (the first start of an AppImage) it shows one notice through the app's own toast: the sentence and a Remove button that calls `desktop_entry_set(false)`. A toast with an action stays 12 s; its text sits in its own span so a repeat of the same notice is still recognised and not stacked.
+- Preferences, General, Home gets "Add to the applications menu (AppImage)" only when the status says the window runs from an AppImage. The row is built with the dialog from the status read at start, so it never appears under an open dialog.
+- Both sentences are in all 23 tables; Remove already was.
