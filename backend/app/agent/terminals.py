@@ -8,6 +8,7 @@ import json
 import os
 import queue
 import select
+import shutil
 import signal
 import struct
 import subprocess
@@ -39,7 +40,10 @@ def login_shell() -> list[str]:
     if POSIX:
         shell = os.environ.get("SHELL") or ("/bin/zsh" if os.path.exists("/bin/zsh") else "/bin/bash")
         return [shell, "-l"] if os.path.basename(shell) in ("bash", "zsh") else [shell]
-    return [os.environ.get("COMSPEC", "cmd.exe")]
+    comspec = os.environ.get("COMSPEC", "").strip().strip('"')
+    if comspec and os.path.isfile(comspec):
+        return [comspec]
+    return [shutil.which("cmd.exe") or shutil.which("pwsh.exe") or shutil.which("powershell.exe") or "cmd.exe"]
 
 
 def environment(base_url: str) -> dict:
