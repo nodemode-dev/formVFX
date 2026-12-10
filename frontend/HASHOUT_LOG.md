@@ -605,3 +605,9 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - Kind: change. Logged: v0.65.0 · 2026-12-10. Refers to `src/ui/home.ts` (`HomeScreen`, the nav's brand line), `src/styles/shell.css` (`.cv-home-brand`).
 - The header follows FormDeck's `fd-home-brand`: the app's own mark (`/formvfx-logo.png`, the one the title bar and About use) at 26 px, the name FormVFX, then "by nodemode.ai" muted and marked `translate="no"`. The line keeps its 36 px height and 14 px gap, now centred with 10 px between the parts, so nothing below it moves; the image has its size in the markup, so it reserves its place before it loads.
 - About FormVFX already shows `Version ${VERSION}` from `src/version.ts`, which the release bump sets; unchanged.
+
+## Fixes in 0.65.0
+
+- Kind: fix. Logged: v0.65.0 · 2026-12-10. Refers to the 23 translation tables, `backend/tests/test_dock_manifest.py`.
+- Start Antigravity (the Window menu and the Agent button's menu) was in no translation table, so it showed in English beside a translated Start Codex and Start Cursor; it is in all 23 now.
+- The shared-module checks follow the new versions: the finder 1.2.0 imports `ctypes` (standard library, for Windows short names), and the dock 2.3.0 contract names its version in its "## Module 2.3.0" section while its first line still says 2.2.1 (logged for the source module); the test accepts either.
