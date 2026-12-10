@@ -119,7 +119,7 @@ def send(base_url: str, text: str, context: str | None = None, note: str | None 
     prompt = f"{shown}\n\n[formvfx context: {ctx}]" if ctx else shown
     agent, mcp_file = claude_code.issue(base_url)
     try:
-        argv = claude_code.headless(mcp_file, prompt, STATE["session"], NOTE)
+        argv = claude_code.headless_launch(mcp_file, agent, workspace.ensure(), prompt, STATE["session"], NOTE)
         label = (note or "").strip()
         user = {"role": "user", "text": shown, "note": label}
         reply: dict[str, Any] = {"role": "assistant", "parts": [], "error": "", "meta": {}}

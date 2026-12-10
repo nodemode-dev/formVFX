@@ -28,6 +28,7 @@ TAB_FILES = {"antigravity": (".agents", "mcp_config.json"), "grok": (".mcp.json"
 TAB_ROOT = "agent-tabs"
 TAB_GUIDE = "AGENTS.md"
 TAB_HEADER = "x-formvfx-agent-token"
+PASTE = ("\x1b[200~", "\x1b[201~")
 
 
 class NotInstalled(RuntimeError):
@@ -388,9 +389,10 @@ def open_claude(base_url: str, prompt: str | None, resume: str | None, cols: int
             return running
     agent, mcp_file = claude_code.issue(base_url)
     try:
-        argv = claude_code.argv(mcp_file, prompt, resume)
+        folder = workspace.ensure()
+        argv, later = claude_code.launch(mcp_file, agent, folder, prompt, resume)
         env = claude_code.child_env(environment(base_url), claude_code.cli())
-        session = open_session("claude", argv, env, cols, rows, "Claude Code (from Chat)" if resume else None)
+        session = open_session("claude", argv, env, cols, rows, "Claude Code (from Chat)" if resume else None, str(folder))
     except claude_code.NotInstalled as e:
         claude_code.revoke(agent)
         raise NotInstalled(str(e)) from e
@@ -398,7 +400,24 @@ def open_claude(base_url: str, prompt: str | None, resume: str | None, cols: int
         claude_code.revoke(agent)
         raise
     session.on_close.append(lambda: claude_code.revoke(agent))
+    if later:
+        type_when_ready(session, later)
     return session
+
+
+def type_when_ready(session: Session, text: str, limit: float = 45.0) -> None:
+    def wait() -> None:
+        started, seen, still = time.monotonic(), "", 0.0
+        while session.alive and time.monotonic() - started < limit:
+            time.sleep(0.3)
+            now = session.snapshot()[0][-2000:]
+            still = still + 0.3 if now and now == seen else 0.0
+            seen = now
+            if still >= 1.5:
+                feed(session, PASTE[0] + text + PASTE[1])
+                return
+
+    threading.Thread(target=wait, name=f"first-message-{session.id}", daemon=True).start()
 
 
 def find_agent(binary: str) -> str | None:
