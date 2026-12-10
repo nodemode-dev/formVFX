@@ -196,9 +196,9 @@ def launch(mcp_file: str, token: str, folder: Path, prompt: str | None = None, r
     return argv(mcp_file, None, resume, note, path), prompt
 
 
-def headless(mcp_file: str, prompt: str, resume: str | None = None, note: str = NOTE, note_path: str | None = None, path: str | None = None) -> list[str]:
+def headless(mcp_file: str, resume: str | None = None, note: str = NOTE, note_path: str | None = None, path: str | None = None) -> list[str]:
     cmd = [
-        path or usable("claude"), "-p", prompt, "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+        path or usable("claude"), "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
         "--mcp-config", mcp_file, "--strict-mcp-config", "--allowedTools", "mcp__" + TAB_ENTRY, "ToolSearch", *_told(note_path, note),
     ]
     if resume:
@@ -206,12 +206,12 @@ def headless(mcp_file: str, prompt: str, resume: str | None = None, note: str = 
     return _wrap(cmd)
 
 
-def headless_launch(mcp_file: str, token: str, folder: Path, prompt: str, resume: str | None = None, note: str = NOTE) -> list[str]:
+def headless_launch(mcp_file: str, token: str, folder: Path, resume: str | None = None, note: str = NOTE) -> list[str]:
     path = usable("claude")
     try:
-        return headless(mcp_file, prompt, resume, note, path=path)
+        return headless(mcp_file, resume, note, path=path)
     except agent_lookup.CommandLineRefused:
         if not agent_lookup.windows():
             raise
     path, mcp_file, note_path = windows_words(path, mcp_file, token, folder, note)
-    return headless(mcp_file, prompt, resume, note, note_path, path)
+    return headless(mcp_file, resume, note, note_path, path)
