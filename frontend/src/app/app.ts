@@ -50,6 +50,7 @@ import { TemplateGallery } from '../ui/templates';
 import { applyTheme, DEFAULT_ACCENT, DEFAULT_INTENSITY, DEFAULT_THEME, saveChoice } from '../ui/themes';
 import { toast } from '../ui/toast';
 import { announceEntry } from '../ui/desktop-entry';
+import { scaleChord, zoomIn, zoomOut, zoomReset } from '../ui/ui-scale';
 import { ctx, type ToolId } from './ctx';
 
 const TOOL_GROUPS: Array<{ key: string; tools: Array<[ToolId, string, string]> }> = [
@@ -147,6 +148,13 @@ class App {
       workspace: () => this.dock.workspace,
       savedWorkspaces: () => this.dock.savedNames(),
       after: {
+        View: [
+          { label: 'Interface Size', children: [
+            { label: 'Zoom In', shortcut: 'Cmd+=', run: () => void zoomIn() },
+            { label: 'Zoom Out', shortcut: 'Cmd+-', run: () => void zoomOut() },
+            { label: 'Actual Size', shortcut: 'Cmd+0', run: () => void zoomReset() },
+          ] },
+        ],
         Window: [
           { label: 'Terminal', shortcut: 'Cmd+J', run: () => this.tdock.toggle() },
           { label: 'Start Claude Code', shortcut: 'Shift+Cmd+J', run: () => void this.tdock.claude() },
@@ -213,6 +221,7 @@ class App {
       ]),
       ...this.dock.panelIds().filter((id) => !id.startsWith('ext.')).map((id) => ({ id: `panel.${id}`, label: `Show ${this.dock.titleOf(id)}`, path: 'Window', keys: '', kind: 'panel' as const, run: () => this.dock.show(id) })),
       ...(['terminal', 'chat'] as const).map((id) => ({ id: `panel.${id}`, label: id === 'chat' ? 'Show Chat' : 'Show Terminal', path: 'Window', keys: '', kind: 'panel' as const, run: () => this.showPanel(id) })),
+      ...([['in', 'Zoom In', zoomIn], ['out', 'Zoom Out', zoomOut], ['actual', 'Actual Size', zoomReset]] as const).map(([id, label, run]) => ({ id: `ui.scale.${id}`, label, path: 'View / Interface Size', keys: '', kind: 'command' as const, run: () => void run() })),
       ...INSTALLS.map(([kind, label]) => ({ id: `agents.install.${kind}`, label, path: 'Window', keys: '', kind: 'command' as const, run: () => void this.tdock.install(kind) })),
     ];
     this.keys.handlers = {
@@ -238,6 +247,17 @@ class App {
         if (e.altKey) void this.tdock.show('chat');
         else if (e.shiftKey) void this.tdock.claude();
         else this.tdock.toggle();
+      },
+      true,
+    );
+    document.addEventListener(
+      'keydown',
+      (e) => {
+        const key = e.key === '+' ? '=' : e.key === '_' ? '-' : e.key;
+        if (!['=', '-', '0'].includes(key) || this.native?.owned.has(normalizeCombo(`Cmd+${key}`))) return;
+        if (!scaleChord(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
       },
       true,
     );

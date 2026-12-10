@@ -581,3 +581,11 @@ Living context for the interface. Code carries almost no comments; the reasoning
 
 - Kind: feature. Logged: v0.65.0 · 2026-12-10. Refers to `src/ui/ui-scale.ts` (new, the family's copy), `src/main.ts`.
 - `bootScale()` runs first in the entry, before any of the shell is built: in a browser it sets CSS `zoom` on the root from `formai.uiScale`; in the desktop app it does nothing, because the shell already zoomed the web view as the page loaded. `syncScale()` joins the start's other waits and copies the shell's saved value into local storage, so Zoom In and Zoom Out step from the real value.
+
+## Interface size in Preferences, the View menu, the palette and Ctrl or Cmd with + - 0 (0.65.0)
+
+- Kind: feature. Logged: v0.65.0 · 2026-12-10. Refers to `src/ui/prefs.ts` (`fillInterface`), `src/styles/vfx.css` (`.fx-prefs-scales`, `.fx-scale-chip`), `src/app/app.ts` (`after.View`, the palette's extra entries, a capture keydown listener), the 23 translation tables.
+- Preferences, Interface gets "Interface size": six chips (75, 90, 100, 110, 125, 150%) in one fixed six-column row, the current one marked, and Custom, a number from 50 to 200%. Both follow `formai:ui-scale`, so a change from the menu or the keys marks the chip and writes the number in place (the number is left alone while it has focus).
+- The View menu ends with an Interface Size submenu (Zoom In, Zoom Out, Actual Size), because the engine's View menu already has Zoom In and Zoom Out for the viewer on `.` and `,`. The palette lists the same three under View / Interface Size.
+- Ctrl or Cmd with `=` (or `+`), `-` and `0` go through `scaleChord` in a capture listener: no engine shortcut and no canvas zoom uses those keys (the viewer zooms on `.` and `,`, the timeline with Alt and the wheel), and a combo the macOS menu bar owns is left to it, as the dock key does. Steps are 10%.
+- "Interface size", "Interface Size" and "Actual Size" are in all 23 tables; Zoom In, Zoom Out and Custom already were.
