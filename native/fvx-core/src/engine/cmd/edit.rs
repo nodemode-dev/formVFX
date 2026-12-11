@@ -515,6 +515,8 @@ pub fn prefs_pages(e: &mut Engine, _: &Json) -> Res {
         json!({"note": format!("Plug-ins in {} load at every start. OpenFX bundles also load from {}.", crate::effects::plugin::folder().display(), searched.join(", "))}),
         json!({"key": "plugins.ofxFolders", "label": "More OpenFX Folders", "type": "text"}),
         json!({"note": format!("Separate folders with {}. They are searched at the next start, or now with Reload Plug-ins.", if cfg!(windows) { "a semicolon" } else { "a colon or a semicolon" })}),
+        json!({"key": "plugins.ofxLibraryFolders", "label": "Plug-in Library Folders", "type": "text"}),
+        json!({"note": "Where a bundle's own libraries are found when they are not inside it, for example the lib folder of the program a bundle was copied from. Folders beside the bundle and installed copies of that program are searched by themselves."}),
         json!({"button": "Reload Plug-ins", "command": "effect.plugins.reload", "params": {}}),
     ];
     Ok(json!([

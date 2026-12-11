@@ -647,9 +647,11 @@ impl FrameJob {
             return hit;
         }
         let started = std::time::Instant::now();
+        let failed = crate::effects::ofx::failed_renders();
         let out = self.render();
         if let Some(k) = &self.cache_key
             && started.elapsed().as_millis() >= 40
+            && crate::effects::ofx::failed_renders() == failed
         {
             crate::render::diskcache::put(k, out.0, out.1, &out.2);
         }

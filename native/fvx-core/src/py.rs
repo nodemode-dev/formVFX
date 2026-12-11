@@ -293,6 +293,16 @@ fn gpu_probe(py: Python<'_>) -> String {
     py.detach(crate::render::gpu::probe)
 }
 
+#[pyfunction]
+fn set_ofx_probe(cmd: Vec<String>) {
+    crate::effects::ofx::set_probe(cmd);
+}
+
+#[pyfunction]
+fn ofx_probe(py: Python<'_>, path: String, identifier: String) -> String {
+    py.detach(move || crate::effects::ofx::probe(&path, &identifier))
+}
+
 #[pymodule]
 fn fvx_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Engine>()?;
@@ -304,6 +314,8 @@ fn fvx_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(encode_png, m)?)?;
     m.add_function(wrap_pyfunction!(version, m)?)?;
     m.add_function(wrap_pyfunction!(gpu_probe, m)?)?;
+    m.add_function(wrap_pyfunction!(set_ofx_probe, m)?)?;
+    m.add_function(wrap_pyfunction!(ofx_probe, m)?)?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())
 }

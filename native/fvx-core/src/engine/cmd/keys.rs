@@ -1,7 +1,7 @@
 use serde_json::{Value as Json, json};
 
 use crate::engine::{Engine, KeyRef, Res, pb, pf, ps};
-use crate::model::key::{EASY_INFLUENCE, Ease, Interp, ease_dims, same_time, sort};
+use crate::model::key::{EASY_INFLUENCE, EaseDir, EaseKind, Ease, Easing, Interp, Tangent, ease_dims, same_time, sort};
 use crate::model::{Prop, Value};
 
 fn resolve_key(e: &Engine, k: &Json) -> Result<KeyRef, String> {
@@ -94,6 +94,10 @@ fn easy(e: &mut Engine, inn: bool, out: bool) -> Res {
         let k = &mut pr.keys[i];
         let ez = vec![Ease { speed: 0.0, influence: EASY_INFLUENCE }; dims];
         k.auto_bezier = false;
+        k.tangent = Tangent::Manual;
+        if out {
+            k.easing = None;
+        }
         if inn {
             k.in_interp = Interp::Bezier;
             k.in_ease = ez.clone();
@@ -129,17 +133,40 @@ pub fn interpolation(e: &mut Engine, p: &Json) -> Res {
     let out = ps(p, "out").and_then(Interp::parse);
     let spatial = ps(p, "spatial").map(str::to_ascii_lowercase);
     let roving = pb(p, "roving");
+    if let Some(b) = &both
+        && Interp::parse(b).is_none()
+    {
+        return Err(format!("unknown interpolation {b}: linear, bezier, continuousBezier, autoBezier, catmullRom, cubic, horizontal, broken, custom or hold"));
+    }
+    let custom = [pf(p, "inSpeed"), pf(p, "inInfluence"), pf(p, "outSpeed"), pf(p, "outInfluence")];
     let n = for_selected(e, |pr, i| {
         let spatial_prop = pr.spatial;
+        let d = ease_dims(&pr.keys[i].value, spatial_prop);
+        let cur_in: Vec<Ease> = (0..d).map(|x| crate::model::key::side_ease(&pr.keys, i, x, spatial_prop, false).unwrap_or_default()).collect();
+        let cur_out: Vec<Ease> = (0..d).map(|x| crate::model::key::side_ease(&pr.keys, i, x, spatial_prop, true).unwrap_or_default()).collect();
         let k = &mut pr.keys[i];
         if let Some(b) = &both {
             let it = Interp::parse(b).unwrap_or(Interp::Linear);
             k.in_interp = it;
             k.out_interp = it;
+            k.easing = None;
             k.auto_bezier = b == "autobezier" || b == "auto";
-            k.continuous = b == "continuousbezier" || k.auto_bezier;
-            if it == Interp::Bezier && !k.auto_bezier && k.in_ease.is_empty() {
-                let d = ease_dims(&k.value, spatial_prop);
+            k.tangent = match b.as_str() {
+                "catmullrom" => Tangent::CatmullRom,
+                "cubic" => Tangent::Cubic,
+                "horizontal" => Tangent::Horizontal,
+                _ => Tangent::Manual,
+            };
+            k.continuous = matches!(b.as_str(), "continuousbezier" | "catmullrom" | "cubic" | "horizontal") || k.auto_bezier;
+            if matches!(b.as_str(), "broken" | "custom") {
+                k.in_ease = cur_in.clone();
+                k.out_ease = cur_out.clone();
+                if b == "custom" {
+                    let set = |list: &mut Vec<Ease>, s: Option<f64>, f: Option<f64>| list.iter_mut().for_each(|x| *x = Ease { speed: s.unwrap_or(x.speed), influence: f.map(|v| v.clamp(0.1, 100.0)).unwrap_or(x.influence) });
+                    set(&mut k.in_ease, custom[0], custom[1]);
+                    set(&mut k.out_ease, custom[2], custom[3]);
+                }
+            } else if it == Interp::Bezier && !k.auto_bezier && k.in_ease.is_empty() {
                 k.in_ease = vec![Ease::default(); d];
                 k.out_ease = vec![Ease::default(); d];
             }
@@ -149,6 +176,7 @@ pub fn interpolation(e: &mut Engine, p: &Json) -> Res {
         }
         if let Some(x) = out {
             k.out_interp = x;
+            k.easing = None;
         }
         if let Some(s) = &spatial {
             k.spatial_auto = s == "autobezier" || s == "auto";
@@ -196,6 +224,10 @@ pub fn velocity(e: &mut Engine, p: &Json) -> Res {
         let dims = ease_dims(&pr.keys[i].value, pr.spatial);
         let k = &mut pr.keys[i];
         k.auto_bezier = false;
+        k.tangent = Tangent::Manual;
+        if os.is_some() || oi.is_some() {
+            k.easing = None;
+        }
         if is.is_some() || ii.is_some() {
             k.in_interp = Interp::Bezier;
             let cur = k.in_ease.first().copied().unwrap_or_default();
@@ -323,14 +355,18 @@ pub fn set_ease(e: &mut Engine, p: &Json) -> Res {
     let spatial = pr.spatial;
     let i = pr.keys.iter().position(|k| same_time(k.time, r.time)).ok_or("no keyframe")?;
     let dims = ease_dims(&pr.keys[i].value, spatial);
-    let auto = pr.keys[i].auto_bezier;
+    let auto = pr.keys[i].auto_bezier || !pr.keys[i].tangent.is_manual();
     let cur_in: Vec<Ease> = (0..dims).map(|d| crate::model::key::side_ease(&pr.keys, i, d, spatial, false).unwrap_or_default()).collect();
     let cur_out: Vec<Ease> = (0..dims).map(|d| crate::model::key::side_ease(&pr.keys, i, d, spatial, true).unwrap_or_default()).collect();
     let k = &mut pr.keys[i];
     if auto {
         k.auto_bezier = false;
+        k.tangent = Tangent::Manual;
         k.in_ease = cur_in.clone();
         k.out_ease = cur_out.clone();
+    }
+    if side_out {
+        k.easing = None;
     }
     let current = if side_out { cur_out } else { cur_in };
     let list = if side_out { &mut k.out_ease } else { &mut k.in_ease };
@@ -383,4 +419,100 @@ pub fn set_spatial(e: &mut Engine, p: &Json) -> Res {
     k.spatial_out = to.unwrap_or(co);
     e.set_label("Move Tangent");
     Ok(json!({"ok": true}))
+}
+
+pub fn easing_preset(e: &mut Engine, p: &Json) -> Res {
+    let name = ps(p, "preset").ok_or("pass `preset`: sine, quad, cubic, quart, quint, expo, circ, back, elastic, bounce or none")?.to_ascii_lowercase();
+    let easing = if name == "none" {
+        None
+    } else {
+        let kind = EaseKind::parse(&name).ok_or_else(|| format!("unknown preset {name}: sine, quad, cubic, quart, quint, expo, circ, back, elastic, bounce or none"))?;
+        let dir = match ps(p, "direction") {
+            Some(d) => EaseDir::parse(d).ok_or_else(|| format!("unknown direction {d}: in, out or inOut"))?,
+            None => EaseDir::InOut,
+        };
+        let strength = pf(p, "strength").unwrap_or(100.0).clamp(0.0, 100.0);
+        let overshoot = pf(p, "overshoot").filter(|_| kind.overshoots());
+        Some(Easing { kind, dir, strength, overshoot })
+    };
+    let side = ps(p, "applyTo").unwrap_or("out").to_ascii_lowercase();
+    if !matches!(side.as_str(), "out" | "in" | "both") {
+        return Err(format!("unknown applyTo {side}: out (the segment after each selected keyframe), in (the one before) or both"));
+    }
+    let sel = e.state.selected_keys.clone();
+    if sel.is_empty() {
+        return Err("select keyframes first".into());
+    }
+    let mut groups: Vec<(u64, u64, Vec<f64>)> = vec![];
+    for r in &sel {
+        match groups.iter_mut().find(|g| g.0 == r.layer && g.1 == r.prop) {
+            Some(g) => g.2.push(r.time),
+            None => groups.push((r.layer, r.prop, vec![r.time])),
+        }
+    }
+    let mut n = 0;
+    for (lid, uid, times) in groups {
+        let Some(cid) = e.project.comp_of_layer(lid) else { continue };
+        let Ok(l) = e.layer_mut(cid, lid) else { continue };
+        let Some(pr) = l.props.find_mut(uid) else { continue };
+        let mut segs: Vec<usize> = vec![];
+        for t in times {
+            let Some(i) = pr.keys.iter().position(|k| same_time(k.time, t)) else { continue };
+            if side != "in" && i + 1 < pr.keys.len() {
+                segs.push(i);
+            }
+            if side != "out" && i > 0 {
+                segs.push(i - 1);
+            }
+        }
+        segs.sort_unstable();
+        segs.dedup();
+        for s in segs {
+            pr.keys[s].easing = easing;
+            if easing.is_some() {
+                pr.keys[s].out_interp = Interp::Bezier;
+                pr.keys[s + 1].in_interp = Interp::Bezier;
+            }
+            n += 1;
+        }
+    }
+    if n == 0 {
+        return Err("no segment to ease: a preset shapes the span from a selected keyframe to the next one (applyTo in uses the one before)".into());
+    }
+    e.set_label(if easing.is_some() { "Easing Preset" } else { "Remove Easing Preset" });
+    Ok(json!({"segments": n, "easing": easing.map(|x| x.to_json())}))
+}
+
+pub fn easing_info(e: &mut Engine, p: &Json) -> Res {
+    let refs = if p.get("time").is_some() { vec![resolve_key(e, p)?] } else { e.state.selected_keys.clone() };
+    if refs.is_empty() {
+        return Err("select keyframes, or pass `layer`, `path` or `prop`, and `time`".into());
+    }
+    let mut out = vec![];
+    for r in refs {
+        let Some(cid) = e.project.comp_of_layer(r.layer) else { continue };
+        let Ok(l) = e.layer_ref(cid, r.layer) else { continue };
+        let Some(pr) = l.props.find(r.prop) else { continue };
+        let Some(i) = pr.keys.iter().position(|k| same_time(k.time, r.time)) else { continue };
+        let k = &pr.keys[i];
+        let mode = |it: Interp| match it {
+            Interp::Hold => "hold".to_string(),
+            Interp::Linear => "linear".to_string(),
+            Interp::Bezier if k.auto_bezier => "autoBezier".to_string(),
+            Interp::Bezier => match k.tangent {
+                Tangent::CatmullRom => "catmullRom".into(),
+                Tangent::Cubic => "cubic".into(),
+                Tangent::Horizontal => "horizontal".into(),
+                Tangent::Manual if k.continuous => "continuousBezier".into(),
+                Tangent::Manual => "bezier".into(),
+            },
+        };
+        let into = if i > 0 { pr.keys[i - 1].easing.map(|x| x.to_json()) } else { None };
+        out.push(json!({
+            "layer": r.layer, "prop": pr.name, "time": l.comp_time(k.time), "layerTime": k.time,
+            "in": mode(k.in_interp), "out": mode(k.out_interp), "continuous": k.continuous,
+            "outEasing": k.easing.map(|x| x.to_json()), "inEasing": into,
+        }));
+    }
+    Ok(json!({"keys": out}))
 }

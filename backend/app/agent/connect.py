@@ -140,7 +140,48 @@ def install_antigravity(home: Path, dry: bool, said: list) -> None:
             os.replace(part, cfg)
 
 
-CLIENTS = {"claude": install_claude, "codex": install_codex, "cursor": install_cursor, "antigravity": install_antigravity}
+def _toml_entry(block: str) -> dict:
+    out = {}
+    for key in ("command", "args"):
+        found = re.search(rf'(?m)^{key}\s*=\s*(.+?)\s*$', block)
+        if found:
+            try:
+                out[key] = json.loads(found.group(1))
+            except ValueError:
+                out[key] = found.group(1)
+    return out
+
+
+def install_grok(home: Path, dry: bool, said: list) -> None:
+    said.append("Grok:")
+    cfg = home / ".grok" / "config.toml"
+    cmd = launch()
+    block = f"[mcp_servers.formvfx]\ncommand = {json.dumps(cmd)}\nargs = [\"mcp\"]\nenabled = true\nstartup_timeout_sec = 90\n"
+    try:
+        text = cfg.read_text(encoding="utf-8") if cfg.exists() else ""
+    except (OSError, UnicodeDecodeError):
+        said.append(f"  {cfg} could not be read as text; left alone")
+        return
+    found = re.search(r"(?ms)^\[mcp_servers\.formvfx\][ \t]*\n.*?(?=^\[|\Z)", text)
+    if re.search(r'(?m)^\s*disabled_mcp_servers\s*=\s*\[[^\]]*"formvfx"', text):
+        said.append(f"  formvfx is on the disabled_mcp_servers list in {cfg}; left alone (grok mcp enable formvfx turns it on)")
+    elif found and found.group(0).strip() == block.strip():
+        said.append(f"  MCP server formvfx already in {cfg}")
+    elif found and not _ours(_toml_entry(found.group(0))):
+        said.append(f"  {cfg} has a server named formvfx that formvfx did not write; left alone")
+    else:
+        said.append(f"  MCP server formvfx -> {cfg}")
+        if not dry:
+            _backup(cfg, dry)
+            cfg.parent.mkdir(parents=True, exist_ok=True)
+            new = text[: found.start()] + block + "\n" + text[found.end():] if found else (text.rstrip("\n") + "\n\n" if text.strip() else "") + block
+            part = cfg.with_name(cfg.name + f".part-{os.getpid()}")
+            part.write_text(new, encoding="utf-8")
+            os.replace(part, cfg)
+    _copy_skill(home / ".grok" / "skills" / SKILL, dry, said)
+
+
+CLIENTS = {"claude": install_claude, "codex": install_codex, "cursor": install_cursor, "antigravity": install_antigravity, "grok": install_grok}
 
 
 def install(which: list[str] | None = None, dry: bool = False) -> list[str]:
@@ -151,7 +192,7 @@ def install(which: list[str] | None = None, dry: bool = False) -> list[str]:
         if w in CLIENTS:
             CLIENTS[w](home, dry, said)
         else:
-            said.append(f"unknown client {w} (claude, codex, cursor or antigravity)")
+            said.append(f"unknown client {w} (claude, codex, cursor, antigravity or grok)")
     return said
 
 

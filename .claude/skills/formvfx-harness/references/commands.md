@@ -2,11 +2,11 @@
 
 Generated from the formvfx engine by `./formvfx agents sync`; do not edit by hand.
 
-705 commands in 62 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
+707 commands in 62 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
 
 ## Contents
 
-`file` (59) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (28) `layer` (115) `prop` (17) `keys` (34) `anim` (8) `time` (13) `markers` (5) `effect` (18) `mask` (17) `path` (7) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (6) `track` (22) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (4) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `physics` (1) `rig` (2)
+`file` (59) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (28) `layer` (115) `prop` (17) `keys` (36) `anim` (8) `time` (13) `markers` (5) `effect` (18) `mask` (17) `path` (7) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (6) `track` (22) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (4) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `physics` (1) `rig` (2)
 
 ## file
 
@@ -557,7 +557,11 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `keys.easyEaseIn` Easy Ease In · Animation > Keyframe Assistant · Shift+F9
 - `keys.easyEaseOut` Easy Ease Out · Animation > Keyframe Assistant · Cmd+Shift+F9
 - `keys.interpolation` Keyframe Interpolation · Animation · Cmd+Alt+K
-  `{interpolation?: linear|bezier|continuousBezier|autoBezier|hold, in?, out?, spatial?: linear|autoBezier, roving?: bool}`
+  `{interpolation?: linear|bezier|continuousBezier|autoBezier|catmullRom|cubic|horizontal|broken|custom|hold, in?, out?, inSpeed?, inInfluence?, outSpeed?, outInfluence? (custom), spatial?: linear|autoBezier, roving?: bool}`
+- `keys.easingPreset` Easing Preset
+  `{preset: sine|quad|cubic|quart|quint|expo|circ|back|elastic|bounce|none, direction?: in|out|inOut, strength? (0-100, 100), overshoot? (back, elastic), applyTo?: out|in|both, merge?} shapes the span from each selected keyframe to the next`
+- `keys.easingInfo` Keyframe Easing Info
+  `{layer?, path|prop, time (layer s)} or the selected keyframes -> {keys: [{prop, time, in, out, continuous, outEasing, inEasing}]}`
 - `keys.velocity` Keyframe Velocity · Animation · Cmd+Shift+K
   `{inSpeed?, inInfluence?, outSpeed?, outInfluence?}`
 - `keys.setEase` Set Keyframe Ease

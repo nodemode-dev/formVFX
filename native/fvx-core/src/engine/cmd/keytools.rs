@@ -364,6 +364,7 @@ fn auto(k: &mut Key) {
     k.out_interp = Interp::Bezier;
     k.auto_bezier = true;
     k.continuous = true;
+    k.tangent = crate::model::key::Tangent::Manual;
     k.in_ease.clear();
     k.out_ease.clear();
 }
@@ -623,6 +624,8 @@ fn split_prop(e: &mut Engine, src: &Prop, axis: usize, id: &str, name: &str) -> 
             n.auto_bezier = k.auto_bezier;
             n.continuous = k.continuous;
             n.label = k.label;
+            n.tangent = k.tangent;
+            n.easing = k.easing;
             n.in_ease = k.in_ease.first().map(|x| vec![*x]).unwrap_or_default();
             n.out_ease = k.out_ease.first().map(|x| vec![*x]).unwrap_or_default();
             n
@@ -672,6 +675,8 @@ pub fn separate_dimensions(e: &mut Engine, p: &Json) -> Res {
                 if let Some(src) = parts.first().and_then(|pr| pr.keys.iter().find(|x| same_time(x.time, *t))) {
                     k.in_interp = src.in_interp;
                     k.out_interp = src.out_interp;
+                    k.tangent = src.tangent;
+                    k.easing = src.easing;
                     k.in_ease = src.in_ease.first().map(|x: &Ease| vec![*x]).unwrap_or_default();
                     k.out_ease = src.out_ease.first().map(|x: &Ease| vec![*x]).unwrap_or_default();
                 }

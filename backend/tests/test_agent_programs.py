@@ -97,4 +97,4 @@ def test_connecting_antigravity_writes_one_entry_and_keeps_the_rest(tmp_path, mo
     cfg.write_text(json.dumps(now), encoding="utf-8")
     assert connect.install(["antigravity"])[1].endswith("has a server named formvfx that formvfx did not write; left alone")
     assert json.loads(cfg.read_text(encoding="utf-8"))["mcpServers"]["formvfx"] == {"command": "/elsewhere/tool", "args": ["serve"]}
-    assert connect.install(["nope"]) == ["unknown client nope (claude, codex, cursor or antigravity)"]
+    assert connect.install(["nope"]) == ["unknown client nope (claude, codex, cursor, antigravity or grok)"]

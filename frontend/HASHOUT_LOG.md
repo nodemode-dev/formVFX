@@ -616,3 +616,9 @@ Living context for the interface. Code carries almost no comments; the reasoning
 
 - Kind: fix. Logged: v0.65.0 · 2026-12-10. Refers to `src/dock/CONTRACT.md`, `src/dock/MANIFEST.json`, `backend/tests/test_dock_manifest.py`.
 - The family corrected the module's contract (its first line said 2.2.1) and its manifest hash; both are copied again whole, and the manifest test is back to its strict check of "Module version 2.3.0." in the first line.
+
+## Keyframe menu: More Interpolation and Easing Presets; Agents panel: Antigravity and Grok (0.66.0)
+
+- Kind: feature. Logged: v0.66.0 · 2026-12-11. Refers to `src/panels/timeline.ts` (`EASING_PRESETS`, `tracksMenu`), `src/panels/agents.ts`.
+- The keyframe context menu gains More Interpolation (Continuous Bezier, Catmull-Rom, Cubic Spline, Horizontal, Broken Tangents, all `keys.interpolation`) and Easing Presets (ten kinds, each In, Out, In and Out, then No Preset; `keys.easingPreset`). Both are submenus of the shared popup, built when the menu opens, so nothing in the Timeline re-renders; the engine's `changed` event redraws the canvas as for any key edit.
+- The Agents panel's account row gains Set up Antigravity and Set up Grok; the row already wraps, and the buttons sit in the static markup, so the panel keeps its height from the first paint.

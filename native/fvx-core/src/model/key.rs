@@ -19,10 +19,175 @@ impl Interp {
     pub fn parse(s: &str) -> Option<Interp> {
         Some(match s.to_ascii_lowercase().as_str() {
             "linear" => Interp::Linear,
-            "bezier" | "continuousbezier" | "autobezier" | "auto" => Interp::Bezier,
+            "bezier" | "continuousbezier" | "autobezier" | "auto" | "catmullrom" | "cubic" | "horizontal" | "broken" | "custom" => Interp::Bezier,
             "hold" => Interp::Hold,
             _ => return None,
         })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Tangent {
+    #[default]
+    Manual,
+    CatmullRom,
+    Cubic,
+    Horizontal,
+}
+
+impl Tangent {
+    pub fn is_manual(&self) -> bool {
+        *self == Tangent::Manual
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EaseKind {
+    Sine,
+    Quad,
+    Cubic,
+    Quart,
+    Quint,
+    Expo,
+    Circ,
+    Back,
+    Elastic,
+    Bounce,
+}
+
+pub const EASE_KINDS: [(&str, EaseKind); 10] = [
+    ("sine", EaseKind::Sine),
+    ("quad", EaseKind::Quad),
+    ("cubic", EaseKind::Cubic),
+    ("quart", EaseKind::Quart),
+    ("quint", EaseKind::Quint),
+    ("expo", EaseKind::Expo),
+    ("circ", EaseKind::Circ),
+    ("back", EaseKind::Back),
+    ("elastic", EaseKind::Elastic),
+    ("bounce", EaseKind::Bounce),
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum EaseDir {
+    In,
+    Out,
+    InOut,
+}
+
+impl EaseKind {
+    pub fn parse(s: &str) -> Option<EaseKind> {
+        let s = s.to_ascii_lowercase();
+        EASE_KINDS.iter().find(|(n, _)| *n == s).map(|x| x.1)
+    }
+
+    pub fn name(self) -> &'static str {
+        EASE_KINDS.iter().find(|x| x.1 == self).map(|x| x.0).unwrap_or("cubic")
+    }
+
+    pub fn overshoots(self) -> bool {
+        matches!(self, EaseKind::Back | EaseKind::Elastic)
+    }
+}
+
+impl EaseDir {
+    pub fn parse(s: &str) -> Option<EaseDir> {
+        Some(match s.to_ascii_lowercase().replace(['-', '_', ' '], "").as_str() {
+            "in" => EaseDir::In,
+            "out" => EaseDir::Out,
+            "inout" | "both" => EaseDir::InOut,
+            _ => return None,
+        })
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            EaseDir::In => "in",
+            EaseDir::Out => "out",
+            EaseDir::InOut => "inOut",
+        }
+    }
+}
+
+fn full() -> f64 {
+    100.0
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Easing {
+    pub kind: EaseKind,
+    pub dir: EaseDir,
+    #[serde(default = "full")]
+    pub strength: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overshoot: Option<f64>,
+}
+
+fn bounce_out(u: f64) -> f64 {
+    let (n, d) = (7.5625, 2.75);
+    if u < 1.0 / d {
+        n * u * u
+    } else if u < 2.0 / d {
+        let v = u - 1.5 / d;
+        n * v * v + 0.75
+    } else if u < 2.5 / d {
+        let v = u - 2.25 / d;
+        n * v * v + 0.9375
+    } else {
+        let v = u - 2.625 / d;
+        n * v * v + 0.984375
+    }
+}
+
+fn ease_in(kind: EaseKind, u: f64, over: Option<f64>) -> f64 {
+    use std::f64::consts::PI;
+    match kind {
+        EaseKind::Sine => 1.0 - (u * PI / 2.0).cos(),
+        EaseKind::Quad => u * u,
+        EaseKind::Cubic => u * u * u,
+        EaseKind::Quart => u.powi(4),
+        EaseKind::Quint => u.powi(5),
+        EaseKind::Expo => {
+            let lo = 2f64.powi(-10);
+            (2f64.powf(10.0 * u - 10.0) - lo) / (1.0 - lo)
+        }
+        EaseKind::Circ => 1.0 - (1.0 - u * u).max(0.0).sqrt(),
+        EaseKind::Back => {
+            let s = over.unwrap_or(1.70158).clamp(0.0, 20.0);
+            (s + 1.0) * u * u * u - s * u * u
+        }
+        EaseKind::Elastic => {
+            if u <= 0.0 || u >= 1.0 {
+                return u.clamp(0.0, 1.0);
+            }
+            let a = over.unwrap_or(1.0).clamp(1.0, 10.0);
+            let p = 0.3;
+            let s = p / (2.0 * PI) * (1.0 / a).asin();
+            -(a * 2f64.powf(10.0 * (u - 1.0)) * ((u - 1.0 - s) * 2.0 * PI / p).sin())
+        }
+        EaseKind::Bounce => 1.0 - bounce_out(1.0 - u),
+    }
+}
+
+impl Easing {
+    pub fn shape(&self, u: f64) -> f64 {
+        let u = u.clamp(0.0, 1.0);
+        let (k, o) = (self.kind, self.overshoot);
+        let e = match self.dir {
+            EaseDir::In => ease_in(k, u, o),
+            EaseDir::Out => 1.0 - ease_in(k, 1.0 - u, o),
+            EaseDir::InOut if u < 0.5 => ease_in(k, 2.0 * u, o) / 2.0,
+            EaseDir::InOut => 1.0 - ease_in(k, 2.0 - 2.0 * u, o) / 2.0,
+        };
+        u + (e - u) * self.strength.clamp(0.0, 100.0) / 100.0
+    }
+
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({"preset": self.kind.name(), "direction": self.dir.name(), "strength": self.strength, "overshoot": self.overshoot})
     }
 }
 
@@ -65,6 +230,10 @@ pub struct Key {
     pub roving: bool,
     #[serde(default)]
     pub label: u8,
+    #[serde(default, skip_serializing_if = "Tangent::is_manual")]
+    pub tangent: Tangent,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub easing: Option<Easing>,
 }
 
 impl Key {
@@ -83,6 +252,8 @@ impl Key {
             spatial_auto: spatial,
             roving: false,
             label: 0,
+            tangent: Tangent::Manual,
+            easing: None,
         }
     }
 }
@@ -271,6 +442,44 @@ fn auto_speed(keys: &[Key], i: usize, dim: usize, spatial: bool) -> f64 {
     0.0
 }
 
+fn spline_speed(keys: &[Key], i: usize, dim: usize) -> f64 {
+    let n = keys.len();
+    if n < 2 {
+        return 0.0;
+    }
+    let x: Vec<f64> = keys.iter().map(|k| k.time).collect();
+    let y: Vec<f64> = keys.iter().map(|k| k.value.components().get(dim).copied().unwrap_or(0.0)).collect();
+    let h: Vec<f64> = (0..n - 1).map(|j| (x[j + 1] - x[j]).max(1e-9)).collect();
+    let mut m = vec![0.0; n];
+    if n > 2 {
+        let k = n - 2;
+        let (mut a, mut b, mut c, mut d) = (vec![0.0; k], vec![0.0; k], vec![0.0; k], vec![0.0; k]);
+        for r in 0..k {
+            let j = r + 1;
+            a[r] = h[j - 1];
+            b[r] = 2.0 * (h[j - 1] + h[j]);
+            c[r] = h[j];
+            d[r] = 6.0 * ((y[j + 1] - y[j]) / h[j] - (y[j] - y[j - 1]) / h[j - 1]);
+        }
+        for r in 1..k {
+            let w = a[r] / b[r - 1];
+            b[r] -= w * c[r - 1];
+            d[r] -= w * d[r - 1];
+        }
+        let mut s = vec![0.0; k];
+        s[k - 1] = d[k - 1] / b[k - 1];
+        for r in (0..k - 1).rev() {
+            s[r] = (d[r] - c[r] * s[r + 1]) / b[r];
+        }
+        m[1..n - 1].copy_from_slice(&s);
+    }
+    if i + 1 < n {
+        (y[i + 1] - y[i]) / h[i] - h[i] * (2.0 * m[i] + m[i + 1]) / 6.0
+    } else {
+        (y[i] - y[i - 1]) / h[i - 1] + h[i - 1] * (m[i - 1] + 2.0 * m[i]) / 6.0
+    }
+}
+
 pub fn side_ease(keys: &[Key], i: usize, dim: usize, spatial: bool, out: bool) -> Option<Ease> {
     let k = &keys[i];
     let interp = if out { k.out_interp } else { k.in_interp };
@@ -279,6 +488,12 @@ pub fn side_ease(keys: &[Key], i: usize, dim: usize, spatial: bool, out: bool) -
     }
     if k.auto_bezier {
         return Some(Ease { speed: auto_speed(keys, i, dim, spatial), influence: DEFAULT_INFLUENCE });
+    }
+    match k.tangent {
+        Tangent::CatmullRom => return Some(Ease { speed: auto_speed(keys, i, dim, spatial), influence: EASY_INFLUENCE }),
+        Tangent::Horizontal => return Some(Ease { speed: 0.0, influence: EASY_INFLUENCE }),
+        Tangent::Cubic => return Some(Ease { speed: if spatial { auto_speed(keys, i, dim, spatial) } else { spline_speed(keys, i, dim) }, influence: EASY_INFLUENCE }),
+        Tangent::Manual => {}
     }
     let list = if out { &k.out_ease } else { &k.in_ease };
     Some(list.get(dim).or_else(|| list.first()).copied().unwrap_or_default())
@@ -339,6 +554,81 @@ pub fn value_at(keys: &[Key], t: f64, spatial: bool) -> Option<Value> {
     value_at_plain(keys, t, spatial)
 }
 
+fn preset_at(keys: &[Key], i: usize, e: f64, spatial: bool) -> Value {
+    let (a, b) = (&keys[i], &keys[i + 1]);
+    if spatial && matches!(a.value, Value::Vec2(_) | Value::Vec3(_)) {
+        let (_, to) = spatial_tangents(keys, i);
+        let (ti, _) = spatial_tangents(keys, i + 1);
+        let p0 = a.value.vec3();
+        let p3 = b.value.vec3();
+        let arc = Arc::new(p0, [p0[0] + to[0], p0[1] + to[1], p0[2] + to[2]], [p3[0] + ti[0], p3[1] + ti[1], p3[2] + ti[2]], p3);
+        let l = arc.length;
+        let step = (l * 1e-3).max(1e-6);
+        let p = if e > 1.0 {
+            let (q, r) = (arc.at_length(l), arc.at_length(l - step));
+            let k = (e - 1.0) * l / step;
+            [q[0] + (q[0] - r[0]) * k, q[1] + (q[1] - r[1]) * k, q[2] + (q[2] - r[2]) * k]
+        } else if e < 0.0 {
+            let (q, r) = (arc.at_length(0.0), arc.at_length(step));
+            let k = -e * l / step;
+            [q[0] + (q[0] - r[0]) * k, q[1] + (q[1] - r[1]) * k, q[2] + (q[2] - r[2]) * k]
+        } else {
+            arc.at_length(l * e)
+        };
+        return match a.value {
+            Value::Vec2(_) => Value::Vec2([p[0], p[1]]),
+            _ => Value::Vec3(p),
+        };
+    }
+    if a.value.is_numeric() {
+        let (ca, cb) = (a.value.components(), b.value.components());
+        let out: Vec<f64> = ca.iter().enumerate().map(|(d, x)| x + (cb.get(d).copied().unwrap_or(*x) - x) * e).collect();
+        return a.value.with_components(&out);
+    }
+    match (&a.value, &b.value) {
+        (Value::Path(_), Value::Path(_)) | (Value::Gradient(_), Value::Gradient(_)) => a.value.lerp(&b.value, e.clamp(0.0, 1.0)),
+        _ => a.value.clone(),
+    }
+}
+
+pub fn bake_presets(keys: &[Key], spatial: bool, step: f64) -> Vec<Key> {
+    if !keys.iter().any(|k| k.easing.is_some()) || step <= 0.0 {
+        return keys.to_vec();
+    }
+    let mut out = vec![];
+    let mut entering = false;
+    for (i, k) in keys.iter().enumerate() {
+        let mut k2 = k.clone();
+        let tangents = spatial_tangents(keys, i);
+        k2.spatial_in = tangents.0;
+        k2.spatial_out = tangents.1;
+        k2.spatial_auto = false;
+        if entering {
+            k2.in_interp = Interp::Linear;
+            k2.spatial_in = [0.0; 3];
+        }
+        entering = false;
+        let Some(ez) = k.easing.filter(|_| i + 1 < keys.len() && k.out_interp != Interp::Hold) else {
+            out.push(k2);
+            continue;
+        };
+        let b = &keys[i + 1];
+        k2.easing = None;
+        k2.out_interp = Interp::Linear;
+        k2.spatial_out = [0.0; 3];
+        out.push(k2);
+        let mut t = k.time + step;
+        while t < b.time - step * 0.5 {
+            let mut m = Key::new(t, preset_at(keys, i, ez.shape((t - k.time) / (b.time - k.time)), spatial), false);
+            m.label = k.label;
+            out.push(m);
+            t += step;
+        }
+        entering = true;
+    }
+    out
+}
+
 fn value_at_plain(keys: &[Key], t: f64, spatial: bool) -> Option<Value> {
     let first = keys.first()?;
     if keys.len() == 1 || t <= first.time {
@@ -353,6 +643,9 @@ fn value_at_plain(keys: &[Key], t: f64, spatial: bool) -> Option<Value> {
     let b = &keys[i + 1];
     if a.out_interp == Interp::Hold {
         return Some(a.value.clone());
+    }
+    if let Some(ez) = a.easing {
+        return Some(preset_at(keys, i, ez.shape((t - a.time) / (b.time - a.time)), spatial));
     }
     let both_linear = a.out_interp == Interp::Linear && b.in_interp == Interp::Linear;
     if spatial && matches!(a.value, Value::Vec2(_) | Value::Vec3(_)) {
@@ -417,6 +710,8 @@ pub fn insert(keys: &mut Vec<Key>, k: Key) -> usize {
         k.spatial_out = old.spatial_out;
         k.spatial_auto = old.spatial_auto;
         k.label = old.label;
+        k.tangent = old.tangent;
+        k.easing = old.easing;
         keys[i] = k;
         return i;
     }

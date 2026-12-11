@@ -17,6 +17,7 @@ type Status = c_int;
 const OK: Status = 0;
 const FAILED: Status = 1;
 const ERR_UNKNOWN: Status = 3;
+const ERR_MISSING_HOST_FEATURE: Status = 4;
 const ERR_UNSUPPORTED: Status = 5;
 const ERR_MEMORY: Status = 8;
 const ERR_BAD_HANDLE: Status = 9;
@@ -166,6 +167,7 @@ pub struct Plugin {
     rendered: std::sync::atomic::AtomicBool,
     overlay: Option<Entry>,
     sessions: Mutex<HashMap<u64, Session>>,
+    probe: Mutex<Option<Result<(), String>>>,
     pub spec: &'static EffectSpec,
 }
 
@@ -336,6 +338,7 @@ pub struct Overlay {
 
 pub fn interact(plug: &Plugin, uid: u64, c: &FxCtx, action: &str, pen: Option<[f64; 2]>, pixel_scale: f64) -> Result<Overlay, String> {
     let ov = plug.overlay.ok_or("this plug-in draws no overlay")?;
+    cleared(plug)?;
     let (w, h) = (c.size[0].max(1.0).round() as usize, c.size[1].max(1.0).round() as usize);
     let (wf, hf) = (w as f64, h as f64);
     let live = live_for(plug, c, w, h);
@@ -810,7 +813,7 @@ fn other_frame(t: f64, w: usize, h: usize) -> Option<usize> {
     }
     let c = unsafe { &*live.fx };
     let img = c.frame(t / c.fps.max(1e-6) - c.t).filter(|i| i.w == w && i.h == h)?;
-    let b = Bufs::new(live.depth, &img.px);
+    let b = Bufs::new(live.depth, &img.px, img.w);
     let p = b.src();
     live.arena.lock().push(b);
     Some(p)
@@ -825,8 +828,8 @@ unsafe extern "C" fn clip_image(c: *mut Clip, t: f64, _region: *const RectD, out
     let ptr = if c.name == "Source" { other_frame(t, w, h).unwrap_or(ptr) } else { ptr };
     let img = Box::new(c.props.clone());
     img.s("OfxPropType", "OfxTypeImage");
-    img.p("OfxImagePropData", ptr + (h.saturating_sub(1)) * row);
-    img.i("OfxImagePropRowBytes", &[-(row as c_int)]);
+    img.p("OfxImagePropData", ptr);
+    img.i("OfxImagePropRowBytes", &[row as c_int]);
     img.i("OfxImagePropBounds", &[0, 0, w as c_int, h as c_int]);
     img.i("OfxImagePropRegionOfDefinition", &[0, 0, w as c_int, h as c_int]);
     img.s("OfxImagePropField", "OfxFieldNone");
@@ -1512,7 +1515,44 @@ unsafe extern "C" fn fetch_suite(_host: *mut Props, name: *const c_char, version
         ("OfxMessageSuite", 1) | ("OfxMessageSuite", 2) => message_suite() as *const MessageSuite as *const c_void,
         ("OfxInteractSuite", 1) => interact_suite() as *const InteractSuite as *const c_void,
         ("OfxDrawSuite", 1) => draw_suite() as *const DrawSuite as *const c_void,
-        _ => std::ptr::null(),
+        _ => {
+            let mut m = missed_suites().lock();
+            let s = format!("{name} {version}");
+            if !m.contains(&s) && m.len() < 32 {
+                m.push(s);
+            }
+            std::ptr::null()
+        }
+    }
+}
+
+fn missed_suites() -> &'static Mutex<Vec<String>> {
+    static M: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
+    M.get_or_init(Default::default)
+}
+
+fn missing_feature(desc: &Effect) -> String {
+    let gl = desc.props.get_s("OfxImageEffectPropOpenGLRenderSupported").into_iter().next().unwrap_or_default();
+    let gpu: Vec<&str> = [("OfxImageEffectPropCudaRenderSupported", "CUDA"), ("OfxImageEffectPropOpenCLRenderSupported", "OpenCL"), ("OfxImageEffectPropMetalRenderSupported", "Metal")]
+        .into_iter()
+        .filter(|(k, _)| desc.props.get_s(k).first().is_some_and(|v| v == "true" || v == "needed"))
+        .map(|x| x.1)
+        .collect();
+    let suites = missed_suites().lock().clone();
+    let mut why = vec![];
+    if gl == "true" || gl == "needed" {
+        why.push("it renders with OpenGL (the OpenFX OpenGL render suite), which formvfx does not host yet".to_string());
+    }
+    if !gpu.is_empty() {
+        why.push(format!("it offers {} rendering", gpu.join(", ")));
+    }
+    if !suites.is_empty() {
+        why.push(format!("it asked for {}", suites.join(", ")));
+    }
+    if why.is_empty() {
+        "the plug-in reports a host feature or property formvfx does not offer".into()
+    } else {
+        format!("the plug-in needs a host feature formvfx does not offer: {}", why.join("; "))
     }
 }
 
@@ -1543,6 +1583,124 @@ pub fn binary_of(path: &Path) -> Option<PathBuf> {
     let stem = name.strip_suffix(".bundle").unwrap_or(&name);
     let bin = path.join("Contents").join(arch_dir()).join(stem);
     bin.is_file().then_some(bin)
+}
+
+fn split_folders(v: &str) -> Vec<PathBuf> {
+    let seps: &[char] = if cfg!(windows) { &[';'] } else { &[';', ':'] };
+    v.split(seps).map(str::trim).filter(|s| !s.is_empty()).map(PathBuf::from).collect()
+}
+
+pub fn library_folders() -> Vec<PathBuf> {
+    crate::render::diskcache::load_prefs().get("plugins.ofxLibraryFolders").and_then(|v| v.as_str()).map(split_folders).unwrap_or_default()
+}
+
+#[cfg(not(windows))]
+fn suite_installs() -> Vec<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let mut roots: Vec<PathBuf> = vec![PathBuf::from("/opt"), PathBuf::from("/usr/local"), PathBuf::from("/Applications")];
+    if let Some(h) = &home {
+        roots.extend([h.clone(), h.join("Applications"), h.join("Programs"), h.join("Downloads"), h.join(".local/share"), h.join(".local/opt"), h.join("opt")]);
+    }
+    let mut apps = vec![];
+    for r in roots {
+        let Ok(rd) = std::fs::read_dir(&r) else { continue };
+        apps.extend(rd.flatten().map(|e| e.path()));
+    }
+    let mut flat = vec![PathBuf::from("/var/lib/flatpak/app")];
+    if let Some(h) = &home {
+        flat.push(h.join(".local/share/flatpak/app"));
+    }
+    for f in flat {
+        let Ok(rd) = std::fs::read_dir(&f) else { continue };
+        apps.extend(rd.flatten().map(|e| e.path().join("current/active/files")));
+    }
+    let mut out = vec![];
+    for p in apps {
+        let ships = ["Plugins/OFX", "Contents/Plugins/OFX", "Resources/Plugins/OFX"].iter().any(|s| p.join(s).is_dir());
+        if ships {
+            out.extend([p.join("lib"), p.join("lib64"), p.join("Contents/Frameworks"), p.join("bin")]);
+        }
+    }
+    out
+}
+
+#[cfg(not(windows))]
+fn dep_folders(bin: &Path, bundle: &Path) -> Vec<PathBuf> {
+    let mut v = vec![];
+    if let Some(d) = bin.parent() {
+        v.push(d.to_path_buf());
+    }
+    for s in ["Libraries", "Contents/Libraries", "Contents/Frameworks"] {
+        v.push(bundle.join(s));
+    }
+    for a in bundle.ancestors().skip(1).take(6) {
+        for s in ["lib", "lib64", "Libraries", "Frameworks"] {
+            v.push(a.join(s));
+        }
+    }
+    v.extend(library_folders());
+    v.extend(suite_installs());
+    let mut seen = std::collections::HashSet::new();
+    v.retain(|d| d.is_dir() && seen.insert(d.clone()));
+    v
+}
+
+#[cfg(not(windows))]
+fn missing_lib(err: &str) -> Option<String> {
+    let name = if let Some(i) = err.find(": cannot open shared object file") {
+        err[..i].rsplit(": ").next()?.trim()
+    } else if let Some(i) = err.find("Library not loaded: ") {
+        err[i + 20..].split_whitespace().next()?
+    } else {
+        return None;
+    };
+    let base = name.rsplit(['/', '\\']).next()?.trim_matches(['\'', '"']);
+    (!base.is_empty()).then(|| base.to_string())
+}
+
+#[cfg(windows)]
+unsafe fn open_with_deps(bin: &Path, _bundle: &Path) -> Result<libloading::Library, String> {
+    use libloading::os::windows::{LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, Library};
+    match unsafe { Library::load_with_flags(bin, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS) } {
+        Ok(l) => Ok(l.into()),
+        Err(_) => unsafe { libloading::Library::new(bin) }.map_err(|e| e.to_string()),
+    }
+}
+
+#[cfg(not(windows))]
+unsafe fn open_with_deps(bin: &Path, bundle: &Path) -> Result<libloading::Library, String> {
+    let mut folders: Option<Vec<PathBuf>> = None;
+    let mut pending = vec![bin.to_path_buf()];
+    let mut asked: Vec<String> = vec![];
+    while let Some(top) = pending.last().cloned() {
+        match unsafe { libloading::Library::new(&top) } {
+            Ok(lib) => {
+                pending.pop();
+                if pending.is_empty() {
+                    return Ok(lib);
+                }
+                std::mem::forget(lib);
+            }
+            Err(e) => {
+                let msg = e.to_string();
+                let Some(name) = missing_lib(&msg) else { return Err(msg) };
+                if asked.contains(&name) || asked.len() > 64 {
+                    return Err(msg);
+                }
+                asked.push(name.clone());
+                let dirs = folders.get_or_insert_with(|| dep_folders(bin, bundle));
+                let Some(found) = dirs.iter().map(|d| d.join(&name)).find(|p| p.is_file()) else {
+                    let first = asked.first().cloned().unwrap_or_default();
+                    let via = if first == name { String::new() } else { format!(" (for {first})") };
+                    return Err(format!(
+                        "needs {name}{via}, which is not in the bundle's Libraries folder or on this computer's library path. A bundle copied out of another program's folder (some programs link a bundle's libraries to their own lib folder) keeps working when that program stays installed, or when Preferences > Plug-ins > Plug-in Library Folders (plugins.ofxLibraryFolders) names the folder that holds {name}"
+                    ));
+                };
+                pending.push(found);
+            }
+        }
+    }
+    Err("nothing to open".into())
 }
 
 pub fn system_folders() -> Vec<PathBuf> {
@@ -1629,10 +1787,15 @@ pub fn load_folder(dir: &Path) -> (usize, Vec<String>) {
 }
 
 pub fn load(path: &str) -> Result<Vec<Arc<Plugin>>, String> {
-    let _ = std::fs::create_dir_all(super::plugin::folder());
-    let _ = std::fs::write(marker(), path);
+    let probing = PROBING.load(std::sync::atomic::Ordering::Relaxed);
+    if !probing {
+        let _ = std::fs::create_dir_all(super::plugin::folder());
+        let _ = std::fs::write(marker(), path);
+    }
     let r = unsafe { load_inner(path) };
-    let _ = std::fs::remove_file(marker());
+    if !probing {
+        let _ = std::fs::remove_file(marker());
+    }
     let mut f = failures().write();
     f.retain(|x| x.0 != path);
     if let Err(e) = &r {
@@ -1751,7 +1914,7 @@ fn spec_of(p: &Param, id: &'static str) -> Option<(ParamSpec, bool, bool)> {
 
 unsafe fn load_inner(path: &str) -> Result<Vec<Arc<Plugin>>, String> {
     let bin = binary_of(Path::new(path)).ok_or_else(|| format!("{path}: no {} binary inside the bundle (Contents/{}/)", arch_dir(), arch_dir()))?;
-    let lib = unsafe { libloading::Library::new(&bin) }.map_err(|e| format!("{path}: {e}"))?;
+    let lib = unsafe { open_with_deps(&bin, Path::new(path)) }.map_err(|e| format!("{path}: {e}"))?;
     let lib: &'static libloading::Library = Box::leak(Box::new(lib));
     if let Ok(f) = unsafe { lib.get::<unsafe extern "C" fn(*mut RawHost) -> Status>(b"OfxSetHost\0") } {
         unsafe { f(host()) };
@@ -1794,6 +1957,7 @@ unsafe fn describe(path: &str, raw: &RawPlugin, ident: &str) -> Result<Arc<Plugi
     if let Some(sh) = raw.set_host {
         unsafe { sh(host()) };
     }
+    missed_suites().lock().clear();
     let s = call(main, "OfxActionLoad", std::ptr::null(), None, None);
     if !ok(s) {
         return Err(format!("load failed ({s})"));
@@ -1801,6 +1965,9 @@ unsafe fn describe(path: &str, raw: &RawPlugin, ident: &str) -> Result<Arc<Plugi
     let desc = new_effect("OfxTypeImageEffect");
     desc.props.s("OfxPluginPropFilePath", path);
     let s = call(main, "OfxActionDescribe", &*desc as *const Effect as *const c_void, None, None);
+    if s == ERR_MISSING_HOST_FEATURE {
+        return Err(format!("describe failed ({s}): {}", missing_feature(&desc)));
+    }
     if !ok(s) {
         return Err(format!("describe failed ({s})"));
     }
@@ -1816,6 +1983,9 @@ unsafe fn describe(path: &str, raw: &RawPlugin, ident: &str) -> Result<Arc<Plugi
     let inargs = Props::default();
     inargs.s("OfxImageEffectPropContext", context);
     let s = call(main, "OfxImageEffectActionDescribeInContext", &*ctx as *const Effect as *const c_void, Some(&inargs), None);
+    if s == ERR_MISSING_HOST_FEATURE {
+        return Err(format!("describe in context failed ({s}): {}", missing_feature(&ctx)));
+    }
     if !ok(s) {
         return Err(format!("describe in context failed ({s})"));
     }
@@ -1874,6 +2044,7 @@ unsafe fn describe(path: &str, raw: &RawPlugin, ident: &str) -> Result<Arc<Plugi
         rendered: std::sync::atomic::AtomicBool::new(false),
         overlay,
         sessions: Mutex::new(HashMap::new()),
+        probe: Mutex::new(None),
         spec,
     }))
 }
@@ -2088,13 +2259,162 @@ fn render_marker() -> PathBuf {
     super::plugin::folder().join(".ofx-rendering")
 }
 
+static PROBING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+const PROBE_SECONDS: u64 = 90;
+
+fn probe_command() -> &'static Mutex<Option<Vec<String>>> {
+    static C: OnceLock<Mutex<Option<Vec<String>>>> = OnceLock::new();
+    C.get_or_init(Default::default)
+}
+
+pub fn set_probe(cmd: Vec<String>) {
+    *probe_command().lock() = (!cmd.is_empty()).then_some(cmd);
+}
+
+fn probed_list() -> PathBuf {
+    super::plugin::folder().join(".ofx-probed")
+}
+
+fn fingerprint(plug: &Plugin) -> String {
+    let bin = binary_of(Path::new(&plug.path));
+    let meta = bin.as_ref().and_then(|b| std::fs::metadata(b).ok());
+    let stamp = meta.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
+    format!("{}\t{}\t{}\t{}\t{}", env!("CARGO_PKG_VERSION"), plug.path, plug.identifier, meta.map(|m| m.len()).unwrap_or(0), stamp)
+}
+
+fn cleared(plug: &Plugin) -> Result<(), String> {
+    if PROBING.load(std::sync::atomic::Ordering::Relaxed) {
+        return Ok(());
+    }
+    let mut g = plug.probe.lock();
+    if let Some(r) = &*g {
+        return r.clone();
+    }
+    let r = probe_child(plug);
+    *g = Some(r.clone());
+    r
+}
+
+#[cfg(unix)]
+fn signal_name(n: i32) -> String {
+    match n {
+        4 => "an illegal instruction (SIGILL, often a processor feature this computer lacks)".into(),
+        6 => "an abort (SIGABRT)".into(),
+        7 => "a bus error (SIGBUS)".into(),
+        8 => "a floating point error (SIGFPE)".into(),
+        9 => "a kill (SIGKILL, often running out of memory)".into(),
+        11 => "a segmentation fault (SIGSEGV)".into(),
+        n => format!("signal {n}"),
+    }
+}
+
+fn probe_child(plug: &Plugin) -> Result<(), String> {
+    let Some(cmd) = probe_command().lock().clone() else { return Ok(()) };
+    let key = fingerprint(plug);
+    if std::fs::read_to_string(probed_list()).is_ok_and(|s| s.lines().any(|l| l == key)) {
+        return Ok(());
+    }
+    let mut c = std::process::Command::new(&cmd[0]);
+    c.args(&cmd[1..]).arg(&plug.path).arg(&plug.identifier).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000);
+    let Ok(mut child) = c.spawn() else { return Ok(()) };
+    let (tx, rx) = std::sync::mpsc::channel();
+    if let Some(mut so) = child.stdout.take() {
+        std::thread::spawn(move || {
+            use std::io::Read;
+            let mut s = String::new();
+            let _ = so.read_to_string(&mut s);
+            let _ = tx.send(s);
+        });
+    }
+    let start = std::time::Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break Some(s),
+            Ok(None) if start.elapsed().as_secs() < PROBE_SECONDS => std::thread::sleep(std::time::Duration::from_millis(40)),
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+            Err(_) => return Ok(()),
+        }
+    };
+    let out = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or_default();
+    let Some(status) = status else {
+        return Err(format!("{} did not finish a test render in {PROBE_SECONDS} s in a separate process, so formvfx does not run it this session (it would stop the engine the same way)", plug.name));
+    };
+    #[cfg(unix)]
+    let crash = std::os::unix::process::ExitStatusExt::signal(&status).map(signal_name);
+    #[cfg(not(unix))]
+    let crash = status.code().filter(|c| (*c as u32) >= 0xC000_0000).map(|c| format!("exception 0x{:08X}", c as u32));
+    if let Some(why) = crash {
+        let mut list = crashed();
+        if !list.contains(&plug.path) {
+            list.push(plug.path.clone());
+            let _ = std::fs::write(super::plugin::folder().join(".ofx-crashed"), list.join("\n"));
+        }
+        return Err(format!(
+            "{} stopped its test render with {why} in a separate process, so formvfx does not run it: inside the engine it would stop formvfx. The bundle is skipped at the next start too; Load Plug-in tries it again on purpose",
+            plug.name
+        ));
+    }
+    if status.success() && out.contains("\"probe\":true") {
+        let mut s = std::fs::read_to_string(probed_list()).unwrap_or_default();
+        if !s.is_empty() && !s.ends_with('\n') {
+            s.push('\n');
+        }
+        s.push_str(&key);
+        s.push('\n');
+        let _ = std::fs::create_dir_all(super::plugin::folder());
+        let _ = std::fs::write(probed_list(), s);
+    }
+    Ok(())
+}
+
+pub fn probe(path: &str, identifier: &str) -> String {
+    PROBING.store(true, std::sync::atomic::Ordering::Relaxed);
+    let plugins = match load(path) {
+        Ok(v) => v,
+        Err(e) => return serde_json::json!({"probe": false, "error": e}).to_string(),
+    };
+    let Some(plug) = plugins.into_iter().find(|p| p.identifier == identifier) else {
+        return serde_json::json!({"probe": false, "error": format!("{identifier} is not in {path}")}).to_string();
+    };
+    let (w, h) = (320usize, 180usize);
+    let mut params = HashMap::new();
+    for ps in &plug.spec.params {
+        let v = match &ps.init {
+            Init::V(v) => v.clone(),
+            Init::RelPoint(fx, fy) => Value::Vec2([w as f64 * fx, h as f64 * fy]),
+            Init::Group => continue,
+        };
+        params.insert(ps.id.to_string(), v);
+    }
+    let mut steps = vec![];
+    for t in [0.0, 1.0 / 30.0] {
+        let ctx = FxCtx { p: &params, t, r: 1.0, origin: [0.0, 0.0], size: [w as f64, h as f64], fps: 30.0, host: None, cconv: None, settings: None };
+        let mut img = Img::new(w, h);
+        for (i, px) in img.px.chunks_exact_mut(4).enumerate() {
+            let (x, y) = ((i % w) as f32 / w as f32, (i / w) as f32 / h as f32);
+            px.copy_from_slice(&[x, y, 1.0 - x, 1.0]);
+        }
+        let padded = pad(&ctx);
+        let r = run(&plug, &ctx, &mut img);
+        steps.push(serde_json::json!({"time": t, "pad": padded, "render": r.err().unwrap_or_else(|| "ok".into())}));
+    }
+    serde_json::json!({"probe": true, "plugin": plug.name, "steps": steps}).to_string()
+}
+
 pub fn run(plug: &Plugin, c: &FxCtx, img: &mut Img) -> Result<(), String> {
+    cleared(plug)?;
     let _serial = plug.unsafe_render.as_ref().map(|m| m.lock());
     let (w, h) = (img.w, img.h);
-    let mut bufs = Bufs::new(plug.depth, &img.px);
+    let mut bufs = Bufs::new(plug.depth, &img.px, w);
     let ptrs = bufs.ptrs();
     let live = live_for(plug, c, w, h);
-    let first = !plug.rendered.load(std::sync::atomic::Ordering::Relaxed);
+    let first = !plug.rendered.load(std::sync::atomic::Ordering::Relaxed) && !PROBING.load(std::sync::atomic::Ordering::Relaxed);
     if first {
         let _ = std::fs::write(render_marker(), &plug.path);
     }
@@ -2159,6 +2479,9 @@ pub fn run(plug: &Plugin, c: &FxCtx, img: &mut Img) -> Result<(), String> {
 
 fn pad(c: &FxCtx) -> f64 {
     let Some(plug) = find(&c.s("plugin")) else { return 0.0 };
+    if cleared(&plug).is_err() {
+        return 0.0;
+    }
     let (w, h) = (c.size[0].max(1.0).round() as usize, c.size[1].max(1.0).round() as usize);
     let live = live_for(&plug, c, w, h);
     let prev = RENDER.with(|r| r.replace(Some(&live as *const Live as usize)));
@@ -2180,53 +2503,75 @@ fn pad(c: &FxCtx) -> f64 {
     [-v[0], -v[1], v[2] - w as f64, v[3] - h as f64].into_iter().fold(0.0f64, f64::max).min(4096.0)
 }
 
-enum Bufs {
-    F(Vec<f32>, Vec<f32>),
-    S(Vec<u16>, Vec<u16>),
-    B(Vec<u8>, Vec<u8>),
+#[repr(C, align(64))]
+#[derive(Clone, Copy)]
+struct Line([u8; 64]);
+
+struct Block(Vec<Line>);
+
+impl Block {
+    fn new(bytes: usize) -> Block {
+        Block(vec![Line([0; 64]); bytes.div_ceil(64).max(1)])
+    }
+
+    fn ptr(&self) -> usize {
+        self.0.as_ptr() as usize
+    }
+
+    fn typed<T: Copy>(&mut self, n: usize) -> &mut [T] {
+        unsafe { std::slice::from_raw_parts_mut(self.0.as_mut_ptr() as *mut T, n) }
+    }
+
+    fn seen<T: Copy>(&self, n: usize) -> &[T] {
+        unsafe { std::slice::from_raw_parts(self.0.as_ptr() as *const T, n) }
+    }
+}
+
+struct Bufs {
+    size: usize,
+    w: usize,
+    h: usize,
+    src: Block,
+    dst: Block,
 }
 
 impl Bufs {
-    fn new(depth: &str, px: &[f32]) -> Bufs {
-        match depth {
-            "OfxBitDepthShort" => Bufs::S(px.iter().map(|v| (v.clamp(0.0, 1.0) * 65535.0).round() as u16).collect(), vec![0; px.len()]),
-            "OfxBitDepthByte" => Bufs::B(px.iter().map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8).collect(), vec![0; px.len()]),
-            _ => Bufs::F(px.to_vec(), vec![0.0; px.len()]),
+    fn new(depth: &str, px: &[f32], w: usize) -> Bufs {
+        let size = DEPTHS.iter().find(|d| d.0 == depth).map(|d| d.1).unwrap_or(4);
+        let w = w.max(1);
+        let h = px.len() / (w * 4);
+        let n = w * h * 4;
+        let mut b = Bufs { size, w, h, src: Block::new(n * size), dst: Block::new(n * size) };
+        let row = w * 4;
+        for y in 0..h {
+            let from = &px[y * row..(y + 1) * row];
+            let at = (h - 1 - y) * row;
+            match size {
+                2 => b.src.typed::<u16>(n)[at..at + row].iter_mut().zip(from).for_each(|(d, v)| *d = (v.clamp(0.0, 1.0) * 65535.0).round() as u16),
+                1 => b.src.typed::<u8>(n)[at..at + row].iter_mut().zip(from).for_each(|(d, v)| *d = (v.clamp(0.0, 1.0) * 255.0).round() as u8),
+                _ => b.src.typed::<f32>(n)[at..at + row].copy_from_slice(from),
+            }
         }
+        b
     }
 
     fn src(&self) -> usize {
-        match self {
-            Bufs::F(a, _) => a.as_ptr() as usize,
-            Bufs::S(a, _) => a.as_ptr() as usize,
-            Bufs::B(a, _) => a.as_ptr() as usize,
-        }
+        self.src.ptr()
     }
 
     fn ptrs(&mut self) -> (usize, usize) {
-        match self {
-            Bufs::F(a, b) => (a.as_ptr() as usize, b.as_mut_ptr() as usize),
-            Bufs::S(a, b) => (a.as_ptr() as usize, b.as_mut_ptr() as usize),
-            Bufs::B(a, b) => (a.as_ptr() as usize, b.as_mut_ptr() as usize),
-        }
+        (self.src.ptr(), self.dst.ptr())
     }
 
     fn read(&self, px: &mut [f32]) {
-        match self {
-            Bufs::F(_, b) => {
-                for (d, s) in px.iter_mut().zip(b) {
-                    *d = if s.is_finite() { *s } else { 0.0 };
-                }
-            }
-            Bufs::S(_, b) => {
-                for (d, s) in px.iter_mut().zip(b) {
-                    *d = *s as f32 / 65535.0;
-                }
-            }
-            Bufs::B(_, b) => {
-                for (d, s) in px.iter_mut().zip(b) {
-                    *d = *s as f32 / 255.0;
-                }
+        let (row, n) = (self.w * 4, self.w * self.h * 4);
+        for y in 0..self.h.min(px.len() / row.max(1)) {
+            let to = &mut px[y * row..(y + 1) * row];
+            let at = (self.h - 1 - y) * row;
+            match self.size {
+                2 => to.iter_mut().zip(&self.dst.seen::<u16>(n)[at..at + row]).for_each(|(d, s)| *d = *s as f32 / 65535.0),
+                1 => to.iter_mut().zip(&self.dst.seen::<u8>(n)[at..at + row]).for_each(|(d, s)| *d = *s as f32 / 255.0),
+                _ => to.iter_mut().zip(&self.dst.seen::<f32>(n)[at..at + row]).for_each(|(d, s)| *d = if s.is_finite() { *s } else { 0.0 }),
             }
         }
     }
@@ -2238,6 +2583,13 @@ fn render(c: &FxCtx, img: &mut Img) {
     let mut f = failures().write();
     f.retain(|x| x.0 != plugin.id);
     if let Err(e) = r {
+        FAILED_RENDERS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         f.push((plugin.id.clone(), e));
     }
+}
+
+static FAILED_RENDERS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub fn failed_renders() -> u64 {
+    FAILED_RENDERS.load(std::sync::atomic::Ordering::Relaxed)
 }
