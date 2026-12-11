@@ -6,9 +6,10 @@
                     property paths, MCP tools), mirror .claude/skills/formvfx-harness to .agents/skills and write
                     agents/manifest.json (what formvfx offers agents); --check exits 1 when anything drifted;
                     --manifest-only does just the manifest and needs no built engine
-  install [--dry-run] [claude|codex|cursor|antigravity ...]
-                    set the clients up for this user account: the MCP server and the skill (all four by default;
-                    Antigravity gets the MCP server only, in ~/.gemini/config/mcp_config.json)
+  install [--dry-run] [claude|codex|cursor|antigravity|grok ...]
+                    set the clients up for this user account: the MCP server and the skill (all five by default;
+                    Antigravity gets the MCP server only, in ~/.gemini/config/mcp_config.json; Grok gets
+                    [mcp_servers.formvfx] in ~/.grok/config.toml and the skill in ~/.grok/skills)
   status            which clients are on this computer and whether the skill is in step
 """
 

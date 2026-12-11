@@ -36,6 +36,8 @@ export class AgentsPanel implements Panel {
           <button class="cv-btn" type="button" data-install="claude">Set up Claude Code</button>
           <button class="cv-btn" type="button" data-install="codex">Set up Codex</button>
           <button class="cv-btn" type="button" data-install="cursor">Set up Cursor</button>
+          <button class="cv-btn" type="button" data-install="antigravity">Set up Antigravity</button>
+          <button class="cv-btn" type="button" data-install="grok">Set up Grok</button>
         </div>
         <div class="fx-agents-kv"><span>MCP (stdio)</span><code class="fx-agents-mcp"></code></div>
         <div class="fx-agents-kv"><span>MCP (HTTP)</span><code>${location.origin}/mcp</code></div>
