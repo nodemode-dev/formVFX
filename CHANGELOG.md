@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.66.0
+
+### Added
+
+- Interpolation modes Catmull-Rom, Cubic Spline, Horizontal, Broken Tangents and custom tangents (`keys.interpolation`), in the Timeline keyframe menu under More Interpolation.
+- Named easing presets: Sine, Quad, Cubic, Quart, Quint, Expo, Circ, Back, Elastic and Bounce, each In, Out or In and Out, with strength and, for Back and Elastic, overshoot (`keys.easingPreset`, `keys.easingInfo`). Animation > Easing Presets and the keyframe menu. A preset saves with the project and exports to Lottie as a key per frame.
+- Plug-in Library Folders in Preferences, Plug-ins: where OpenFX bundles find libraries that are not inside them.
+- `./formvfx agents install` and the Agents panel set Grok up for your account (`~/.grok/config.toml` and `~/.grok/skills`); the panel also gains Set up Antigravity.
+
+### Fixed
+
+- OpenFX bundles copied out of another program's folder load again: libraries they link into that program's `lib` folder are found there, beside the bundle, or in the new preference, and a library found nowhere is named in the error.
+- An OpenFX plug-in that crashes on its first render no longer stops formvfx: the first render is tried in a separate process, and a plug-in that dies there is refused with the reason and skipped at the next start.
+- OpenFX images go to plug-ins bottom row first, with a positive row stride, in 64-byte aligned memory, which plug-ins with aligned SIMD loops or that ignore the stride expect.
+- A plug-in that refuses to load with status 4 now says what it needed, such as OpenGL rendering, which formvfx does not host yet.
+
 ## 0.65.0
 
 ### Added
