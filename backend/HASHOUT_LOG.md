@@ -441,3 +441,66 @@ Living context for the engine service. Code carries almost no comments; the reas
 - Kind: fix. Logged: v0.61.1 · 2026-12-03. Refers to `app/agent/tools.py` and the new `tests/test_planar_track.py`.
 - The engine now reads `track` (see `native/fvx-core/HASHOUT_LOG.md`, 0.61.1). The `planar_track` description says what forward and backward cover, that leaving `track` out pins the layer's existing Perspective tracker onto a required `target` without analysing, and that `held` lists the frames that hold the last tracked surface. `rpc.py` already passed `track` through and is unchanged.
 - Checked: `tests/test_planar_track.py` (4 tests) builds a textured precomp that moves, a mask and a solid through `command.execute`, then calls `track.planar` over `/api/rpc` with the window key: forward and backward key only their side of the reference, leaving `track` out pins the solid from the first tracker without a second one, and with nothing tracked it is refused. All four fail on the 0.61.0 engine.
+
+## The shared finder is 1.2.0: Grok, install words and short names (0.65.0)
+
+- Kind: change. Logged: v0.65.0 · 2026-12-10. Refers to `app/agent/agent_lookup.py` (replaced, copied), `setup/agents.py` (`LOOKUP_HASHES`).
+- `agent_lookup.py` is the family's 1.2.0 byte for byte (SHA-256 `83cce4f6826747d70ade7f0340e69602187ca27b8e386e0f913ac06b5bfd911b`); the hash record keeps 1.0.0 to 1.1.0 and adds 1.2.0, so `./formvfx agents sync --check` accepts it and still refuses an edit in place.
+- What changed against 1.1.0: a `grok` entry (Grok Build's `grok`, found in `~/.grok/bin`, `%USERPROFILE%\.grok\bin` and `%LOCALAPPDATA%\Programs\grok`, installed with its maker's lines), Cursor's own Windows install line, `install_argv` (PowerShell on Windows, the login shell elsewhere, so no command interpreter reads an install line), and `short_name`: when a .cmd or .bat path and another word both have a space, `start_argv` tries every spaced word by its 8.3 short name before it refuses.
+
+## Grok is the fifth agent program (0.65.0)
+
+- Kind: feature. Logged: v0.65.0 · 2026-12-10. Refers to `app/agent/terminals.py` (`AGENTS`, `TITLES`, `TAB_FILES`, `TAB_ROOT`, `tab_folder`, `drop_tab_folder`, `write_tab_entry`, `remove_tab_entry`, `open_agent`), `app/agent/claude_code.py` (`OVERRIDES`), `app/agent/programs.py` (`INSTALL`), `tests/test_agent_programs.py`.
+- `grok` (Grok Build's program) is found, reported by `/api/terminal/agents` and opened by `POST /api/terminal/launch {"agent": "grok"}` like Codex, Cursor and Antigravity, with the tab's token in `FORMVFX_AGENT_TOKEN` and `FORMVFX_GROK_BIN` as its development override.
+- Grok reads project `.mcp.json` files in Claude Code's format, so each Grok tab gets a folder of its own, `<data>/agent-tabs/grok/<12 hex>`, as each Antigravity tab does, with `formvfx_tab` (`type` http, `url`, the token header and the source header) written into its `.mcp.json` at mode 0600, every other entry kept, and the entry, the copied AGENTS.md and the emptied folder taken out when the tab closes. `TAB_FILES` holds the file per kind; the Antigravity entry keeps its `serverUrl` form.
+
+## Claude Code and Chat start through a Windows batch file without refused words (0.65.0)
+
+- Kind: fix. Logged: v0.65.0 · 2026-12-10. Refers to `app/agent/claude_code.py` (`note_file`, `beside`, `windows_words`, `_told`, `argv`, `launch`, `headless`, `headless_launch`, `revoke`, `BESIDE`, `_MORE`), `app/agent/terminals.py` (`open_claude`, `type_when_ready`, `PASTE`), `app/agent/chat.py` (`send`).
+- What was wrong: `NOTE` holds a double quote and parentheses, and the tab and Chat passed it with `--append-system-prompt`. When `claude` is a .cmd or .bat (an npm install the finder cannot follow to its script), the shared starter runs it through cmd.exe and refuses those words, so Claude Code and Chat did not start at all on such a Windows computer; a first prompt with `&`, `%`, quotes or brackets was refused the same way.
+- What it does now, the formpdf way: the words are tried as before; when the starter refuses them on Windows, the note goes into a private file (mode 0600, `AgentTokens/note-*.txt`) passed with `--append-system-prompt-file`, the program, MCP file and note paths are given by their 8.3 short names, and when a path still has a space the MCP file and note are copied into `.formvfx-tab/` in the working folder (the agent workspace, which is now passed to the tab as its folder) and passed by relative path. If the tab's first prompt is still refused, the tab starts without it and `type_when_ready` types it as a bracketed paste once the screen has been still for 1.5 s (at most 45 s). Every file made for a token is removed with it in `revoke`.
+- Codex, Cursor, Antigravity and Grok start with their path alone and their settings in files (`.codex/config.toml`, `.cursor/mcp.json`, the tab's `.agents/mcp_config.json` or `.mcp.json`), so they pass no app-made words; a spaced path that cmd.exe would refuse is retried by short name inside the finder.
+
+## The Terminal tab on Windows starts the person's shell in a spaced folder with no words of the app's (0.65.0)
+
+- Kind: fix. Logged: v0.65.0 · 2026-12-10. Refers to `app/agent/terminals.py` (`login_shell`, `_spawn`).
+- Read through for this release: the shell tab's command is the shell alone, with no word the app makes, and its folder (the agent workspace, `~\Formvfx\agent-workspace`, which has a space when the user name does) goes to the pseudo terminal as its working folder (`PtyProcess.spawn(cwd=...)`, or `Popen(cwd=...)` when pywinpty cannot start), never through cmd.exe or a `cd` line, so a space, `&` or brackets in the path are not read by an interpreter.
+- What changed: `COMSPEC` was used as it was, so a `COMSPEC` with quotes around it or naming a file that is gone left the tab dead. Now it is used when it names a file (quotes stripped), and otherwise `cmd.exe` from PATH, then PowerShell (`pwsh.exe`, `powershell.exe`).
+
+## Chat sends the person's message on standard input (0.65.0)
+
+- Kind: fix. Logged: v0.65.0 · 2026-12-10. Refers to `app/agent/claude_code.py` (`headless`, `headless_launch`), `app/agent/chat.py` (`send`, `_run`), `tests/test_agent_lookup_windows.py`.
+- What was wrong: Chat ran `claude -p <message> ...`, so the message with its context line was a command-line word. Through cmd.exe (a `claude.cmd` the finder cannot follow) a message with `&`, `%`, quotes or brackets was refused, and anything longer than the command line's limit could not be sent at all.
+- What it does now: `claude -p` with no prompt word, and `_run` writes the message (with the `[formvfx context: ...]` line) to the process's standard input and closes it; `claude -p` reads its prompt there. The command line holds only words the app makes, and the note goes by file when those are refused (the entry above). Checked with a stand-in `claude` that records its standard input and arguments: the message `Make a "title" & (go) %PATH%` arrived byte for byte on standard input and not among the arguments.
+
+## Each agent program installs from the window (0.65.0)
+
+- Kind: feature. Logged: v0.65.0 · 2026-12-10. Refers to `app/agent/programs.py` (`INSTALL`, `install_tab`, `_forget_when_done`), `app/agent/terminals.py` (`open_session` `banner`), `app/routers/terminal.py` (`POST /api/terminal/install`).
+- `POST /api/terminal/install {"kind", "cols", "rows"}` opens a shell-kind tab titled "Install <Program>" in the home folder running `agent_lookup.install_argv(kind)`: PowerShell with the maker's line on Windows (an .exe, so no command interpreter reads it), the login shell with `-l -c` elsewhere. The line is written into the tab's scrollback first (`$ <line>`), so the person sees what runs. A second call while that tab is alive returns it. An unknown kind answers 404, a kind with no line for this system 400. The route sits under `/api/terminal` because `/api/agents/install` already sets up outside clients' MCP entries.
+- When the tab ends, the finder's cache and both status caches are cleared, so the dock's next `agentStatus()` finds a program that was just installed (the dock module asks again and opens it).
+- `INSTALL` is now the finder's line for each kind on this system (it had its own copies, and Cursor had no Windows line).
+
+## The Windows installer ends a running engine before it replaces the files (0.65.0)
+
+- Kind: fix. Logged: v0.65.0 · 2026-12-10. Refers to `src-tauri/windows/hooks.nsh` (new), `src-tauri/tauri.conf.json` (`bundle.windows.nsis.installerHooks`).
+- What was wrong: an engine left running (a crashed window, a headless engine an agent started, or the app still open during an update) holds `formvfx-engine.exe` open, so the NSIS installer stopped with an error that the file could not be written, and uninstall left it behind.
+- What it does now: `NSIS_HOOK_PREINSTALL` and `NSIS_HOOK_PREUNINSTALL` run `"$SYSDIR\taskkill.exe" /F /T /IM formvfx-engine.exe` (the sidecar's installed name, from `externalBin` `binaries/formvfx-engine`; `/T` ends the FFmpeg and agent children with it), discard the result and wait 800 ms for Windows to release the file, as formpdf does. Only the engine is ended; the window is the installer's own check. Not run on Windows here.
+
+## The Linux AppImage uses the system's Wayland libraries (0.65.0)
+
+- Kind: fix. Logged: v0.65.0 · 2026-12-10. Refers to `src-tauri/src/system_wayland.rs` (new, the family's copy from FormVis 2.10.1 with this app's names), `src-tauri/src/main.rs` (`main`), `CHANGELOG.md` (new).
+- What was wrong: the AppImage carries libwayland-client, -cursor, -egl and -server from the build machine; the system's Mesa EGL driver loads libwayland-client too (on X11 as well) and needs the system's newer copy, so on newer desktops WebKitGTK stopped at start with "Could not create default EGL display: EGL_BAD_PARAMETER".
+- What it does now: first thing in `main()` on Linux, when `APPDIR` is set and the AppImage carries those libraries, the window starts itself once more with the system's copies (ELF for this processor, outside the AppImage) in `LD_PRELOAD`; libwayland keeps its ABI. `FORMVFX_BUNDLED_WAYLAND=1` keeps the AppImage's own copies. deb, rpm and Flatpak have no `APPDIR` and are untouched. Nothing earlier in `main()` must run first (`reveal::mark_launch` runs after, so the launch time is the second start's). Not run on a Wayland desktop here.
+- The repository had no changelog; `CHANGELOG.md` starts with this release.
+
+## The Linux AppImage adds itself to the applications menu (0.65.0)
+
+- Kind: feature. Logged: v0.65.0 · 2026-12-10. Refers to `src-tauri/src/desktop_entry.rs` (new, the family's copy), `src-tauri/src/main.rs` (`DESKTOP`, `desktop_entry_status`, `desktop_entry_set`, the builder's `manage` and `setup`), `src-tauri/build.rs` (`APP_COMMANDS`), `src-tauri/capabilities/default.json`, `src-tauri/Cargo.toml` (`serde` with derive, already in the lock through tauri).
+- At start on Linux, after the Wayland restart, `desktop_entry::sync` writes `~/.local/share/applications/ai.nodemode.formvfx.desktop` (Exec and TryExec the AppImage, `StartupWMClass` the program's file name, the catalogue summary as Comment, categories `AudioVideo;Video;Graphics;`) and copies the AppImage's hicolor icons, when it runs from an AppImage and the person has not turned it off. A moved AppImage rewrites the entry (updated); an unchanged one is kept. deb and rpm install their own entry, and there `APPIMAGE` is unset, so nothing happens.
+- `desktop_entry_status` answers `{outcome, appimage, enabled, path}`; `desktop_entry_set(on)` writes or removes the entry and icons and keeps the choice as a file (`desktop-entry-off`) in the config folder, then answers the status. On macOS and Windows both answer `{ "outcome": "none", "appimage": false, "enabled": false, "path": "" }`.
+
+## UI scale is the window's page zoom (0.65.0)
+
+- Kind: feature. Logged: v0.65.0 · 2026-12-10. Refers to `src-tauri/src/ui_scale.rs` (new, the family's copy), `src-tauri/src/main.rs` (`mod ui_scale`, `invoke_handler`, the main window's `on_page_load`), `src-tauri/build.rs` (`APP_COMMANDS`), `src-tauri/capabilities/default.json`.
+- The scale is the web view's own zoom (`Webview::set_zoom`), so text stays sharp and each monitor's system scaling still applies on top. It is kept as `{"scale": n}` in `ui-scale.json` in the app's config folder, 0.5 to 2. The main window's `on_page_load` applies it on every load event, before its existing traffic-light placement, so a load or reload never paints at 100% first; the window is still concealed until `app_ready` as before.
+- `ui_scale_get` and `ui_scale_set(scale)` are app commands with `allow-ui-scale-get` and `allow-ui-scale-set`, and `core:webview:allow-set-webview-zoom` is in the capability.

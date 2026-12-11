@@ -8,6 +8,7 @@ import json
 import os
 import queue
 import select
+import shutil
 import signal
 import struct
 import subprocess
@@ -22,12 +23,13 @@ from . import claude_code, consent, workspace
 
 POSIX = os.name == "posix"
 SCROLLBACK = 256 * 1024
-AGENTS = {"claude": "claude", "codex": "codex", "cursor": "cursor-agent", "antigravity": "agy"}
-TITLES = {"claude": "Claude Code", "codex": "Codex", "cursor": "Cursor", "antigravity": "Antigravity"}
-TAB_FILE = (".agents", "mcp_config.json")
-TAB_ROOT = ("agent-tabs", "antigravity")
+AGENTS = {"claude": "claude", "codex": "codex", "cursor": "cursor-agent", "antigravity": "agy", "grok": "grok"}
+TITLES = {"claude": "Claude Code", "codex": "Codex", "cursor": "Cursor", "antigravity": "Antigravity", "grok": "Grok"}
+TAB_FILES = {"antigravity": (".agents", "mcp_config.json"), "grok": (".mcp.json",)}
+TAB_ROOT = "agent-tabs"
 TAB_GUIDE = "AGENTS.md"
 TAB_HEADER = "x-formvfx-agent-token"
+PASTE = ("\x1b[200~", "\x1b[201~")
 
 
 class NotInstalled(RuntimeError):
@@ -38,7 +40,10 @@ def login_shell() -> list[str]:
     if POSIX:
         shell = os.environ.get("SHELL") or ("/bin/zsh" if os.path.exists("/bin/zsh") else "/bin/bash")
         return [shell, "-l"] if os.path.basename(shell) in ("bash", "zsh") else [shell]
-    return [os.environ.get("COMSPEC", "cmd.exe")]
+    comspec = os.environ.get("COMSPEC", "").strip().strip('"')
+    if comspec and os.path.isfile(comspec):
+        return [comspec]
+    return [shutil.which("cmd.exe") or shutil.which("pwsh.exe") or shutil.which("powershell.exe") or "cmd.exe"]
 
 
 def environment(base_url: str) -> dict:
@@ -308,8 +313,10 @@ def _title(kind: str, title: str | None) -> str:
     return TITLES.get(kind, kind.title())
 
 
-def open_session(kind: str, argv: list[str], env: dict, cols: int = 100, rows: int = 30, title: str | None = None, cwd: str | None = None) -> Session:
+def open_session(kind: str, argv: list[str], env: dict, cols: int = 100, rows: int = 30, title: str | None = None, cwd: str | None = None, banner: str = "") -> Session:
     session = Session(os.urandom(6).hex(), _title(kind, title), kind, cwd or str(workspace.ensure()), argv, env, cols, rows)
+    if banner:
+        session.keep(banner)
     _spawn(session)
     SESSIONS[session.id] = session
     return session
@@ -388,9 +395,10 @@ def open_claude(base_url: str, prompt: str | None, resume: str | None, cols: int
             return running
     agent, mcp_file = claude_code.issue(base_url)
     try:
-        argv = claude_code.argv(mcp_file, prompt, resume)
+        folder = workspace.ensure()
+        argv, later = claude_code.launch(mcp_file, agent, folder, prompt, resume)
         env = claude_code.child_env(environment(base_url), claude_code.cli())
-        session = open_session("claude", argv, env, cols, rows, "Claude Code (from Chat)" if resume else None)
+        session = open_session("claude", argv, env, cols, rows, "Claude Code (from Chat)" if resume else None, str(folder))
     except claude_code.NotInstalled as e:
         claude_code.revoke(agent)
         raise NotInstalled(str(e)) from e
@@ -398,7 +406,24 @@ def open_claude(base_url: str, prompt: str | None, resume: str | None, cols: int
         claude_code.revoke(agent)
         raise
     session.on_close.append(lambda: claude_code.revoke(agent))
+    if later:
+        type_when_ready(session, later)
     return session
+
+
+def type_when_ready(session: Session, text: str, limit: float = 45.0) -> None:
+    def wait() -> None:
+        started, seen, still = time.monotonic(), "", 0.0
+        while session.alive and time.monotonic() - started < limit:
+            time.sleep(0.3)
+            now = session.snapshot()[0][-2000:]
+            still = still + 0.3 if now and now == seen else 0.0
+            seen = now
+            if still >= 1.5:
+                feed(session, PASTE[0] + text + PASTE[1])
+                return
+
+    threading.Thread(target=wait, name=f"first-message-{session.id}", daemon=True).start()
 
 
 def find_agent(binary: str) -> str | None:
@@ -406,24 +431,24 @@ def find_agent(binary: str) -> str | None:
     return claude_code.located(kind).path if kind else None
 
 
-def tab_folder(guide: Path) -> Path:
-    folder = config.data_dir().joinpath(*TAB_ROOT, os.urandom(6).hex())
+def tab_folder(guide: Path, kind: str = "antigravity") -> Path:
+    folder = config.data_dir().joinpath(TAB_ROOT, kind, os.urandom(6).hex())
     folder.mkdir(parents=True)
     with contextlib.suppress(OSError):
         (folder / TAB_GUIDE).write_bytes(guide.read_bytes())
     return folder
 
 
-def drop_tab_folder(folder: Path, token: str, guide: Path) -> None:
-    remove_tab_entry(folder, token)
-    path = folder.joinpath(*TAB_FILE)
+def drop_tab_folder(folder: Path, token: str, guide: Path, kind: str = "antigravity") -> None:
+    remove_tab_entry(folder, token, kind)
+    path = folder.joinpath(*TAB_FILES[kind])
     with contextlib.suppress(OSError, ValueError):
         if _tab_servers(path) == {"mcpServers": {}}:
             path.unlink()
     with contextlib.suppress(OSError):
         if (folder / TAB_GUIDE).read_bytes() == guide.read_bytes():
             (folder / TAB_GUIDE).unlink()
-    for emptied in (path.parent, folder):
+    for emptied in dict.fromkeys((path.parent, folder)):
         with contextlib.suppress(OSError):
             emptied.rmdir()
 
@@ -446,16 +471,18 @@ def _tab_replace(path: Path, data: dict) -> None:
     os.replace(part, path)
 
 
-def write_tab_entry(folder: Path, base_url: str, token: str) -> None:
-    path = folder.joinpath(*TAB_FILE)
+def write_tab_entry(folder: Path, base_url: str, token: str, kind: str = "antigravity") -> None:
+    path = folder.joinpath(*TAB_FILES[kind])
     data = _tab_servers(path)
-    entry = {"serverUrl": base_url.rstrip("/") + "/mcp", "headers": {TAB_HEADER: token, "x-formvfx-source": "mcp:Antigravity in formvfx"}}
+    headers = {TAB_HEADER: token, "x-formvfx-source": f"mcp:{TITLES[kind]} in formvfx"}
+    url = base_url.rstrip("/") + "/mcp"
+    entry = {"type": "http", "url": url, "headers": headers} if kind == "grok" else {"serverUrl": url, "headers": headers}
     data.setdefault("mcpServers", {})[claude_code.TAB_ENTRY] = entry
     _tab_replace(path, data)
 
 
-def remove_tab_entry(folder: Path, token: str) -> None:
-    path = folder.joinpath(*TAB_FILE)
+def remove_tab_entry(folder: Path, token: str, kind: str = "antigravity") -> None:
+    path = folder.joinpath(*TAB_FILES[kind])
     try:
         data = _tab_servers(path)
         entry = data.get("mcpServers", {}).get(claude_code.TAB_ENTRY)
@@ -482,18 +509,18 @@ def open_agent(kind: str, base_url: str, cols: int, rows: int) -> Session:
     guide = workspace.root() / TAB_GUIDE
     folder = None
     try:
-        if kind == "antigravity":
-            folder = tab_folder(guide)
-            write_tab_entry(folder, base_url, agent)
+        if kind in TAB_FILES:
+            folder = tab_folder(guide, kind)
+            write_tab_entry(folder, base_url, agent, kind)
         session = open_session(kind, argv, env, cols, rows, cwd=str(folder) if folder else None)
     except BaseException:
         consent.revoke(agent)
         if folder is not None:
-            drop_tab_folder(folder, agent, guide)
+            drop_tab_folder(folder, agent, guide, kind)
         raise
     session.on_close.append(lambda: consent.revoke(agent))
     if folder is not None:
-        session.on_close.append(lambda: drop_tab_folder(folder, agent, guide))
+        session.on_close.append(lambda: drop_tab_folder(folder, agent, guide, kind))
     return session
 
 

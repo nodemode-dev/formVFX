@@ -44,11 +44,13 @@ import { FormExtHost } from '../formext/host';
 import { ExtensionsPanel } from '../panels/extensions';
 import { ShortcutEditor } from '../ui/shortcut-editor';
 import { Dock as TermDock } from '../dock/dock';
-import { formvfxDock, isDockKey } from '../dock-adapter';
+import { formvfxDock, isDockKey, type MoreKind } from '../dock-adapter';
 import { LearnCoach } from '../ui/learn';
 import { TemplateGallery } from '../ui/templates';
 import { applyTheme, DEFAULT_ACCENT, DEFAULT_INTENSITY, DEFAULT_THEME, saveChoice } from '../ui/themes';
 import { toast } from '../ui/toast';
+import { announceEntry } from '../ui/desktop-entry';
+import { scaleChord, zoomIn, zoomOut, zoomReset } from '../ui/ui-scale';
 import { ctx, type ToolId } from './ctx';
 
 const TOOL_GROUPS: Array<{ key: string; tools: Array<[ToolId, string, string]> }> = [
@@ -82,6 +84,10 @@ const COMMAND_PANELS: Array<[string, string, string[], string]> = [
   ['tools', 'Tools', ['tool.'], 'Tools.'],
 ];
 
+const INSTALLS: Array<[string, string]> = [
+  ['claude', 'Install Claude Code'], ['codex', 'Install Codex'], ['cursor', 'Install Cursor'], ['antigravity', 'Install Antigravity'], ['grok', 'Install Grok'],
+];
+
 class App {
   private readonly dock = new Dock();
   private readonly prefs = new Preferences(ctx);
@@ -104,7 +110,7 @@ class App {
   private palette!: Palette;
   private viewer!: ViewerPanel;
   private timeline!: TimelinePanel;
-  private tdock!: TermDock<'antigravity'>;
+  private tdock!: TermDock<MoreKind>;
   private effects!: EffectsPresetsPanel;
   private home!: HomeScreen;
   private status!: HTMLElement;
@@ -142,6 +148,13 @@ class App {
       workspace: () => this.dock.workspace,
       savedWorkspaces: () => this.dock.savedNames(),
       after: {
+        View: [
+          { label: 'Interface Size', children: [
+            { label: 'Zoom In', shortcut: 'Cmd+=', run: () => void zoomIn() },
+            { label: 'Zoom Out', shortcut: 'Cmd+-', run: () => void zoomOut() },
+            { label: 'Actual Size', shortcut: 'Cmd+0', run: () => void zoomReset() },
+          ] },
+        ],
         Window: [
           { label: 'Terminal', shortcut: 'Cmd+J', run: () => this.tdock.toggle() },
           { label: 'Start Claude Code', shortcut: 'Shift+Cmd+J', run: () => void this.tdock.claude() },
@@ -149,6 +162,7 @@ class App {
           { label: 'Start Codex', run: () => void this.tdock.program('codex') },
           { label: 'Start Cursor', run: () => void this.tdock.program('cursor') },
           { label: 'Start Antigravity', run: () => void this.tdock.program('antigravity') },
+          { label: 'Start Grok', run: () => void this.tdock.program('grok') },
           { label: 'Agents', run: () => this.dock.show('agents') },
           { label: 'Live Link', run: () => this.dock.show('dynamicLink') },
           { label: 'Generate with Comfy', run: () => this.dock.show('comfy') },
@@ -207,6 +221,8 @@ class App {
       ]),
       ...this.dock.panelIds().filter((id) => !id.startsWith('ext.')).map((id) => ({ id: `panel.${id}`, label: `Show ${this.dock.titleOf(id)}`, path: 'Window', keys: '', kind: 'panel' as const, run: () => this.dock.show(id) })),
       ...(['terminal', 'chat'] as const).map((id) => ({ id: `panel.${id}`, label: id === 'chat' ? 'Show Chat' : 'Show Terminal', path: 'Window', keys: '', kind: 'panel' as const, run: () => this.showPanel(id) })),
+      ...([['in', 'Zoom In', zoomIn], ['out', 'Zoom Out', zoomOut], ['actual', 'Actual Size', zoomReset]] as const).map(([id, label, run]) => ({ id: `ui.scale.${id}`, label, path: 'View / Interface Size', keys: '', kind: 'command' as const, run: () => void run() })),
+      ...INSTALLS.map(([kind, label]) => ({ id: `agents.install.${kind}`, label, path: 'Window', keys: '', kind: 'command' as const, run: () => void this.tdock.install(kind) })),
     ];
     this.keys.handlers = {
       reveal: (k) => this.timeline.revealKind(k),
@@ -231,6 +247,17 @@ class App {
         if (e.altKey) void this.tdock.show('chat');
         else if (e.shiftKey) void this.tdock.claude();
         else this.tdock.toggle();
+      },
+      true,
+    );
+    document.addEventListener(
+      'keydown',
+      (e) => {
+        const key = e.key === '+' ? '=' : e.key === '_' ? '-' : e.key;
+        if (!['=', '-', '0'].includes(key) || this.native?.owned.has(normalizeCombo(`Cmd+${key}`))) return;
+        if (!scaleChord(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
       },
       true,
     );
@@ -331,6 +358,7 @@ class App {
             { label: 'Start Codex', run: () => void this.tdock.program('codex') },
             { label: 'Start Cursor', run: () => void this.tdock.program('cursor') },
             { label: 'Start Antigravity', run: () => void this.tdock.program('antigravity') },
+            { label: 'Start Grok', run: () => void this.tdock.program('grok') },
             '-',
             { label: 'Agent Workspace Layout', run: () => this.workspace('Agent') },
             { label: 'Agent Activity and Setup', run: () => this.dock.show('agents') },
@@ -509,6 +537,7 @@ class App {
       if (this.extended && !this.extended.closed) this.viewerChannel.postMessage({ comp: ctx.store.comp?.id ?? null, time: t });
     });
     ctx.client.events.on('toast', (ev) => toast(String(ev.message), ev.error ? 'error' : 'info'));
+    void announceEntry();
     ctx.client.events.on('openUrl', (ev) => window.open(String(ev.url), '_blank'));
     ctx.client.events.on('uiRequest', (ev) => this.uiRequest(ev));
     ctx.client.events.on('uiAction', (ev) => {

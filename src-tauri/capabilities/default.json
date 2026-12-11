@@ -6,5 +6,5 @@
   "remote": {
     "urls": ["http://127.0.0.1:*"]
   },
-  "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-toggle-maximize", "core:window:allow-destroy", "dialog:default", "allow-set-window-title", "allow-app-ready"]
+  "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-toggle-maximize", "core:window:allow-destroy", "dialog:default", "allow-set-window-title", "allow-app-ready", "allow-desktop-entry-status", "allow-desktop-entry-set", "allow-ui-scale-get", "allow-ui-scale-set", "core:webview:allow-set-webview-zoom"]
 }

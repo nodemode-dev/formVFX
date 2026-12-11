@@ -92,6 +92,8 @@
 
 .cv-toast { max-width: 380px; padding: var(--space-2) var(--space-3); background: var(--bg-secondary); border: 1px solid var(--border-light); border-radius: var(--radius-md); box-shadow: var(--shadow-lg); color: var(--text-primary); font-size: var(--fs-12); pointer-events: auto; }
 .cv-toast.is-error { border-color: var(--danger-fill); color: var(--danger-text); }
+.cv-toast.has-action { display: flex; align-items: center; gap: var(--space-3); }
+.cv-toast-act { flex: none; }
 
 .cv-pick { display: flex; gap: var(--space-3); align-items: flex-start; }
 .cv-pick-field, .cv-pick-strip { border-radius: var(--radius-sm); cursor: crosshair; touch-action: none; }
@@ -418,9 +420,9 @@
 .cv-panel-head button, .cv-panel-head select, .cv-panel-head input { cursor: pointer; }
 .cv-drag-ghost { position: fixed; z-index: var(--z-context); padding: 6px 12px; border: 1px solid var(--accent-line); border-radius: 9px; background: var(--glass-bg); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); color: var(--text-primary); font-size: 13px; font-weight: 600; pointer-events: none; box-shadow: var(--glass-shadow); }
 .cv-dock-marker { height: 4px !important; border-radius: 2px; box-shadow: 0 0 12px var(--accent-color); }
-.cv-dock-marker::after { content: attr(data-label); position: absolute; right: 8px; top: -11px; padding: 2px 8px; border-radius: 6px; background: var(--accent-color); color: #fff; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.cv-dock-marker::after { content: attr(data-label); position: absolute; right: 8px; top: -11px; padding: 2px 8px; border-radius: 6px; background: var(--accent-color); color: var(--text-on-accent); font-size: 11px; font-weight: 600; white-space: nowrap; }
 .cv-group.is-tab-target > .cv-group-head { position: relative; }
-.cv-group.is-tab-target > .cv-group-head::after { content: 'Add as tab'; position: absolute; right: 44px; top: 50%; transform: translateY(-50%); padding: 2px 8px; border-radius: 6px; background: var(--accent-color); color: #fff; font-size: 11px; font-weight: 600; }
+.cv-group.is-tab-target > .cv-group-head::after { content: 'Add as tab'; position: absolute; right: 44px; top: 50%; transform: translateY(-50%); padding: 2px 8px; border-radius: 6px; background: var(--accent-color); color: var(--text-on-accent); font-size: 11px; font-weight: 600; }
 /* The grip keeps its own size (the header's spacer rule, span { flex: 1 }, caught it too and pushed the tabs inward). */
 .cv-group-head > .cv-group-grip { flex: none; }
 /* Older grid headers (Timeline, History) give the grip a leading column of its own. */

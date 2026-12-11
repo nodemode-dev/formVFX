@@ -1,11 +1,13 @@
 import type { Ctx } from '../app/ctx';
 import { setPrefValue } from '../engine/pref-values';
 import { confirmAction, Dialog } from './dialogs';
+import { entryKnown, setEntry } from './desktop-entry';
 import { el, escapeHtml, q, setChecked, setClass, setHidden, setText, setValue } from './dom';
 import { homePref, setHomePref } from './home';
 import { icon } from './icons';
-import { readChoice, setAccent, setIntensity, setTheme, STORAGE_KEY, THEMES } from './themes';
+import { OFFERED, readChoice, setAccent, setIntensity, setTheme, STORAGE_KEY } from './themes';
 import { isLang, language, languages, setLanguage } from './i18n';
+import { readScale, setScale, UI_SCALE_EVENT, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS } from './ui-scale';
 import { colorToHex, hexToRgb } from './widgets';
 
 interface PrefItem {
@@ -437,6 +439,15 @@ export class Preferences {
     };
     homeRow('autoShowHome', 'Show the Home screen at launch');
     homeRow('homeOnLastClose', 'Show the Home screen when the last project closes');
+    const entry = entryKnown();
+    if (entry?.appimage) {
+      const row = el<HTMLLabelElement>('<label class="fx-prefs-row"><span class="fx-prefs-label">Add to the applications menu (AppImage)</span><span class="fx-prefs-ctl"><input type="checkbox" class="fx-check" data-automation-id="preferences.desktopEntry"></span></label>');
+      const box = q<HTMLInputElement>(row, 'input');
+      box.checked = entry.enabled;
+      box.addEventListener('change', () => void setEntry(box.checked).then((s) => setChecked(box, s?.enabled ?? box.checked)));
+      syncs.push(() => setChecked(box, entryKnown()?.enabled ?? box.checked));
+      rows.appendChild(row);
+    }
     const reset = this.groupEl('Reset');
     const btn = el<HTMLButtonElement>('<button class="cv-btn cv-btn-danger fx-prefs-reset" type="button" data-automation-id="preferences.resetAll">Reset All Preferences...</button>');
     q(reset, '.fx-prefs-rows').append(btn, el('<p class="fx-note fx-prefs-note">Clears the theme, language, panel layout, Home choices and every other setting this window keeps. Settings held by the engine and your projects are not touched.</p>'));
@@ -468,7 +479,7 @@ export class Preferences {
     const theme = this.groupEl('Theme');
     const grid = el('<div class="fx-prefs-themes"></div>');
     const chips = new Map<string, HTMLElement>();
-    for (const [id, th] of Object.entries(THEMES)) {
+    for (const [id, th] of OFFERED) {
       const b = el<HTMLButtonElement>(`<button class="fx-theme-chip" type="button"><span class="fx-theme-sw"></span><span>${escapeHtml(th.label)}</span></button>`);
       (b.querySelector('.fx-theme-sw') as HTMLElement).style.background = th.vars['--bg-secondary'];
       setClass(b, 'is-active', id === choice.theme);
@@ -489,8 +500,32 @@ export class Preferences {
     ii.value = String(choice.intensity ?? 1);
     ii.addEventListener('input', () => setIntensity(Number(ii.value)));
     q(theme, '.fx-prefs-rows').append(grid, accent, inten);
-    body.append(lang, theme);
+    const size = this.groupEl('Interface size');
+    const presets = el('<div class="fx-prefs-scales" role="group"></div>');
+    const sized = new Map<number, HTMLElement>();
+    for (const p of UI_SCALE_PRESETS) {
+      const b = el<HTMLButtonElement>(`<button class="fx-theme-chip fx-scale-chip" type="button" data-automation-id="preferences.scale.${Math.round(p * 100)}">${Math.round(p * 100)}%</button>`);
+      b.addEventListener('click', () => void setScale(p));
+      sized.set(p, b);
+      presets.appendChild(b);
+    }
+    const custom = el<HTMLLabelElement>(`<label class="fx-prefs-row"><span class="fx-prefs-label">Custom</span><span class="fx-prefs-ctl"><input class="cv-input fx-prefs-num" type="number" step="5" min="${UI_SCALE_MIN * 100}" max="${UI_SCALE_MAX * 100}" data-automation-id="preferences.scale.custom"><span class="fx-prefs-unit">%</span></span></label>`);
+    const ci = q<HTMLInputElement>(custom, 'input');
+    ci.addEventListener('change', () => {
+      const v = Number(ci.value);
+      if (Number.isFinite(v) && ci.value !== '') void setScale(v / 100);
+    });
+    const showScale = (): void => {
+      const s = readScale();
+      for (const [p, b] of sized) setClass(b, 'is-active', Math.abs(p - s) < 0.001);
+      if (document.activeElement !== ci) setValue(ci, String(Math.round(s * 100)));
+    };
+    document.addEventListener(UI_SCALE_EVENT, showScale);
+    showScale();
+    q(size, '.fx-prefs-rows').append(presets, custom);
+    body.append(lang, theme, size);
     this.syncInterface = () => {
+      showScale();
       const c = readChoice();
       setValue(langSel, language());
       for (const [cid, x] of chips) setClass(x, 'is-active', cid === c.theme);

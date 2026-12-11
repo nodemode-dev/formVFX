@@ -119,7 +119,7 @@ def send(base_url: str, text: str, context: str | None = None, note: str | None 
     prompt = f"{shown}\n\n[formvfx context: {ctx}]" if ctx else shown
     agent, mcp_file = claude_code.issue(base_url)
     try:
-        argv = claude_code.headless(mcp_file, prompt, STATE["session"], NOTE)
+        argv = claude_code.headless_launch(mcp_file, agent, workspace.ensure(), STATE["session"], NOTE)
         label = (note or "").strip()
         user = {"role": "user", "text": shown, "note": label}
         reply: dict[str, Any] = {"role": "assistant", "parts": [], "error": "", "meta": {}}
@@ -134,7 +134,7 @@ def send(base_url: str, text: str, context: str | None = None, note: str | None 
         claude_code.revoke(agent)
         raise
     _emit("start", text=shown, note=label)
-    threading.Thread(target=_run, args=(argv, reply, token, agent), daemon=True).start()
+    threading.Thread(target=_run, args=(argv, reply, token, agent, prompt), daemon=True).start()
     return {"ok": True}
 
 
@@ -142,7 +142,7 @@ def _live(token: int) -> bool:
     return STATE["run"] == token
 
 
-def _run(argv: list[str], reply: dict, token: int, agent: str) -> None:
+def _run(argv: list[str], reply: dict, token: int, agent: str, prompt: str) -> None:
     tail: list[str] = []
     started = time.time()
     result: dict | None = None
@@ -152,7 +152,7 @@ def _run(argv: list[str], reply: dict, token: int, agent: str) -> None:
             argv,
             cwd=str(workspace.ensure()),
             env=claude_code.child_env(os.environ.copy(), claude_code.cli()),
-            stdin=subprocess.DEVNULL,
+            stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -161,6 +161,11 @@ def _run(argv: list[str], reply: dict, token: int, agent: str) -> None:
             errors="replace",
         )
         STATE["proc"] = proc
+        try:
+            proc.stdin.write(prompt)
+            proc.stdin.close()
+        except OSError:
+            pass
 
         def drain() -> None:
             for line in proc.stderr:

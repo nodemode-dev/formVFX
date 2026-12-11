@@ -3,18 +3,39 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import sys
+import threading
 import time
+from pathlib import Path
 
 from . import agent_lookup, claude_code, terminals
 
-INSTALL = {
-    "claude": "irm https://claude.ai/install.ps1 | iex" if sys.platform == "win32" else "curl -fsSL https://claude.ai/install.sh | bash",
-    "codex": "npm install -g @openai/codex",
-    "cursor": "curl https://cursor.com/install -fsS | bash",
-    "antigravity": agent_lookup.install("antigravity"),
-}
+INSTALL = {kind: agent_lookup.install(kind) for kind in terminals.AGENTS}
 _cache: dict = {"at": 0.0, "value": None}
+
+
+def install_tab(kind: str, base_url: str, cols: int, rows: int) -> terminals.Session:
+    title = terminals.TITLES.get(kind)
+    if title is None:
+        raise ValueError(f"No agent program named {kind}")
+    env = terminals.environment(base_url)
+    argv = agent_lookup.install_argv(kind, env)
+    if not argv:
+        raise ValueError(f"formvfx has no install command for {title} on this computer")
+    named = f"Install {title}"
+    running = next((s for s in terminals.SESSIONS.values() if s.kind == "shell" and s.alive and s.title == named), None)
+    if running is not None:
+        return running
+    session = terminals.open_session("shell", argv, env, cols, rows, named, str(Path.home()), f"$ {agent_lookup.install(kind)}\r\n")
+    threading.Thread(target=_forget_when_done, args=(session,), name=f"install-{session.id}", daemon=True).start()
+    return session
+
+
+def _forget_when_done(session: terminals.Session) -> None:
+    while session.alive:
+        time.sleep(1.0)
+    agent_lookup.forget()
+    _cache.update(at=0.0, value=None)
+    claude_code._cache.update(at=0.0, info=None)
 
 
 def find(kind: str) -> str | None:

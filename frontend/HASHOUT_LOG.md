@@ -550,3 +550,69 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - Properties' Add Animator lists the font's own axes, then All Font Axes, each into a new animator (`fontAxisEntry`), in place of the generic Variable Font Axis row.
 - 61 labels of both dialogs, the font axes menus and Select Children are in all 23 translation tables. Unit-only strings (px, OCIO, HDR, 3D) stay as they are.
 - Checked in headless Chromium in English, German and Japanese: Project Settings keeps one size on all five tabs; anchor top left saved to the project opens Composition Settings at top left, and a 1920 by 1080 to 1280 by 720 resize from a script keeps a centred solid at 960, 540; Adaptive limit 200 reaches the composition. No console errors. `npm run build`.
+
+## The shared dock is module 2.3.0: Grok, Install buttons and Claude Code first (0.65.0)
+
+- Kind: change. Logged: v0.65.0 · 2026-12-10. Refers to `src/dock/` (all files copied whole from the family's 2.3.0), `setup/agents.py` (`DOCK`), `agents/manifest.json`, `backend/tests/test_dock_manifest.py`.
+- What the module adds: `grok` in `DOCK_AGENTS` after Antigravity with its own picture, an optional `install(kind, { cols, rows })` on the adapter that gives a missing program an Install button in More agents (`menu.install.[kind]`) and in Claude Code's not-installed note (`note.install`), one install at a time, the program opened when the install tab ends and it is now there, and Claude Code as the first tab when the dock opens with none and Chat was not the last one shown.
+- `DOCK` in `setup/agents.py` lists `grok` after `antigravity`; the manifest test expects 2.3.0. The adapter half (the kind, the status and the install call) is its own commit.
+- No translation was added: this app's language tables carry none of the module's sentences, so its words show in English, as before.
+
+## Grok in the dock and the Window menu (0.65.0)
+
+- Kind: feature. Logged: v0.65.0 · 2026-12-10. Refers to `src/dock-adapter.ts` (`MoreKind`, `KINDS`, `tabs`, `agentStatus`), `src/app/app.ts` (Window menu, the Agent button's menu), `src/panels/agents.ts`, the 23 translation tables.
+- The adapter's extra kinds are `MoreKind` ('antigravity' | 'grok'); `grok` is in `tabs().builtin` after Antigravity, so the module's More agents row lists it and `agentStatus()` passes the engine's `grok` answer through.
+- Start Grok sits after Start Antigravity in the Window menu and the Agent button's menu; the Agents panel's note names five programs. Both strings are in all 23 tables (the note's key changed, so each table's entry was renamed and its list extended in that language).
+
+## Install buttons and Install commands for the five agent programs (0.65.0)
+
+- Kind: feature. Logged: v0.65.0 · 2026-12-10. Refers to `src/dock-adapter.ts` (`install`), `src/app/app.ts` (`INSTALLS`, the palette's extra entries), the 23 translation tables.
+- The adapter's `install(kind, { cols, rows })` posts to `/api/terminal/install` and returns the tab's record, so dock module 2.3.0 shows Install buttons in More agents and in Claude Code's not-installed note, and opens the program when its install tab ends.
+- The command palette lists Install Claude Code, Install Codex, Install Cursor, Install Antigravity and Install Grok (`agents.install.<kind>`), which call the dock's `install`. The five labels are in all 23 tables.
+
+## The applications menu notice and its setting (0.65.0)
+
+- Kind: feature. Logged: v0.65.0 · 2026-12-10. Refers to `src/ui/desktop-entry.ts` (new: `announceEntry`, `entryKnown`, `setEntry`), `src/ui/toast.ts` (`toast` takes an action), `src/styles/panels.css` (`.cv-toast.has-action`, `.cv-toast-act`), `src/ui/prefs.ts` (`fillGeneral`), `src/app/app.ts`, the 23 translation tables.
+- On start in the desktop app the window asks `desktop_entry_status` once. When the outcome is `added` (the first start of an AppImage) it shows one notice through the app's own toast: the sentence and a Remove button that calls `desktop_entry_set(false)`. A toast with an action stays 12 s; its text sits in its own span so a repeat of the same notice is still recognised and not stacked.
+- Preferences, General, Home gets "Add to the applications menu (AppImage)" only when the status says the window runs from an AppImage. The row is built with the dialog from the status read at start, so it never appears under an open dialog.
+- Both sentences are in all 23 tables; Remove already was.
+
+## The UI scale module and its start (0.65.0)
+
+- Kind: feature. Logged: v0.65.0 · 2026-12-10. Refers to `src/ui/ui-scale.ts` (new, the family's copy), `src/main.ts`.
+- `bootScale()` runs first in the entry, before any of the shell is built: in a browser it sets CSS `zoom` on the root from `formai.uiScale`; in the desktop app it does nothing, because the shell already zoomed the web view as the page loaded. `syncScale()` joins the start's other waits and copies the shell's saved value into local storage, so Zoom In and Zoom Out step from the real value.
+
+## Interface size in Preferences, the View menu, the palette and Ctrl or Cmd with + - 0 (0.65.0)
+
+- Kind: feature. Logged: v0.65.0 · 2026-12-10. Refers to `src/ui/prefs.ts` (`fillInterface`), `src/styles/vfx.css` (`.fx-prefs-scales`, `.fx-scale-chip`), `src/app/app.ts` (`after.View`, the palette's extra entries, a capture keydown listener), the 23 translation tables.
+- Preferences, Interface gets "Interface size": six chips (75, 90, 100, 110, 125, 150%) in one fixed six-column row, the current one marked, and Custom, a number from 50 to 200%. Both follow `formai:ui-scale`, so a change from the menu or the keys marks the chip and writes the number in place (the number is left alone while it has focus).
+- The View menu ends with an Interface Size submenu (Zoom In, Zoom Out, Actual Size), because the engine's View menu already has Zoom In and Zoom Out for the viewer on `.` and `,`. The palette lists the same three under View / Interface Size.
+- Ctrl or Cmd with `=` (or `+`), `-` and `0` go through `scaleChord` in a capture listener: no engine shortcut and no canvas zoom uses those keys (the viewer zooms on `.` and `,`, the timeline with Alt and the wheel), and a combo the macOS menu bar owns is left to it, as the dock key does. Steps are 10%.
+- "Interface size", "Interface Size" and "Actual Size" are in all 23 tables; Zoom In, Zoom Out and Custom already were.
+
+## Twenty-six themes, FORM-DARK and the FormVFX accent for new users, readable text on the accent (0.65.0)
+
+- Kind: feature. Logged: v0.65.0 · 2026-12-10. Refers to `src/ui/themes.ts` (`THEMES`, `retired`, `OFFERED`, `DEFAULT_THEME`, `DEFAULT_ACCENT`, `SAVED_DEFAULT_THEME`, `SAVED_DEFAULT_ACCENT`, `accentInk`, `readChoice`, `applyTheme`, `themeSwatchesHtml`), `index.html` (the theme boot script), `src/styles/tokens.css` (`:root[data-oled]`), `src/styles/panels.css` (the dock marker and Add as tab labels), `src/ui/prefs.ts`, the 23 translation tables.
+- The picker offers exactly 26: this app's 13 own themes (90s, Duck, Pro Dark, Pro Medium Gray, Pro Light Gray, Pro Light, Classic, Solarized Dark, Adwaita Light, Adwaita Dark, Breeze Dark, Soft Light, Soft Dark) and 13 of the family set, taken in its order with its dark themes dropped from the end: FORM-DARK, Studio Dark, NodeMode Dark, Light, GitHub Dark, Midnight Blue, Forest, Sand, AMOLED Black, Paper, Mist, Sage and Blossom. 13 are light.
+- Ember, Violet Haze, Slate, Mono Ink, Deep Ocean, Rose Noir, Terminal Green and High Contrast are marked `retired`: no longer offered, but still in `THEMES` and in the boot script's `PROFILES`, so a person who chose one keeps seeing it exactly as before.
+- New users (no saved appearance record) start on FORM-DARK (FormPortal's AMOLED surfaces) with the catalogue's FormVFX hue `#d86bff`. A saved record keeps its theme and accent; a record that lacks one falls back to what it meant when it was saved (Studio Dark, `#f97316`), in `readChoice` and in the boot script alike, so no existing choice moves. `APPEARANCE` stays 3. Reset All Preferences and the engine's `prefs.resetInterface` give the new defaults.
+- AMOLED Black is now the family's true black: `--bg-tertiary` is `#000000` too (so the input surface is), and `:root[data-oled]` makes `--surface-raised` the node surface, so menus and raised panels are black and read by their borders.
+- Text on the accent: `applyTheme` and the boot script set `--text-on-accent` to black or white by contrast (`accentInk`, WCAG luminance); every button, chip, menu highlight and marker label on `--accent-color` already used it, except the dock drop marker's label and "Add as tab", which were fixed white. This app's `--accent-ink` already names the accent-tinted text colour, so the readable ink keeps the name `--text-on-accent`.
+- Paper, Mist, Sage and Blossom are named in all 23 tables; FORM-DARK is a name and stays as it is.
+
+## The Home side panel's header is the family's: mark, FormVFX, by nodemode.ai (0.65.0)
+
+- Kind: change. Logged: v0.65.0 · 2026-12-10. Refers to `src/ui/home.ts` (`HomeScreen`, the nav's brand line), `src/styles/shell.css` (`.cv-home-brand`).
+- The header follows FormDeck's `fd-home-brand`: the app's own mark (`/formvfx-logo.png`, the one the title bar and About use) at 26 px, the name FormVFX, then "by nodemode.ai" muted and marked `translate="no"`. The line keeps its 36 px height and 14 px gap, now centred with 10 px between the parts, so nothing below it moves; the image has its size in the markup, so it reserves its place before it loads.
+- About FormVFX already shows `Version ${VERSION}` from `src/version.ts`, which the release bump sets; unchanged.
+
+## Fixes in 0.65.0
+
+- Kind: fix. Logged: v0.65.0 · 2026-12-10. Refers to the 23 translation tables, `backend/tests/test_dock_manifest.py`.
+- Start Antigravity (the Window menu and the Agent button's menu) was in no translation table, so it showed in English beside a translated Start Codex and Start Cursor; it is in all 23 now.
+- The shared-module checks follow the new versions: the finder 1.2.0 imports `ctypes` (standard library, for Windows short names), and the dock 2.3.0 contract names its version in its "## Module 2.3.0" section while its first line still says 2.2.1 (logged for the source module); the test accepts either.
+
+## The dock 2.3.0 contract names its version in its first line (0.65.0)
+
+- Kind: fix. Logged: v0.65.0 · 2026-12-10. Refers to `src/dock/CONTRACT.md`, `src/dock/MANIFEST.json`, `backend/tests/test_dock_manifest.py`.
+- The family corrected the module's contract (its first line said 2.2.1) and its manifest hash; both are copied again whole, and the manifest test is back to its strict check of "Module version 2.3.0." in the first line.

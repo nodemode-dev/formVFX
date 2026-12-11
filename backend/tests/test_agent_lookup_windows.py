@@ -155,6 +155,6 @@ def test_the_tab_and_chat_commands_go_through_the_shared_starter(monkeypatch):
     monkeypatch.setattr(claude_code, "usable", lambda kind: "C:\\npm\\claude.cmd")
     monkeypatch.setattr(claude_code.agent_lookup, "start_argv", lambda cmd: ["started", *cmd])
     tab = claude_code.argv("mcp.json", prompt="a & b")
-    chat = claude_code.headless("mcp.json", "a & b")
+    chat = claude_code.headless("mcp.json")
     assert tab[:2] == chat[:2] == ["started", "C:\\npm\\claude.cmd"]
-    assert "a & b" in tab and "a & b" in chat
+    assert "a & b" in tab and chat[2] == "-p" and chat[3].startswith("--")
