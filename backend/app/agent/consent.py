@@ -13,7 +13,7 @@ _session: set[str] = set()
 _declined: dict[str, float] = {}
 _QUERY_IDS = {
     "app.capabilities", "cache.diskStats", "camera.points", "camera.solveStatus", "command.describe", "command.list", "comp.info", "comp.list",
-    "effect.list", "expr.errors", "item.metadata", "keys.info", "layer.style.list", "layer.tree", "markers.list",
+    "effect.list", "expr.errors", "item.metadata", "keys.info", "keys.easingInfo", "layer.style.list", "layer.tree", "markers.list",
     "mask.featherPoint.list", "paint.presets", "prefs.get", "prefs.pages",
     "project.summary", "project.usage", "prop.get", "puppet.info", "renderQueue.formats", "renderQueue.list",
     "renderQueue.templates", "shortcuts.conflicts", "shortcuts.list", "text.animatorProperties", "text.presets",

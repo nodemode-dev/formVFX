@@ -374,6 +374,14 @@ fn tree(recent_paths: &[String], projects: &[String], footage: &[String], axes: 
                 I("keys.interpolation"),
                 I("keys.velocity"),
                 Sub(
+                    "Easing Presets",
+                    [("sine", "Sine"), ("quad", "Quad"), ("cubic", "Cubic"), ("quart", "Quart"), ("quint", "Quint"), ("expo", "Expo"), ("circ", "Circ"), ("back", "Back"), ("elastic", "Elastic"), ("bounce", "Bounce")]
+                        .into_iter()
+                        .map(|(id, name)| Sub(name, vec![P("keys.easingPreset", "In", json!({"preset": id, "direction": "in"})), P("keys.easingPreset", "Out", json!({"preset": id, "direction": "out"})), P("keys.easingPreset", "In and Out", json!({"preset": id, "direction": "inOut"}))]))
+                        .chain([S, P("keys.easingPreset", "No Preset", json!({"preset": "none"}))])
+                        .collect(),
+                ),
+                Sub(
                     "Keyframe Assistant",
                     vec![
                         I("keys.audioToKeyframes"),
@@ -663,7 +671,7 @@ fn item(e: &Engine, id: &str, label: Option<&str>, params: Json) -> Json {
         "file.save" | "file.saveAs" | "file.closeProject" => true,
         "comp.settings" | "renderQueue.add" | "comp.saveFrameAs" | "comp.duplicate" | "layer.newText" | "layer.newSolid" | "layer.newLight" | "layer.newCamera" | "layer.newNull" | "layer.newShape" | "layer.newAdjustment" => e.state.active_comp.is_some(),
         "effect.apply" | "layer.precompose" | "layer.addMask" | "edit.duplicate" | "layer.split" | "effect.removeAll" => has_layers,
-        "keys.toggleHold" | "keys.timeReverse" | "keys.exponentialScale" | "keys.interpolation" | "keys.velocity" | "keys.easyEase" | "keys.easyEaseIn" | "keys.easyEaseOut" => has_keys,
+        "keys.toggleHold" | "keys.timeReverse" | "keys.exponentialScale" | "keys.interpolation" | "keys.velocity" | "keys.easyEase" | "keys.easyEaseIn" | "keys.easyEaseOut" | "keys.easingPreset" => has_keys,
         "anim.addKeyframe" => !e.state.selected_props.is_empty(),
         "text.animatorFontAxes" => has_layers && !super::cmd::textanim::selected_font_axes(e).is_empty(),
         "anim.savePreset" => !e.state.selected_props.is_empty() || has_layers,

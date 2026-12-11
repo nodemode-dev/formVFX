@@ -335,6 +335,7 @@ impl<'a> Ex<'a> {
         }
         let spatial = p.spatial && matches!(p.value, Value::Vec2(_) | Value::Vec3(_));
         let keys = if spatial && crate::model::key::has_roving(&p.keys) { roving_times(&p.keys) } else { p.keys.clone() };
+        let keys = crate::model::key::bake_presets(&keys, spatial, 1.0 / fps.max(1.0));
         let n = keys.len();
         let mut out = vec![];
         for i in 0..n {
