@@ -92,8 +92,12 @@ class EngineHost:
     def _run(self) -> None:
         try:
             from .. import native
+            from . import performance
 
-            self.engine = native.module().Engine()
+            core = native.module()
+            if hasattr(core, "set_ofx_probe"):
+                core.set_ofx_probe(performance.self_command("--ofx-probe"))
+            self.engine = core.Engine()
             self.revision = self.engine.revision()
         except BaseException as exc:
             self.error = f"the compositing engine did not load: {exc!r}. Run ./formvfx install-native"

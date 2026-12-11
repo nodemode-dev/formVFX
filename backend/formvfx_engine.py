@@ -155,6 +155,11 @@ def main() -> int:
 
         print(native.module().gpu_probe(), flush=True)
         return 0
+    if args and args[0] == "--ofx-probe" and len(args) >= 3:
+        from app import native
+
+        print(native.module().ofx_probe(args[1], args[2]), flush=True)
+        return 0
     try:
         return serve(headless="--headless" in args)
     except Exception:

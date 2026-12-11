@@ -5,6 +5,7 @@ Living context for the engine service. Code carries almost no comments; the reas
 ## Shape
 
 - `app/engine/host.py` owns the one `fvx_core.Engine` on a dedicated thread (the engine is not `Send`). Everything that touches it is submitted as a callable to that thread; a 100 ms tick drains engine events, polls background jobs and autosaves.
+- (0.66.0) Before creating the engine, `host._run` registers `performance.self_command("--ofx-probe")` with `fvx_core.set_ofx_probe`; `formvfx_engine.py --ofx-probe <bundle> <identifier>` prints `fvx_core.ofx_probe(...)` and exits. The engine runs that command before an OpenFX plug-in's first render, so a plug-in that crashes kills the test process, not the engine (see `native/fvx-core/HASHOUT_LOG.md`, OpenFX test renders).
 - Frame, audio and thumbnail renders are built on the engine thread as `FrameJob` / `AudioJob` / `ThumbJob` snapshots (an `Arc` of the project) and run on thread pools with the GIL released, so rendering never blocks editing.
 - `changed` events go to every window over the bus with `revision`, `edited` (did the project change, which purges RAM previews) and `source`. Commands that do not bump the revision (time.set, layer.select) still publish with `edited: false` so every window follows the time and selection.
 - `app/engine/rpc.py` is the single JSON-RPC dispatcher behind `/api/rpc`, the `/api/live` socket, the MCP tools and the CLI. `engine.batch` takes `$N.key` references counted from 1.

@@ -48,6 +48,12 @@ def gpu_allowed() -> bool:
     return os.environ.get("FORMVFX_GPU", "").strip().lower() not in ("0", "off", "false", "no")
 
 
+def self_command(flag: str) -> list[str]:
+    if getattr(sys, "frozen", False):
+        return [sys.executable, flag]
+    return [sys.executable, str(Path(__file__).resolve().parents[2] / "formvfx_engine.py"), flag]
+
+
 def gpu_probe() -> dict:
     from .. import native
 
