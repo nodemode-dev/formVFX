@@ -220,8 +220,9 @@ pub fn settings(e: &mut Engine, p: &Json) -> Res {
         let (ax, ay) = ((anchor % 3) as f64 / 2.0, (anchor / 3) as f64 / 2.0);
         let dx = (nw as f64 - ow as f64) * ax;
         let dy = (nh as f64 - oh as f64) * ay;
+        let rules = c.responsive.clone();
         for l in c.layers.iter_mut() {
-            if l.parent.is_some() || l.frame_anchor.is_some() {
+            if l.parent.is_some() || l.frame_anchor.is_some() || rules.iter().any(|r| r.matches(l)) {
                 continue;
             }
             if let Some(pr) = l.props.sub_mut("transform").and_then(|t| t.get_mut("position")) {

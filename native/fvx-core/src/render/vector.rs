@@ -10,6 +10,18 @@ pub enum Paint {
     Solid([f32; 4]),
     Linear { start: [f64; 2], end: [f64; 2], grad: Gradient },
     Radial { center: [f64; 2], edge: [f64; 2], grad: Gradient },
+    Mesh { rect: [f64; 4], cols: usize, rows: usize, colors: Vec<[f32; 4]> },
+}
+
+fn mesh_pixmap(cols: usize, rows: usize, colors: &[[f32; 4]], opacity: f32) -> Option<Pixmap> {
+    let mut pm = Pixmap::new(cols as u32, rows as u32)?;
+    for (i, px) in pm.pixels_mut().iter_mut().enumerate() {
+        let c = colors.get(i).copied().unwrap_or([0.0; 4]);
+        let a = (c[3] * opacity).clamp(0.0, 1.0);
+        let q = |v: f32| (v.clamp(0.0, 1.0) * a * 255.0 + 0.5) as u8;
+        *px = tiny_skia::PremultipliedColorU8::from_rgba(q(c[0]), q(c[1]), q(c[2]), (a * 255.0 + 0.5) as u8)?;
+    }
+    Some(pm)
 }
 
 #[derive(Clone, Debug)]
@@ -94,6 +106,10 @@ fn shader(p: &Paint, opacity: f32, local: Transform) -> Option<Shader<'static>> 
             let c = Point::from_xy(center[0] as f32, center[1] as f32);
             tiny_skia::RadialGradient::new(c, 0.0, c, r, stops(grad, opacity), SpreadMode::Pad, local)?
         }
+        Paint::Mesh { colors, .. } => {
+            let c = colors.first().copied().unwrap_or([0.0; 4]);
+            return shader(&Paint::Solid(c), opacity, local);
+        }
     })
 }
 
@@ -118,8 +134,18 @@ pub fn rasterize(ops: &[DrawOp], m: &Mat3, w: usize, h: usize, x0: i64, y0: i64)
         };
         let mut paint = tiny_skia::Paint::default();
         paint.anti_alias = true;
-        let Some(sh) = shader(&op.paint, op.opacity, Transform::identity()) else { continue };
-        paint.shader = sh;
+        let mesh = match &op.paint {
+            Paint::Mesh { rect, cols, rows, colors } if *cols >= 2 && *rows >= 2 => mesh_pixmap(*cols, *rows, colors, op.opacity).map(|pm| (pm, *rect, *cols, *rows)),
+            _ => None,
+        };
+        if let Some((pm, r, cols, rows)) = &mesh {
+            let (sx, sy) = (((r[2] - r[0]) / (*cols as f64 - 1.0)) as f32, ((r[3] - r[1]) / (*rows as f64 - 1.0)) as f32);
+            let local = Transform::from_row(sx, 0.0, 0.0, sy, r[0] as f32 - 0.5 * sx, r[1] as f32 - 0.5 * sy);
+            paint.shader = tiny_skia::Pattern::new(pm.as_ref(), SpreadMode::Pad, tiny_skia::FilterQuality::Bilinear, 1.0, local);
+        } else {
+            let Some(sh) = shader(&op.paint, op.opacity, Transform::identity()) else { continue };
+            paint.shader = sh;
+        }
         match &op.kind {
             OpKind::Fill { even_odd } => {
                 pm.fill_path(&path, &paint, if *even_odd { FillRule::EvenOdd } else { FillRule::Winding }, tr, None);

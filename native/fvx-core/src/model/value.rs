@@ -67,6 +67,8 @@ pub struct TextDoc {
     pub tsume: f64,
     pub line_join: String,
     pub runs: Vec<StyleRun>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub vertical: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
@@ -227,6 +229,7 @@ impl Default for TextDoc {
             tsume: 0.0,
             line_join: "round".into(),
             runs: vec![],
+            vertical: false,
         }
     }
 }
@@ -632,6 +635,16 @@ pub fn apply_text_attrs(d: &mut TextDoc, p: &Json) -> Result<(), String> {
         }
     }
     apply_opentype(&mut d.features, p);
+    if let Some(x) = b("vertical") {
+        d.vertical = x;
+    }
+    if let Some(dir) = p.get("direction").and_then(Json::as_str) {
+        d.vertical = match dir {
+            "vertical" => true,
+            "horizontal" => false,
+            o => return Err(format!("direction `{o}` is not horizontal or vertical")),
+        };
+    }
     if let Some(x) = b("ligatures") {
         d.ligatures = x;
     }

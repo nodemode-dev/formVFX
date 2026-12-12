@@ -201,7 +201,7 @@ impl Walk<'_, '_> {
             o["doc"] = json!({
                 "font": td.font, "style": td.style, "size": td.size, "fill": td.fill, "stroke": td.stroke, "strokeWidth": td.stroke_width,
                 "applyFill": td.apply_fill, "applyStroke": td.apply_stroke, "tracking": td.tracking, "leading": td.leading.unwrap_or(td.size * 1.2),
-                "justify": format!("{:?}", td.justify), "fauxBold": td.faux_bold, "fauxItalic": td.faux_italic, "allCaps": td.all_caps, "smallCaps": td.small_caps,
+                "justify": format!("{:?}", td.justify), "fauxBold": td.faux_bold, "fauxItalic": td.faux_italic, "allCaps": td.all_caps, "smallCaps": td.small_caps, "vertical": td.vertical,
                 "box": td.box_size, "indentLeft": td.indent_left, "indentRight": td.indent_right,
                 "leadingAuto": td.leading.is_none(), "strokeOverFill": td.stroke_over_fill, "hScale": td.h_scale, "vScale": td.v_scale,
                 "baselineShift": td.baseline_shift, "tsume": td.tsume, "lineJoin": td.line_join, "kerning": td.kerning, "ligatures": td.ligatures,

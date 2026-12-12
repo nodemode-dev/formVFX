@@ -38,10 +38,7 @@ pub fn anchor_json(a: &FrameAnchor) -> Json {
     json!({"horizontal": edge_name(a.horizontal, true), "vertical": edge_name(a.vertical, false), "margin": a.margin, "scaleWith": scale, "designSize": a.design})
 }
 
-pub fn anchor_to_frame(e: &mut Engine, p: &Json) -> Res {
-    let (cid, lids) = e.layers_param(p)?;
-    let c = e.project.comp(cid).ok_or("no composition")?;
-    let design = [c.width as f64, c.height as f64];
+fn parse_anchor(p: &Json, design: [f64; 2]) -> Result<Option<FrameAnchor>, String> {
     let h = edge(ps(p, "horizontal").unwrap_or("relative"), true)?;
     let v = edge(ps(p, "vertical").unwrap_or("relative"), false)?;
     let margin = match p.get("margin") {
@@ -57,10 +54,67 @@ pub fn anchor_to_frame(e: &mut Engine, p: &Json) -> Res {
         "fill" => AnchorScale::Fill,
         s => return Err(format!("scaleWith `{s}` is not one of none, width, height, fit, fill")),
     };
-    let anchor = match (h, v) {
-        (None, _) | (_, None) => None,
+    Ok(match (h, v) {
         (Some(horizontal), Some(vertical)) => Some(FrameAnchor { horizontal, vertical, margin, scale_with, design }),
-    };
+        _ => None,
+    })
+}
+
+pub fn responsive(e: &mut Engine, p: &Json) -> Res {
+    let cid = e.comp_id(p.get("comp"))?;
+    let c = e.project.comp(cid).ok_or("no composition")?;
+    let design = [c.width as f64, c.height as f64];
+    let mut rules = c.responsive.clone();
+    let mut changed = false;
+    if let Some(Json::Array(rs)) = p.get("rules") {
+        let mut out = vec![];
+        for (i, r) in rs.iter().enumerate() {
+            let name = ps(r, "name").map(str::to_string).unwrap_or_else(|| format!("Rule {}", i + 1));
+            let anchor = parse_anchor(r, design)?.ok_or_else(|| format!("rule `{name}` needs horizontal and vertical (none is not allowed in a rule)"))?;
+            let layers = match r.get("layers") {
+                Some(Json::Array(a)) => a.iter().map(|x| e.layer_in(e.project.comp(cid).ok_or("no composition")?, x)).collect::<Result<Vec<_>, _>>()?,
+                _ => vec![],
+            };
+            let rule = crate::model::ResponsiveRule {
+                name: name.clone(),
+                layers,
+                name_starts_with: ps(r, "nameStartsWith").unwrap_or("").to_string(),
+                label: r.get("label").and_then(Json::as_u64).map(|x| x as u32),
+                anchor,
+                enabled: r.get("enabled").and_then(Json::as_bool).unwrap_or(true),
+            };
+            if rule.layers.is_empty() && rule.name_starts_with.is_empty() && rule.label.is_none() {
+                return Err(format!("rule `{name}` matches nothing: give layers, nameStartsWith or label"));
+            }
+            out.push(rule);
+        }
+        rules = out;
+        changed = true;
+    }
+    if let Some(en) = p.get("enabled").and_then(Json::as_bool) {
+        for r in rules.iter_mut() {
+            r.enabled = en;
+        }
+        changed = true;
+    }
+    if changed {
+        e.proj().comp_mut(cid).ok_or("no composition")?.responsive = rules;
+        e.set_label("Responsive Rules");
+    }
+    let c = e.project.comp(cid).ok_or("no composition")?;
+    let rows: Vec<Json> = c
+        .responsive
+        .iter()
+        .map(|r| json!({"name": r.name, "enabled": r.enabled, "layers": r.layers, "nameStartsWith": r.name_starts_with, "label": r.label, "anchor": anchor_json(&r.anchor), "matches": c.layers.iter().filter(|l| r.matches(l)).map(|l| l.id).collect::<Vec<_>>()}))
+        .collect();
+    Ok(json!({"comp": cid, "rules": rows}))
+}
+
+pub fn anchor_to_frame(e: &mut Engine, p: &Json) -> Res {
+    let (cid, lids) = e.layers_param(p)?;
+    let c = e.project.comp(cid).ok_or("no composition")?;
+    let design = [c.width as f64, c.height as f64];
+    let anchor = parse_anchor(p, design)?;
     let mut out = vec![];
     for lid in lids {
         let l = e.layer_mut(cid, lid)?;
@@ -174,6 +228,89 @@ pub fn render_variants(e: &mut Engine, p: &Json) -> Res {
     }
     e.set_label("Render Variants");
     Ok(json!({"items": items}))
+}
+
+pub fn layout(e: &mut Engine, p: &Json) -> Res {
+    use super::layer::{layer_box, shift_layer};
+    let (cid, mut ids) = e.layers_param(p)?;
+    let c = e.project.comp(cid).ok_or("no composition")?;
+    let (cw, ch) = (c.width as f64, c.height as f64);
+    let margin = match p.get("margin") {
+        Some(Json::Array(a)) => [a.first().and_then(Json::as_f64).unwrap_or(0.0), a.get(1).and_then(Json::as_f64).unwrap_or(0.0)],
+        Some(m) => [m.as_f64().unwrap_or(0.0); 2],
+        None => [0.0; 2],
+    };
+    let key = match p.get("key") {
+        Some(k) if !k.is_null() => Some(e.layer_in(e.project.comp(cid).ok_or("no composition")?, k)?),
+        _ => None,
+    };
+    let to = ps(p, "to").unwrap_or(if key.is_some() { "key" } else if ids.len() > 1 { "selection" } else { "composition" });
+    if let Some(k) = key {
+        ids.retain(|i| *i != k);
+    }
+    let boxes = |e: &Engine, ids: &[u64]| ids.iter().filter_map(|id| layer_box(e, cid, *id).map(|b| (*id, b))).collect::<Vec<_>>();
+    let union = |bs: &[(u64, [f64; 4])]| bs.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |a, (_, b)| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
+    let target = match to {
+        "composition" | "comp" => [margin[0], margin[1], cw - margin[0], ch - margin[1]],
+        "selection" => union(&boxes(e, &ids)),
+        "key" => {
+            let k = key.ok_or("to: key needs `key` (a layer)")?;
+            layer_box(e, cid, k).ok_or("the key layer has nothing to measure")?
+        }
+        t => return Err(format!("to `{t}` is not one of composition, selection, key")),
+    };
+    let aligns: Vec<String> = match p.get("align") {
+        Some(Json::Array(a)) => a.iter().filter_map(Json::as_str).map(str::to_string).collect(),
+        Some(Json::String(s)) => s.split(',').map(|s| s.trim().to_string()).collect(),
+        _ => vec![],
+    };
+    for edge in &aligns {
+        for (id, b) in boxes(e, &ids) {
+            let (dx, dy) = match edge.as_str() {
+                "left" => (target[0] - b[0], 0.0),
+                "right" => (target[2] - b[2], 0.0),
+                "hcenter" | "center" => ((target[0] + target[2] - b[0] - b[2]) / 2.0, 0.0),
+                "top" => (0.0, target[1] - b[1]),
+                "bottom" => (0.0, target[3] - b[3]),
+                "vcenter" | "middle" => (0.0, (target[1] + target[3] - b[1] - b[3]) / 2.0),
+                _ => return Err(format!("align `{edge}` is not one of left, hcenter, right, top, vcenter, bottom")),
+            };
+            shift_layer(e, cid, id, dx, dy)?;
+        }
+    }
+    let mut placed = 0;
+    if let Some(dir) = ps(p, "distribute") {
+        let vertical = match dir {
+            "horizontal" | "h" => false,
+            "vertical" | "v" => true,
+            d => return Err(format!("distribute `{d}` is not horizontal or vertical")),
+        };
+        let mut bs = boxes(e, &ids);
+        if bs.len() < 2 {
+            return Err("distribute needs two or more layers with something to measure".into());
+        }
+        let (a, z) = if vertical { (1, 3) } else { (0, 2) };
+        bs.sort_by(|x, y| x.1[a].total_cmp(&y.1[a]));
+        let total: f64 = bs.iter().map(|(_, b)| b[z] - b[a]).sum();
+        let span = if to == "selection" && p.get("spacing").is_some() { f64::NAN } else { target[z] - target[a] };
+        let gap = match p.get("spacing").and_then(Json::as_f64) {
+            Some(g) => g,
+            None => (span - total) / (bs.len() - 1) as f64,
+        };
+        let mut at = if to == "selection" { bs[0].1[a] } else if p.get("spacing").is_some() { (target[a] + target[z] - total - gap * (bs.len() - 1) as f64) / 2.0 } else { target[a] };
+        for (id, b) in &bs {
+            let d = at - b[a];
+            if vertical { shift_layer(e, cid, *id, 0.0, d)? } else { shift_layer(e, cid, *id, d, 0.0)? }
+            at += b[z] - b[a] + gap;
+            placed += 1;
+        }
+    }
+    if aligns.is_empty() && placed == 0 {
+        return Err("pass `align` (left, hcenter, right, top, vcenter, bottom, or a list) and/or `distribute` (horizontal or vertical)".into());
+    }
+    e.set_label("Layout");
+    let after: Vec<Json> = boxes(e, &ids).iter().map(|(id, b)| json!({"layer": id, "box": b})).collect();
+    Ok(json!({"to": to, "target": target, "layers": after}))
 }
 
 pub fn extract_motion_vectors(e: &mut Engine, p: &Json) -> Res {
