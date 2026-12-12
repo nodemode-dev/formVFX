@@ -664,5 +664,6 @@ Living context for the interface. Code carries almost no comments; the reasoning
 ## Render Passes form (0.74.0)
 
 - Kind: feature. Logged: v0.74.0 · 2026-12-12. Refers to `src/app/ctx.ts` (`FORM_FIRST`).
+- (0.76.0) `file.importUsd`, `layer.usdVariant` and `layer.usdPrim` join `FORM_FIRST`; File > Import > USD Stage comes from the engine's menu table.
 - (0.75.0) `material.assignComposition` joins `FORM_FIRST`, since it needs a source composition; the Composition menu's 3D Render Quality entries come from the engine's menu table.
 - `render.aov` opens its command form first, since it needs an output path; the Layer menu's Mesh Recipe and Show Pass entries and Composition > Save Frame As > Render Passes come from the engine's menu table, so no panel code changed.
