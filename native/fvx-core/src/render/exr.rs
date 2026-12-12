@@ -189,6 +189,22 @@ pub fn read_aux(path: &str) -> Result<Aux, String> {
     Ok(Aux { w, h, planes, attrs })
 }
 
+pub fn write_planes(path: &str, w: usize, h: usize, planes: &[(String, Vec<f32>)], attrs: &[(String, String)]) -> Result<(), String> {
+    let mut list: SmallVec<[AnyChannel<FlatSamples>; 4]> = SmallVec::new();
+    for (name, data) in planes {
+        if data.len() != w * h {
+            return Err(format!("plane {name} has the wrong size"));
+        }
+        list.push(AnyChannel::new(name.as_str(), FlatSamples::F32(data.clone())));
+    }
+    let mut la = LayerAttributes::default();
+    for (k, v) in attrs {
+        la.other.insert(exr::prelude::Text::from(k.as_str()), exr::meta::attribute::AttributeValue::Text(exr::prelude::Text::from(v.as_str())));
+    }
+    let layer = Layer::new(Vec2(w, h), la, Encoding::SMALL_LOSSLESS, AnyChannels::sort(list));
+    Image::from_layer(layer).write().to_file(path).map_err(|e| format!("{path}: {e}"))
+}
+
 pub fn write(path: &str, parts: &[(String, &Img)], half: bool) -> Result<(), String> {
     let first = parts.first().ok_or("nothing to write")?.1;
     let (w, h) = (first.w, first.h);

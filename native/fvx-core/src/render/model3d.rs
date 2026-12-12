@@ -172,7 +172,7 @@ pub fn load(path: &str) -> Result<Model, String> {
         return Ok(super::meshio::z_up_to_y_up(super::meshio::three_mf(&data)?).finish());
     }
     if lower.ends_with(".fbx") {
-        return Err("FBX is not supported yet; export the model as glTF (.glb) or OBJ".into());
+        return Ok(super::fbx::load(path, &data)?.finish());
     }
     if data.len() >= 12 && &data[0..4] == b"glTF" {
         let (json, bin) = glb_chunks(&data)?;
