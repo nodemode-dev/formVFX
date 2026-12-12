@@ -37,6 +37,22 @@ Composition > Save Frame As > Render Passes (`render.aov`) writes 32-bit float O
 
 Live Link serves the same file at `/api/link/frame.exr?comp=...&time=...&pass=depth,objectId`.
 
+## Render tiers
+
+Composition > 3D Render Quality (`render.quality3d`) picks how the composition's 3D layers are drawn when it uses the advanced 3D renderer:
+
+| Tier | What draws the 3D layers | Samples |
+| --- | --- | --- |
+| Draft | formvfx's own 3D renderer, fast enough to scrub. Every composition starts here, and projects from earlier versions open here, so they look as before. | none |
+| Preview | FormShot's path tracer on the processor, denoised. | 16 in the viewer, 64 when rendering |
+| Final | The same path tracer at full quality. | 256 |
+
+The path tracer sees models, primitives and extrusions as meshes with their materials, and every other 3D layer (footage, solids, text, shapes) as a flat card with its picture; cards that accept lights are lit, the rest glow with their own picture. formvfx's spot, point and parallel lights become FormShot lights of matching strength (shadow diffusion sets their size, so shadows soften with it), ambient lights become an even environment, and with no lights at all a soft key light from the camera and a little ambient light stand in, as in Draft. Reflection and transparency settings in Material Options become metal-like reflection and transmission, so a reflective floor reflects and transparent layers stay see-through where they cross. 2D layers above and below composite as before. `samples`, `bounces` and `denoise` override the tier's defaults; the answer reports the last path-tracer error, if one happened.
+
+## Compositions as textures
+
+Layer > Material > Composition as Texture (`material.assignComposition {layer, source, slot}`) puts another composition's frame, at the layer's time, on a model, primitive or extrusion: `baseColor` is lit by the scene, `emission` shows the composition as it is. It works in every tier, and with Project from Camera in a mesh recipe a composition can be projected onto a model from the camera. A composition that already shows this one is refused, so nothing can texture itself.
+
 ## Not yet
 
-The FormShot path tracer and its render tiers, and compositions as textures, are the next release. Until then 3D layers render with formvfx's own renderer, as before.
+The path tracer runs on the processor only: FormShot's GPU tracer is not connected yet, and an orthographic camera falls back to Draft. Depth of field and motion blur in the path tracer are not wired.
