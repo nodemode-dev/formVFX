@@ -13,6 +13,12 @@ export interface TextPresetInfo {
   perChar3d: boolean;
 }
 
+interface RecipeInfo {
+  name: string;
+  description: string;
+  tags: string[];
+}
+
 function tipOnly(node: HTMLElement, text: string): void {
   if (node.dataset.tip === text) return;
   node.dataset.tip = text;
@@ -36,6 +42,8 @@ export class EffectsPresetsPanel implements Panel {
   private readonly none: HTMLElement;
   private specs: EffectSpec[] = [];
   private presets: TextPresetInfo[] = [];
+  private recipes: RecipeInfo[] = [];
+  private thumbs = new Map<string, Promise<string | null>>();
   private open = new Set<string>();
   private loaded = false;
 
@@ -63,6 +71,7 @@ export class EffectsPresetsPanel implements Panel {
         const first = this.list.querySelector<HTMLElement>('.fx-efx-item');
         if (first?.dataset.effect) void this.apply(first.dataset.effect);
         else if (first?.dataset.preset) void this.applyPreset(first.dataset.preset);
+        else if (first?.dataset.recipe) void this.applyRecipe(first.dataset.recipe);
       }
     });
   }
@@ -71,11 +80,32 @@ export class EffectsPresetsPanel implements Panel {
     if (this.loaded) return;
     this.loaded = true;
     const presets = this.ctx.client.call<TextPresetInfo[]>('text.library').catch(() => [] as TextPresetInfo[]);
-    void Promise.all([this.ctx.effects(), presets]).then(([s, p]) => {
+    const recipes = this.ctx.client.exec<{ recipes: RecipeInfo[] }>('recipe.list', {}).then((r) => r.recipes).catch(() => [] as RecipeInfo[]);
+    void Promise.all([this.ctx.effects(), presets, recipes]).then(([s, p, r]) => {
       this.specs = s;
       this.presets = p;
+      this.recipes = r;
       this.render();
     });
+  }
+
+  private thumb(name: string): Promise<string | null> {
+    let t = this.thumbs.get(name);
+    if (!t) {
+      t = this.ctx.client.exec<{ png: string }>('recipe.thumbnail', { recipe: name, width: 96, height: 54 }).then((r) => `data:image/png;base64,${r.png}`).catch(() => null);
+      this.thumbs.set(name, t);
+    }
+    return t;
+  }
+
+  private async applyRecipe(name: string): Promise<void> {
+    const layers = this.ctx.store.state?.selection.layers ?? [];
+    if (!layers.length) {
+      toast('Select a layer in the Timeline first', 'error');
+      return;
+    }
+    await this.ctx.run('recipe.apply', { recipe: name, layers });
+    this.ctx.ui.emit('showPanel', 'effectControls');
   }
 
   refresh(): void {
@@ -124,7 +154,12 @@ export class EffectsPresetsPanel implements Panel {
       if (!cats.has(s.category)) cats.set(s.category, []);
       cats.get(s.category)?.push(s);
     }
-    const rows: Array<{ key: string; cat?: string; count?: number; spec?: EffectSpec; depth?: number; preset?: TextPresetInfo }> = [];
+    const rows: Array<{ key: string; cat?: string; count?: number; spec?: EffectSpec; depth?: number; preset?: TextPresetInfo; recipe?: RecipeInfo }> = [];
+    const rm = this.recipes.filter((r) => !term || r.name.toLowerCase().includes(term) || r.description.toLowerCase().includes(term) || (r.tags ?? []).some((t) => t.toLowerCase().includes(term)));
+    if (rm.length) {
+      rows.push({ key: 'c:*recipes', cat: 'Recipes', count: rm.length });
+      if (term || this.open.has('*recipes')) for (const r of rm) rows.push({ key: `r:${r.name}`, recipe: r, depth: 1 });
+    }
     const pm = this.presets.filter((p) => !term || p.name.toLowerCase().includes(term) || p.category.toLowerCase().includes(term) || p.description.toLowerCase().includes(term));
     if (pm.length) {
       rows.push({ key: 'c:*presets', cat: 'Animation Presets', count: pm.length });
@@ -158,6 +193,19 @@ export class EffectsPresetsPanel implements Panel {
             else this.open.add(cat);
             this.render();
           });
+        } else if (r.recipe) {
+          const rc = r.recipe;
+          n = el(`<div class="fx-efx-item fx-efx-recipe"><span class="fx-efx-thumb"><img alt="" hidden /></span><span class="fx-efx-name"></span><span class="fx-efx-badges"></span></div>`);
+          n.title = `${rc.description || rc.name}. Double-click to apply it to the selected layers.`;
+          n.dataset.recipe = rc.name;
+          n.dataset.automationId = `effectsPresets.recipe.${rc.name}`;
+          n.addEventListener('dblclick', () => void this.applyRecipe(rc.name));
+          const img = q<HTMLImageElement>(n, '.fx-efx-thumb img');
+          void this.thumb(rc.name).then((src) => {
+            if (!src || img.src === src) return;
+            img.onload = () => setHidden(img, false);
+            img.src = src;
+          });
         } else if (r.preset) {
           const p = r.preset;
           n = el(`<div class="fx-efx-item" draggable="true"><span class="fx-efx-ic">${icon('iText', 12)}</span><span class="fx-efx-name"></span><span class="fx-efx-badges"></span></div>`);
@@ -188,6 +236,10 @@ export class EffectsPresetsPanel implements Panel {
         setText(q(n, '.fx-efx-catname'), r.cat);
         setText(q(n, '.fx-efx-count'), String(r.count));
         n.style.paddingLeft = r.depth ? `${8 + r.depth * 14}px` : '';
+      } else if (r.recipe) {
+        setText(q(n, '.fx-efx-name'), r.recipe.name);
+        setText(q(n, '.fx-efx-badges'), r.recipe.tags?.[0] ?? '');
+        n.style.paddingLeft = `${8 + (r.depth ?? 0) * 14}px`;
       } else if (r.preset) {
         setText(q(n, '.fx-efx-name'), r.preset.name);
         setText(q(n, '.fx-efx-badges'), r.preset.perChar3d ? '3D' : '');

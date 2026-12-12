@@ -14,7 +14,7 @@ interface RawNode {
   layer?: number | null;
   type?: string;
   effects?: string[];
-  fx?: Array<{ uid: number; name: string; enabled: boolean; refs: FxRef[] }>;
+  fx?: Array<{ uid: number; name: string; enabled: boolean; refs: FxRef[]; recipe?: boolean }>;
 }
 
 interface FxRef {
@@ -32,7 +32,7 @@ interface FlowNode {
   layer: number | null;
   effects: string[];
   depth: number;
-  fx?: { uid: number; index: number; count: number; enabled: boolean; refs: FxRef[] };
+  fx?: { uid: number; index: number; count: number; enabled: boolean; refs: FxRef[]; recipe: boolean };
 }
 
 interface FlowEdge {
@@ -60,7 +60,7 @@ function normalize(raw: { root: number; nodes: RawNode[]; edges: FlowEdge[] }): 
     const ids = n.fx.map((f) => `f${n.layer}:${f.uid}`);
     n.fx.forEach((f, i) => {
       fxNodes.push({ id: ids[i], kind: 'effect', name: f.name, comp: n.comp, layer: n.layer });
-      fxMeta.set(ids[i], { uid: f.uid, index: i, count: n.fx?.length ?? 0, enabled: f.enabled, refs: f.refs });
+      fxMeta.set(ids[i], { uid: f.uid, index: i, count: n.fx?.length ?? 0, enabled: f.enabled, refs: f.refs, recipe: !!f.recipe });
       edges.push({ from: ids[i], to: i + 1 < ids.length ? ids[i + 1] : n.id });
     });
     chainHead.set(n.id, ids[0]);
@@ -620,6 +620,10 @@ export class FlowchartPanel implements Panel {
       const n = (e.target as HTMLElement).closest<HTMLElement>('.fx-flow-node');
       const p = n ? this.placed.get(n.dataset.key ?? '') : undefined;
       if (!p) return;
+      if (p.node.kind === 'effect' && p.node.fx?.recipe && p.node.comp !== null && p.node.layer !== null) {
+        void this.openRecipe(p.node.comp, p.node.layer);
+        return;
+      }
       const comp = p.node.kind === 'comp' ? p.node.item : p.node.comp;
       if (comp !== null) void this.ctx.run('comp.open', { comp });
     });
@@ -629,6 +633,12 @@ export class FlowchartPanel implements Panel {
     if (this.selected === id) return;
     this.selected = id;
     for (const n of Array.from(this.nodesEl.children) as HTMLElement[]) setClass(n, 'is-selected', n.dataset.key === id);
+  }
+
+  private async openRecipe(comp: number, layer: number): Promise<void> {
+    await this.ctx.run('comp.open', { comp });
+    await this.ctx.run('layer.select', { layers: [layer] });
+    await this.ctx.invoke('window.panel', { panel: 'recipeEditor' });
   }
 
   private async reveal(n: FlowNode): Promise<void> {

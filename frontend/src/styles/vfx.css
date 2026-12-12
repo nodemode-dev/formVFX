@@ -298,6 +298,10 @@
 .fx-efx-item:hover { background: var(--surface-1); color: var(--text-primary); }
 .fx-efx-item.is-selected { background: var(--accent-soft); color: var(--text-primary); }
 .fx-efx-ic { display: inline-flex; color: var(--text-muted); }
+.fx-efx-item.fx-efx-recipe { height: 34px; cursor: default; }
+.fx-efx-thumb { flex: 0 0 48px; width: 48px; height: 27px; overflow: hidden; border-radius: var(--radius-sm); background: var(--bg-secondary); }
+.fx-efx-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.fx-efx-thumb img[hidden] { display: none; }
 .fx-efx-item.is-gpu .fx-efx-ic { color: var(--accent-color); }
 .fx-efx-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .fx-efx-badges { display: flex; gap: 4px; color: var(--text-muted); font-size: var(--fs-10); }
@@ -850,11 +854,18 @@
 .fx-rcp-nfx { overflow: hidden; color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-11); text-overflow: ellipsis; white-space: nowrap; }
 .fx-rcp-port { position: absolute; width: 10px; height: 10px; border: 1px solid var(--line-2); border-radius: 50%; background: var(--bg-secondary); box-sizing: border-box; }
 .fx-rcp-port:hover { border-color: var(--accent-color); }
-.fx-rcp-in0 { left: -6px; top: calc(30% - 5px); }
-.fx-rcp-in1 { left: -6px; top: calc(75% - 5px); }
-.fx-rcp-in1[hidden] { display: none; }
+.fx-rcp { --sock-image: var(--accent-color); --sock-number: #5fbf7f; --sock-vector: #d9a640; --sock-colour: #d4669c; --sock-path: #8a7ae6; }
+.fx-rcp-port[data-type="image"] { border-color: var(--sock-image); }
+.fx-rcp-in { left: -6px; top: calc(30% - 5px); }
+.fx-rcp-in[hidden] { display: none; }
 .fx-rcp-out { right: -6px; top: calc(50% - 5px); }
 .fx-rcp-node.is-wiring .fx-rcp-out { background: var(--accent-color); border-color: var(--accent-color); }
+.fx-rcp-binds { position: absolute; right: 12px; bottom: 5px; display: flex; gap: 3px; }
+.fx-rcp-binds[hidden] { display: none; }
+.fx-rcp-sock { width: 7px; height: 7px; border-radius: 2px; background: var(--sock-number); }
+.fx-rcp-sock[data-type="vector"] { background: var(--sock-vector); }
+.fx-rcp-sock[data-type="colour"] { background: var(--sock-colour); }
+.fx-rcp-sock[data-type="path"] { background: var(--sock-path); }
 .fx-rcp-empty { position: absolute; left: var(--space-3); top: var(--space-3); max-width: 360px; }
 .fx-rcp-empty[hidden] { display: none; }
 .fx-rcp-side { display: flex; flex-direction: column; gap: var(--space-1); width: 240px; padding: var(--space-2); border-left: 1px solid var(--line-1); box-sizing: border-box; overflow: hidden; }

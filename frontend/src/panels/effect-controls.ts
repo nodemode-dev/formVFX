@@ -88,13 +88,39 @@ export class EffectControlsPanel implements Panel {
         if (c.k !== 'g') return;
         const key = `${layer.id}:${c.uid}`;
         rows.push({ key, kind: 'fx', node: c, index: i + 1 });
-        if (!this.closed.has(key)) this.walk(layer, c, 1, rows);
+        if (!this.closed.has(key)) {
+          this.procedural(layer, c, rows);
+          this.walk(layer, c, 1, rows);
+        }
       });
     }
     setHidden(this.empty, rows.length > 0 || (!!layer && !tree));
     setHidden(this.emptyNone, !!layer);
     setHidden(this.emptyFx, !layer);
     this.patch(rows, layer);
+  }
+
+  private procedural(layer: LayerRow, g: GroupNode, out: Row[]): void {
+    const exposed = g.kind === 'recipe' ? g.recipe?.exposed ?? [] : [];
+    if (!exposed.length) return;
+    const key = `${layer.id}:proc:${g.uid}`;
+    out.push({ key, kind: 'group', node: { k: 'g', uid: g.uid, match: 'procedural', name: 'Procedural', enabled: true, selected: false, children: [] }, depth: 1 });
+    if (this.closed.has(key)) return;
+    for (const x of exposed) {
+      const node = g.children.find((c): c is GroupNode => c.k === 'g' && c.uid === x.node);
+      const find = (n: GroupNode): PropNode | undefined => {
+        for (const c of n.children as TreeNode[]) {
+          if (c.k === 'p' && (c.match === x.param || c.name.toLowerCase() === x.param.toLowerCase())) return c;
+          if (c.k === 'g') {
+            const hit = find(c);
+            if (hit) return hit;
+          }
+        }
+        return undefined;
+      };
+      const p = node ? find(node) : undefined;
+      if (p) out.push({ key: `${layer.id}:proc:${p.uid}`, kind: 'prop', node: { ...p, name: x.name || p.name }, depth: 2 });
+    }
   }
 
   private walk(layer: LayerRow, g: GroupNode, depth: number, out: Row[]): void {
