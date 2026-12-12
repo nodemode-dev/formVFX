@@ -517,6 +517,11 @@ pub fn prefs_pages(e: &mut Engine, _: &Json) -> Res {
         json!({"note": format!("Separate folders with {}. They are searched at the next start, or now with Reload Plug-ins.", if cfg!(windows) { "a semicolon" } else { "a colon or a semicolon" })}),
         json!({"key": "plugins.ofxLibraryFolders", "label": "Plug-in Library Folders", "type": "text"}),
         json!({"note": "Where a bundle's own libraries are found when they are not inside it, for example the lib folder of the program a bundle was copied from. Folders beside the bundle and installed copies of that program are searched by themselves."}),
+        json!({"key": "plugins.ofxOpenGL", "label": "OpenGL Plug-ins", "type": "choice", "options": [{"label": "Only when a plug-in needs it", "value": "auto"}, {"label": "Whenever a plug-in offers it", "value": "prefer"}, {"label": "Never", "value": "off"}]}),
+        json!({"note": if crate::effects::ofxgl::available() { "formvfx renders OpenFX plug-ins with OpenGL through an offscreen context on this computer." } else { "formvfx could not open an offscreen OpenGL context on this computer, so plug-ins that need OpenGL do not load." }}),
+        json!({"key": "plugins.ofxLoadSeconds", "label": "Load Time Limit", "type": "number", "min": 1, "unit": "seconds"}),
+        json!({"note": "A bundle is loaded and described in a separate process first; one that takes longer than this, or crashes, is listed with the reason and not loaded."}),
+        json!({"key": "plugins.ofxCheckSeconds", "label": "Check Time Limit", "type": "number", "min": 1, "unit": "seconds"}),
         json!({"button": "Reload Plug-ins", "command": "effect.plugins.reload", "params": {}}),
     ];
     Ok(json!([

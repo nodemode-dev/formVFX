@@ -141,8 +141,12 @@ def main(argv: list[str] | None = None) -> int:
     x.add_argument("id")
     x.add_argument("command")
     x.add_argument("args", nargs="?")
+    pc = sub.add_parser("plugins", help="check OpenFX plug-ins: each renders in a separate process at several sizes, with every parameter moved once")
+    pc.add_argument("action", choices=["check"])
+    pc.add_argument("plugin", nargs="?", help="an effect id, identifier or name (all loaded plug-ins when left out)")
+    pc.add_argument("--no-sweep", action="store_true", help="render the defaults only")
     a = ap.parse_args(argv)
-    as_json = a.cmd in ("exec", "batch", "render", "extension")
+    as_json = a.cmd in ("exec", "batch", "render", "extension", "plugins")
     try:
         if a.cmd == "exec":
             out = _exec(a.id, _load(a.params))
@@ -181,6 +185,21 @@ def main(argv: list[str] | None = None) -> int:
             _print(client.rpc("formext.list"))
         elif a.cmd == "extension":
             _print({"ok": True, "result": client.rpc("formext.command", {"id": a.id, "command": a.command, "args": _load(a.args)}, timeout=340)})
+        elif a.cmd == "plugins":
+            params: dict = {"sweep": not a.no_sweep}
+            if a.plugin:
+                params["plugin"] = a.plugin
+            started = client.rpc("command.execute", {"command": "effect.plugins.check", "params": params})
+            total = started.get("total", 0) if isinstance(started, dict) else 0
+            while True:
+                out = client.rpc("command.execute", {"command": "effect.plugins.checkStatus", "params": {}})
+                print(f"\r{out.get('done', 0)} of {total} checked, {out.get('failed', 0)} with problems", end="", file=sys.stderr, flush=True)
+                if not out.get("running"):
+                    break
+                time.sleep(1.0)
+            print(file=sys.stderr)
+            _print(out)
+            return 0 if not out.get("failed") else 1
     except RuntimeError as exc:
         return _fail(str(exc), as_json)
     return 0

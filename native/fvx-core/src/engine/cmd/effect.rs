@@ -235,7 +235,7 @@ pub fn plugins_list(_: &mut Engine, _: &Json) -> Res {
         .collect();
     let ofx: Vec<Json> = effects::ofx::loaded()
         .iter()
-        .map(|p| json!({"id": p.id, "name": p.name, "category": p.category, "identifier": p.identifier, "version": p.version, "context": p.context, "path": p.path, "params": p.spec.params.iter().filter(|x| x.id != "plugin").map(|x| x.id).collect::<Vec<_>>()}))
+        .map(|p| json!({"id": p.id, "name": p.name, "category": p.category, "identifier": p.identifier, "version": p.version, "versions": effects::ofx::versions(&p.id), "renderedWith": match p.rendered_with.load(std::sync::atomic::Ordering::Relaxed) { 1 => "cpu", 2 => "opengl", _ => "" }, "context": p.context, "path": p.path, "params": p.spec.params.iter().filter(|x| x.id != "plugin").map(|x| x.id).collect::<Vec<_>>()}))
         .collect();
     let mut errors: Vec<Json> = effects::plugin::errors().into_iter().map(|(k, m)| json!({"source": k, "error": m})).collect();
     errors.extend(effects::ofx::errors().into_iter().map(|(k, m)| json!({"source": k, "error": m, "kind": "ofx"})));
@@ -275,11 +275,15 @@ pub fn ofx_overlay(e: &mut Engine, p: &Json) -> Res {
                 if !effect.starts_with("ofx.") || only.is_some_and(|u| u != g.uid) {
                     continue;
                 }
-                let Some(plug) = effects::ofx::find(effect) else { continue };
+                let params = effects::params_at(&ev, l, g);
+                let chosen = match params.get("plugin") {
+                    Some(crate::model::Value::Str(s)) => s.clone(),
+                    _ => effect.clone(),
+                };
+                let Some(plug) = effects::ofx::find(&chosen) else { continue };
                 if !plug.has_overlay() {
                     continue;
                 }
-                let params = effects::params_at(&ev, l, g);
                 let c = effects::FxCtx { p: &params, t: lt, r: 1.0, origin: [0.0; 2], size: [sw, sh], fps: comp.frame_rate, host: None, cconv: None, settings: None };
                 let act = if only.is_some() { action.as_str() } else { "draw" };
                 let o = effects::ofx::interact(&plug, g.uid, &c, act, if act == "draw" { None } else { pen }, scale)?;
@@ -340,13 +344,37 @@ pub fn plugins_load(e: &mut Engine, p: &Json) -> Res {
     };
     if is_ofx(&used) {
         effects::ofx::forgive(&used);
-        let pls = effects::ofx::load(&used)?;
+        if let Some(Err(why)) = effects::ofx::vet(std::slice::from_ref(&used), true).remove(&used) {
+            return Err(why);
+        }
+        let pls = effects::ofx::load_guarded(&used)?;
         e.frontend("effects.refresh", json!({}));
         return Ok(json!({"path": used, "plugins": pls.iter().map(|pl| json!({"id": pl.id, "name": pl.name, "category": pl.category, "context": pl.context})).collect::<Vec<_>>()}));
     }
     let pl = effects::plugin::load(&used)?;
     e.frontend("effects.refresh", json!({}));
     Ok(json!({"id": pl.id, "name": pl.name, "category": pl.category, "path": pl.path}))
+}
+
+pub fn plugins_check(_: &mut Engine, p: &Json) -> Res {
+    let only = ps(p, "plugin");
+    let mut opts = json!({});
+    if let Some(s) = p.get("sizes") {
+        opts["sizes"] = s.clone();
+    }
+    if let Some(s) = p.get("sweep") {
+        opts["sweep"] = s.clone();
+    }
+    if crate::engine::pb(p, "stop").unwrap_or(false) {
+        effects::ofx::check_stop();
+        return Ok(effects::ofx::check_status());
+    }
+    let n = effects::ofx::check_start(only, &opts)?;
+    Ok(json!({"started": true, "total": n}))
+}
+
+pub fn plugins_check_status(_: &mut Engine, _: &Json) -> Res {
+    Ok(effects::ofx::check_status())
 }
 
 pub fn plugins_reload(e: &mut Engine, _: &Json) -> Res {

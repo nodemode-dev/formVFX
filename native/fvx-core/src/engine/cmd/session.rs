@@ -196,6 +196,9 @@ pub fn default_pref(k: &str) -> Option<Json> {
         "threeD.focalLength" => Some(json!(50)),
         "plugins.ofxFolders" => Some(json!("")),
         "plugins.ofxLibraryFolders" => Some(json!("")),
+        "plugins.ofxOpenGL" => Some(json!("auto")),
+        "plugins.ofxLoadSeconds" => Some(json!(30)),
+        "plugins.ofxCheckSeconds" => Some(json!(120)),
         _ => LAYER_LABEL_KEYS.iter().position(|k2| *k2 == k).map(|i| json!(crate::model::label_name(crate::model::DEFAULT_LAYER_LABELS[i]))),
     }
 }
