@@ -738,7 +738,7 @@ export class TimelinePanel implements Panel {
         items.push('-', { label: 'Add', children: [
           add('group', 'Group (empty)'), '-',
           add('rectangle', 'Rectangle'), add('ellipse', 'Ellipse'), add('polystar', 'Polystar'), add('path', 'Path'), '-',
-          add('fill', 'Fill'), add('stroke', 'Stroke'), add('gradientFill', 'Gradient Fill'), add('gradientStroke', 'Gradient Stroke'), '-',
+          add('fill', 'Fill'), add('stroke', 'Stroke'), add('gradientFill', 'Gradient Fill'), add('gradientStroke', 'Gradient Stroke'), add('meshFill', 'Mesh Gradient Fill'), '-',
           surface('front', 'Front'), surface('bevel', 'Bevel'), surface('side', 'Side'), surface('back', 'Back'), '-',
           add('mergePaths', 'Merge Paths'), add('offsetPaths', 'Offset Paths'), add('puckerBloat', 'Pucker & Bloat'), add('repeater', 'Repeater'), add('roundCorners', 'Round Corners'), add('trimPaths', 'Trim Paths'), add('twist', 'Twist'), add('wigglePaths', 'Wiggle Paths'), add('wiggleTransform', 'Wiggle Transform'), add('zigZag', 'Zig Zag'),
         ] });

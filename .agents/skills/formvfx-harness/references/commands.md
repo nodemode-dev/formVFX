@@ -2,11 +2,11 @@
 
 Generated from the formvfx engine by `./formvfx agents sync`; do not edit by hand.
 
-734 commands in 64 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
+738 commands in 64 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
 
 ## Contents
 
-`file` (59) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (30) `layer` (117) `prop` (17) `keys` (36) `anim` (8) `time` (13) `markers` (5) `effect` (20) `mask` (17) `path` (7) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (6) `track` (24) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (4) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `physics` (1) `proc` (9) `recipe` (10) `rig` (2)
+`file` (59) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (31) `layer` (118) `prop` (17) `keys` (36) `anim` (8) `time` (13) `markers` (5) `effect` (20) `mask` (17) `path` (7) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (6) `track` (26) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (4) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `physics` (1) `proc` (9) `recipe` (10) `rig` (2)
 
 ## file
 
@@ -230,6 +230,8 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
   `{comp?, variants?: [{name, width, height, overrides?: [{layer, visible?, position?: [x, y], scale? (percent of the layer's own), textSize?}]}] (replaces the list), presets?: [16:9|9:16|1:1|4:5|4:3] (adds), add?: {name|preset, width?, height?, overrides?}, remove?: name} -> {base, variants, presets} · other sizes of the same composition; layers anchored with layer.anchorToFrame follow each size; no params reads the list`
 - `comp.renderVariants` Render Variants · Composition
   `{comp?, variants?: [names] (default all), output?: folder, format?: h264|hevc|prores|webm|gif|png|exr..., template?, outputModule?, start?, end?} -> {items: [{variant, item}]} · one Render Queue item per variant, each named `Comp Variant``
+- `comp.responsive` Responsive Rules · Composition
+  `{comp?, rules?: [{name?, layers?: [layer], nameStartsWith?, label? (label colour index), horizontal, vertical, margin?, scaleWith?, enabled?}] (replaces the list), enabled?: bool (turns every rule on or off)} -> {rules: [{name, anchor, matches: [layer ids]}]} · anchors for groups of layers, matched by id, name or label; a layer's own Anchor to Frame wins over a rule; no params reads the rules`
 - `comp.settings` Composition Settings · Composition
   `{comp?, name?, preset? (an id or name from comp.presets; width, height and frameRate given beside it win), width?, height?, anchor? 0-8 (default: the project's anchor, 4 = centre), frameRate?, duration?, background?, pixelAspect?, startTime?, shutterAngle?, shutterPhase?, motionBlurSamples?, adaptiveSampleLimit? 16-256, preserveFrameRate?: bool, preserveResolution?: bool, renderer? (classic3d or advanced3d)}`
 - `comp.presets` Composition Presets
@@ -281,6 +283,8 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
   `{layer?} · a precomp opens its composition, footage opens in the Footage panel`
 - `layer.revealInFinder` Reveal in Finder · Layer
   `{layer?}`
+- `layer.layout` Layout · Layer > Transform
+  `{layers?, align?: left|hcenter|right|top|vcenter|bottom or a list, distribute?: horizontal|vertical, to?: composition|selection|key (default selection for several layers, composition for one), key?: layer (the layer the others line up to), margin?: px or [x, y] (inset from the composition edges), spacing?: px (a fixed gap between layers; without it the gaps are even)} -> {target, layers: [{layer, box}]} · one undo step; moves positions only (a key at the current time when position is animated)`
 - `layer.anchorToFrame` Anchor to Frame · Layer > Transform
   `{layers?|layer?, horizontal: left|center|right|relative|none, vertical: top|center|bottom|relative|none, margin?: px or [x, y] (the least distance kept from an anchored edge), scaleWith?: none|width|height|fit|fill} · keeps the layer's distance to that edge (or its relative place) when the composition size changes, in Composition Settings and in aspect variants; none removes it; the current size is the design size`
 - `layer.newSolid` Solid · Layer > New · Cmd+Y
@@ -338,7 +342,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `layer.setMask` Mask Mode
   `{layer?, mask: uid|index|name, mode?, inverted?: bool, locked?: bool, name?}`
 - `layer.setText` Edit Text
-  `{layer?, text?, font?, style?, size?, fill?, stroke?, strokeWidth?, applyFill?, applyStroke?, tracking?, leading?, justify?, fauxBold?, fauxItalic?, allCaps?, smallCaps?, baselineShift?, hScale? (%), vScale? (%), tsume? (0 to 100 %), lineJoin?: miter|round|bevel, strokeOverFill?: bool, kerning?: metrics|optical|none, ligatures?: bool, superscript?: bool, subscript?: bool, box?}`
+  `{layer?, text?, font?, style?, size?, fill?, stroke?, strokeWidth?, applyFill?, applyStroke?, tracking?, leading?, justify?, fauxBold?, fauxItalic?, allCaps?, smallCaps?, baselineShift?, hScale? (%), vScale? (%), tsume? (0 to 100 %), lineJoin?: miter|round|bevel, strokeOverFill?: bool, kerning?: metrics|optical|none, ligatures?: bool, superscript?: bool, subscript?: bool, direction?: horizontal|vertical (vertical: lines become columns from right to left, CJK, kana, Hangul, full-width forms and symbols stand upright and other characters turn sideways; point text), box?}`
 - `layer.precompose` Pre-compose · Layer · Cmd+Shift+C
   `{layers?, name?, open?: bool}`
 - `layer.arrange` Arrange
@@ -772,7 +776,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 ## shape
 
 - `shape.add` Add Shape Item
-  `{layer?, kind: group|rect|ellipse|star|polygon|path|fill|stroke|gradientFill|gradientStroke|trim|repeater|roundCorners|offsetPaths|twist|wiggle|mergePaths|puckerBloat|zigZag|wiggleTransform|front|bevel|side|back, group? (uid), name?, path?, property? (front, bevel, side and back only: color|ambient|diffuse|specularIntensity|specularShininess|metal|reflectionIntensity|reflectionSharpness|reflectionRolloff|transparency|transparencyRolloff|indexOfRefraction; all of them when left out)}`
+  `{layer?, kind: group|rect|ellipse|star|polygon|path|fill|stroke|gradientFill|gradientStroke (Type: Linear, Radial, Along Stroke, Across Stroke)|meshFill (a 3 x 3 grid of colours blended over the shape's bounds)|trim|repeater|roundCorners|offsetPaths|twist|wiggle|mergePaths|puckerBloat|zigZag|wiggleTransform|front|bevel|side|back, group? (uid), name?, path?, property? (front, bevel, side and back only: color|ambient|diffuse|specularIntensity|specularShininess|metal|reflectionIntensity|reflectionSharpness|reflectionRolloff|transparency|transparencyRolloff|indexOfRefraction; all of them when left out)}`
 - `shape.newPath` Pen Tool (Shape Path)
   `{layer?, vertices: [[x,y]…], inTangents?, outTangents?, closed?, space?: comp|layer, fill?: [r,g,b]|#hex|false, stroke?, strokeWidth?, name?} → {layer, path}`
 - `shape.dashes.add` Add Dash or Gap
@@ -912,9 +916,13 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `track.extractMotionVectors` Extract Motion Vectors · Animation
   `{layers?|layer?, output?: pixels|colour} · applies Vector Blur set to show the layer's optical-flow motion vectors from each frame to the next (red = x, green = y; pixels keep float values for EXR, colour maps ±32 px to 0..1); Vector Blur set to Blurred blurs along the same vectors`
 - `track.planar` Track Planar Surface · Animation
-  `{layer?, mask?: uid|index|name (the surface: a four-point mask, or its bounds), surface?: [[x,y] x4], track?: forward|backward|both (leave out to reuse the layer's Perspective tracker), target?: layer (corner-pinned to the surface), reference? (s), start?, end?, comp?} -> {frames, applied, tracker, targetName, held: [times where the surface was lost and the last good fit was held: set a keyframe there by hand]} · one undo step; runs on the engine thread`
+  `{layer?, mask?: uid|index|name (the surface: a four-point mask, or its bounds), surface?: [[x,y] x4], track?: forward|backward|both (leave out to reuse the layer's Perspective tracker), target?: layer, mode?: cornerPin|transform|stabilize (cornerPin pins the target to the four corners; transform moves, turns and scales the target with the surface; stabilize holds the tracked layer still), confidenceThreshold? (default 40), reference? (s), start?, end?, comp?} -> {frames, applied, mode, tracker, targetName, held: [times where the surface was lost and the last good fit was held], confidence: [{time, confidence (share of the surface's details that still fit, %), inliers}], suggestKeyframes: [times below the threshold: set a keyframe there by hand]} · one undo step; runs on the engine thread`
+- `track.planarAnalyze` Analyze Planar Surface
+  `{layer?, mask?, surface?, track?: forward|backward|both (default forward), confidenceThreshold?, reference?, start?, end?} -> as track.planar · tracks into a Perspective tracker on the layer without applying it`
+- `track.planarApply` Apply Planar Track
+  `{layer?, target? (not needed for stabilize), mode?: cornerPin|transform|stabilize} · applies the layer's Perspective tracker`
 - `track.status` Tracker Status
-  `{layer?, tracker?}`
+  `{layer?, tracker?, confidenceThreshold? (default 40)} -> {tracker: {points, confidence: [{time, confidence}] (from the first point), lowConfidence: [times below the threshold, where a keyframe by hand helps]}, ...}`
 - `track.warpStabilizer` Wrap Stabilization · Animation
   `{layer?, wait?: block until analyzed} → adds a Wrap Stabilization (or reuses the layer's) and analyzes the footage`
 - `track.camera` Track Camera · Animation
