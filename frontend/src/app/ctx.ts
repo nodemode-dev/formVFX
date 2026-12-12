@@ -91,7 +91,7 @@ const FORM_FIRST = new Set([
   'file.projectSettings', 'layer.autoTrace', 'layer.sceneEditDetection', 'file.newCompFromSelection', 'templates.saveAs',
   'keys.wiggle', 'keys.smooth', 'layer.alignVideoToData', 'file.importSolid', 'file.replaceWithSolid', 'file.importPlaceholder', 'file.replaceWithPlaceholder',
   'puppet.follow', 'puppet.recordOptions', 'layer.mask.shape', 'path.freeTransform', 'comp.crop', 'comp.trimToWorkArea',
-  'comp.vr.createEnvironment', 'comp.vr.extractCubemap', 'camera.stereoRig', 'layer.geometryOptions', 'render.aov', 'material.assignComposition',
+  'comp.vr.createEnvironment', 'comp.vr.extractCubemap', 'camera.stereoRig', 'layer.geometryOptions', 'render.aov', 'material.assignComposition', 'file.importUsd', 'layer.usdVariant', 'layer.usdPrim',
 ]);
 
 const GESTURE_TAG = Math.random().toString(36).slice(2, 8);

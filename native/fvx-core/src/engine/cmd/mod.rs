@@ -23,6 +23,7 @@ pub mod fill;
 pub mod footage;
 pub mod formats;
 pub mod passes;
+pub mod usd;
 pub mod help;
 pub mod keys;
 pub mod keytools;

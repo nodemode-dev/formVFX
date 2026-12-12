@@ -53,6 +53,19 @@ The path tracer sees models, primitives and extrusions as meshes with their mate
 
 Layer > Material > Composition as Texture (`material.assignComposition {layer, source, slot}`) puts another composition's frame, at the layer's time, on a model, primitive or extrusion: `baseColor` is lit by the scene, `emission` shows the composition as it is. It works in every tier, and with Project from Camera in a mesh recipe a composition can be projected onto a model from the camera. A composition that already shows this one is refused, so nothing can texture itself.
 
+## USD stages
+
+File > Import > USD Stage (`file.importUsd`) reads `.usd`, `.usda`, `.usdc` and `.usdz` files. FormShot's reader supplies meshes, materials, same-file references, inherits and instancing; formvfx composes the rest before handing the stage over:
+
+- sublayers, references to other files and payloads, loaded only from inside the stage's own folder (a path that leaves it is skipped with a note);
+- variant selections, from the file or chosen on the stage layer (`layer.usdVariant`), in text (usda) layers;
+- point instancers, expanded to copies of their prototypes;
+- implicit shapes (cube, sphere, cylinder, cone, capsule, plane), turned into meshes;
+- cameras, which become formvfx cameras with the same focal length and framing;
+- lights: distant lights become parallel lights, sphere, rect, disk and cylinder lights point lights, and dome lights ambient light.
+
+The stage is one 3D model layer, so it renders in every tier and takes mesh recipes and composition textures. `stage.prims` lists the prims, variant sets, cameras, lights and anything that was not read; `layer.usdPrim` hides or shows a prim and everything under it. Hiding prims or switching variants keeps the stage's size and place.
+
 ## Not yet
 
-The path tracer runs on the processor only: FormShot's GPU tracer is not connected yet, and an orthographic camera falls back to Draft. Depth of field and motion blur in the path tracer are not wired.
+The path tracer runs on the processor only: FormShot's GPU tracer is not connected yet, and an orthographic camera falls back to Draft. Depth of field and motion blur in the path tracer are not wired. In USD, variant sets in binary (usdc) layers, animated attributes (time samples) and per-prim transforms or materials set from formvfx are not supported yet.

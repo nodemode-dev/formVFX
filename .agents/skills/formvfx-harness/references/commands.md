@@ -2,11 +2,11 @@
 
 Generated from the formvfx engine by `./formvfx agents sync`; do not edit by hand.
 
-752 commands in 65 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
+756 commands in 66 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
 
 ## Contents
 
-`file` (59) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (32) `layer` (119) `prop` (17) `keys` (36) `anim` (8) `time` (13) `markers` (5) `effect` (20) `mask` (17) `path` (7) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (7) `track` (26) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (6) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `mesh` (3) `physics` (1) `proc` (14) `recipe` (11) `rig` (2)
+`file` (60) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (32) `layer` (121) `prop` (17) `keys` (36) `anim` (8) `time` (13) `markers` (5) `effect` (20) `mask` (17) `path` (7) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (7) `track` (26) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (6) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `mesh` (3) `physics` (1) `proc` (14) `recipe` (11) `rig` (2) `stage` (1)
 
 ## file
 
@@ -109,6 +109,8 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
   `{folder? (with no watch running there, renders what is waiting now)} -> {watching, rendered: [{project, state: done|failed, items: [{comp, status, output}]}]}`
 - `file.newFromTemplate` New Project from Template · File > New
   `{} · opens the template gallery`
+- `file.importUsd` USD Stage · File > Import
+  `{path: .usd, .usda, .usdc or .usdz, comp?, name?, cameras?: bool (default true), lights?: bool (default true), variants?: {set: choice}, hidden?: [prim paths]} -> {layer, item, prims, made: [{layer, prim, kind}], variantSets, notes} · a stage layer for the stage's meshes (with sublayers, references and payloads inside the stage's folder, variant selections, point instancers and implicit shapes composed), plus a formvfx camera for each camera and a light for each light; anything not read is listed once in notes`
 - `file.collectFiles` Collect Files · File > Dependencies
   `{folder}`
 - `file.consolidateFootage` Consolidate All Footage · File > Dependencies
@@ -289,6 +291,10 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
   `{layers?, align?: left|hcenter|right|top|vcenter|bottom or a list, distribute?: horizontal|vertical, to?: composition|selection|key (default selection for several layers, composition for one), key?: layer (the layer the others line up to), margin?: px or [x, y] (inset from the composition edges), spacing?: px (a fixed gap between layers; without it the gaps are even)} -> {target, layers: [{layer, box}]} · one undo step; moves positions only (a key at the current time when position is animated)`
 - `layer.anchorToFrame` Anchor to Frame · Layer > Transform
   `{layers?|layer?, horizontal: left|center|right|relative|none, vertical: top|center|bottom|relative|none, margin?: px or [x, y] (the least distance kept from an anchored edge), scaleWith?: none|width|height|fit|fill} · keeps the layer's distance to that edge (or its relative place) when the composition size changes, in Composition Settings and in aspect variants; none removes it; the current size is the design size`
+- `layer.usdVariant` Set Variant
+  `{layer?, set, choice? (left out: no selection)} · a variant selection on the stage layer; the stage is composed again with it`
+- `layer.usdPrim` Prim Visibility
+  `{layer?, prim: a prim path, visible: bool} · shows or hides one prim and everything under it on the stage layer`
 - `layer.aov` Show Pass
   `{layer?, aov: depth|objectId|uv|normal|coverage|motion|cryptomatte, object? (a Cryptomatte name, with aov cryptomatte), matteOnly?} · shows one pass of a multi-channel EXR layer by adding the matching 3D Channel effect (or Vector Blur for motion, Cryptomatte for an object by name)`
 - `layer.newSolid` Solid · Layer > New · Cmd+Y
@@ -1617,3 +1623,8 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
   `{upper, lower, end (layers in a parent chain upper > lower > end; they are parented when not), goal? (an existing layer; otherwise a null is made at the end layer), bend?: 1|-1 (elbow side; default 1), stretch?: bool (the chain scales to reach a far goal; default false)} -> {goal, upper, lower, end, switch} · live expressions on the rotations; the goal carries an IK Enabled checkbox (unchecked keeps the keyed rotations)`
 - `rig.ikRemove` Remove Two-Bone IK · Animation > Rigging
   `{upper} · clears the IK expressions and removes the goal null it made`
+
+## stage
+
+- `stage.prims` Stage Prims
+  `{layer? (a stage layer) | path?, variants?, hidden?} -> {prims: [{path, type, visible}], variantSets: [{set, choices, selected}], cameras, lights, notes}`

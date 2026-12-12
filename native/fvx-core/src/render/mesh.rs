@@ -231,6 +231,15 @@ fn mat_override(ev: &Eval, l: &Layer, m: &Material, force: bool) -> MatEval {
     }
 }
 
+pub const STAGE_GROUP: &str = "usdStage";
+
+pub fn stage_opts(l: &Layer) -> String {
+    match l.props.sub(STAGE_GROUP).and_then(|g| g.get("options")).map(|p| &p.value) {
+        Some(crate::model::Value::Str(s)) => s.clone(),
+        _ => String::new(),
+    }
+}
+
 fn model_local(model: &Model) -> Vec<Tri> {
     let m = model.to_layer();
     let nm = m.inverse().map(|i| i.transpose()).unwrap_or(m);
@@ -262,7 +271,7 @@ fn graph_mesh(ev: &Eval, l: &Layer, media: &Media, nodes: &[serde_json::Value]) 
     let plain = Material { base: [1.0; 4], metallic: 0.0, roughness: 0.5, ..Material::default() };
     let (source_key, local, mut mats): (String, LocalMesh, Vec<MatEval>) = match model_item(ev, l) {
         Some(f) => {
-            let model: Arc<Model> = media.models.get(&f.path)?;
+            let model: Arc<Model> = media.models.get_stage(&f.path, &stage_opts(l))?;
             let mats = model.materials.iter().map(|mt| mat_override(ev, l, mt, false)).collect();
             (f.path.clone(), Box::new(move || model_local(&model)), mats)
         }
@@ -315,7 +324,7 @@ pub fn layer_mesh(ev: &Eval, l: &Layer, media: &Media) -> Option<LayerMesh> {
     }
     let world = ev.world_matrix(l);
     if let Some(f) = model_item(ev, l) {
-        let model: Arc<Model> = media.models.get(&f.path)?;
+        let model: Arc<Model> = media.models.get_stage(&f.path, &stage_opts(l))?;
         let m = world * model.to_layer();
         let nm = m.inverse().map(|i| i.transpose()).unwrap_or(m);
         let mats: Vec<MatEval> = model.materials.iter().map(|mt| mat_override(ev, l, mt, false)).collect();
