@@ -54,7 +54,7 @@ pub fn specs() -> Vec<EffectSpec> {
         EffectSpec {
             id: "fx.generate.fill",
             name: "Fill",
-            category: "Generate",
+            category: "Procedural",
             params: vec![color("color", "Color", [1.0, 0.0, 0.0]), check("invert", "Invert", false), pct("opacity", "Opacity", 100.0)],
             render: |c, img| {
                 let col = c.c("color");
@@ -73,7 +73,7 @@ pub fn specs() -> Vec<EffectSpec> {
         EffectSpec {
             id: "fx.generate.gradientRamp",
             name: "Gradient Ramp",
-            category: "Generate",
+            category: "Procedural",
             params: vec![
                 point("start", "Start of Ramp", 0.5, 0.0),
                 color("startColor", "Start Color", [0.0, 0.0, 0.0]),
@@ -89,7 +89,7 @@ pub fn specs() -> Vec<EffectSpec> {
         EffectSpec {
             id: "fx.generate.fourColor",
             name: "4-Color Gradient",
-            category: "Generate",
+            category: "Procedural",
             params: vec![
                 point("p1", "Point 1", 0.1, 0.1),
                 color("c1", "Color 1", [1.0, 1.0, 0.0]),
@@ -109,7 +109,7 @@ pub fn specs() -> Vec<EffectSpec> {
         EffectSpec {
             id: "fx.generate.checkerboard",
             name: "Checkerboard",
-            category: "Generate",
+            category: "Procedural",
             params: vec![
                 point("anchor", "Anchor", 0.0, 0.0),
                 p("size", "Size", Value::Vec2([64.0, 64.0]), Ui::Pixels),
@@ -133,7 +133,7 @@ pub fn specs() -> Vec<EffectSpec> {
         EffectSpec {
             id: "fx.generate.grid",
             name: "Grid",
-            category: "Generate",
+            category: "Procedural",
             params: vec![
                 point("anchor", "Anchor", 0.0, 0.0),
                 p("size", "Size", Value::Vec2([64.0, 64.0]), Ui::Pixels),
@@ -164,7 +164,7 @@ pub fn specs() -> Vec<EffectSpec> {
         EffectSpec {
             id: "fx.generate.circle",
             name: "Circle",
-            category: "Generate",
+            category: "Procedural",
             params: vec![
                 point("center", "Center", 0.5, 0.5),
                 num("radius", "Radius", 75.0, 0.0, 10000.0, 0.0, 1000.0),

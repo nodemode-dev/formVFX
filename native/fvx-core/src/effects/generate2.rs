@@ -8,7 +8,7 @@ use super::util::{hsl_to_rgb, lum, perlin3, rand01, smooth};
 use super::{EffectSpec, FxCtx, angle, check, color, layer_param, mask_param, no_pad, num, pct, point, popup, slider};
 use crate::render::image::Img;
 
-const CAT: &str = "Generate";
+const CAT: &str = "Procedural";
 
 const PAINT_STYLE: [&str; 3] = ["On Original Image", "On Transparent", "Reveal Original Image"];
 

@@ -54,6 +54,7 @@ Load the sub-skill for the part of the job in front of you. For a whole piece (a
 | Checking work: frames, contact sheets, property reads, expression errors, sanity checks | `sub-skills/verification/SUB-SKILL.md` |
 | The formvfx window itself: panels, workspaces, tools, zoom, what the person sees | `sub-skills/ui-automation/SUB-SKILL.md` |
 | A known deliverable (lower third, logo reveal, kinetic type, 3D card, matte reveal...) | `sub-skills/recipes/SUB-SKILL.md` |
+| Procedural recipes and nodes: a look or a generated picture as one graph on a layer, the recipe library, recipe_apply, recipe_build, proc_* tools, GLSL Shader nodes | the separate `formvfx-recipes` skill |
 
 ## Rules that hold everywhere
 

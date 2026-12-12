@@ -814,15 +814,17 @@ impl<'a> Renderer<'a> {
             Source::Raster(_, sn, true) => *sn,
             Source::Raster(..) => (s * lscale).clamp(1.0 / 64.0, 1.0),
         };
-        let params: Vec<(&effects::EffectSpec, std::collections::HashMap<String, crate::model::Value>)> = fx_groups
+        type Step<'g> = (Option<&'static effects::EffectSpec>, std::collections::HashMap<String, crate::model::Value>, &'g crate::model::Group);
+        let params: Vec<Step> = fx_groups
             .iter()
-            .filter_map(|g| {
-                let GroupKind::Effect { effect } = &g.kind else { return None };
-                let spec = effects::find(effect)?;
-                Some((spec, effects::params_at(ev, l, g)))
+            .filter_map(|g| match &g.kind {
+                GroupKind::Effect { effect } => Some((Some(effects::find(effect)?), effects::params_at(ev, l, g), *g)),
+                GroupKind::Recipe { .. } => Some((None, std::collections::HashMap::new(), *g)),
+                _ => None,
             })
             .collect();
-        for (spec, p) in &params {
+        for (spec, p, _) in &params {
+            let Some(spec) = spec else { continue };
             let c = FxCtx { p, t: lt, r: 1.0, origin: [0.0; 2], size: [sw, sh], fps, host: None, cconv: self.cconv(), settings: Some(&self.project.settings) };
             pad += (spec.pad)(&c).max(0.0);
         }
@@ -853,7 +855,7 @@ impl<'a> Renderer<'a> {
             };
             let mut tail = vec![];
             while cpu_upto > 0 {
-                let (spec, p) = &params[cpu_upto - 1];
+                let (Some(spec), p, _) = &params[cpu_upto - 1] else { break };
                 let c = FxCtx { p, t: lt, r, origin: [rect[0] - frame[0], rect[1] - frame[1]], size: [sw, sh], fps, host: None, cconv: self.cconv(), settings: Some(&self.project.settings) };
                 let Some(v) = super::gpu::effect(spec.id, &c, quant) else { break };
                 tail.push(v);
@@ -862,10 +864,13 @@ impl<'a> Renderer<'a> {
             tail.reverse();
             gfx = tail.concat();
         }
-        for (i, (spec, p)) in params.iter().enumerate().take(cpu_upto) {
+        for (i, (spec, p, g)) in params.iter().enumerate().take(cpu_upto) {
             let hx = Hx { rd: self, ev, l, s, depth, rect, r, bw, bh, upto: i };
             let c = FxCtx { p, t: lt, r, origin: [rect[0] - frame[0], rect[1] - frame[1]], size: [sw, sh], fps, host: Some(&hx), cconv: self.cconv(), settings: Some(&self.project.settings) };
-            (spec.render)(&c, &mut buf);
+            match spec {
+                Some(spec) => (spec.render)(&c, &mut buf),
+                None => effects::recipe::render(ev, l, g, &c, &mut buf),
+            }
             self.pipe.quantize(&mut buf);
         }
         if sty {
@@ -899,6 +904,12 @@ impl<'a> Renderer<'a> {
         {
             let lt = l.layer_time(ev.t);
             for e in g.groups().filter(|e| e.enabled) {
+                if matches!(e.kind, GroupKind::Recipe { .. }) {
+                    let none = std::collections::HashMap::new();
+                    let c = FxCtx { p: &none, t: lt, r: s, origin: [0.0, 0.0], size: [w, h], fps: comp.frame_rate, host: None, cconv: self.cconv(), settings: Some(&self.project.settings) };
+                    effects::recipe::render(ev, l, e, &c, &mut img);
+                    continue;
+                }
                 let GroupKind::Effect { effect } = &e.kind else { continue };
                 let Some(spec) = effects::find(effect) else { continue };
                 let p = effects::params_at(ev, l, e);
@@ -932,6 +943,13 @@ impl<'a> Renderer<'a> {
         let mut fxbuf = canvas.clone();
         if let Some(g) = l.effects() {
             for e in g.groups().filter(|e| e.enabled) {
+                if matches!(e.kind, GroupKind::Recipe { .. }) {
+                    let none = std::collections::HashMap::new();
+                    let c = FxCtx { p: &none, t: lt, r: s, origin: [0.0, 0.0], size: [comp.width as f64, comp.height as f64], fps: comp.frame_rate, host: None, cconv: self.cconv(), settings: Some(&self.project.settings) };
+                    effects::recipe::render(ev, l, e, &c, &mut fxbuf);
+                    self.pipe.quantize(&mut fxbuf);
+                    continue;
+                }
                 let GroupKind::Effect { effect } = &e.kind else { continue };
                 let Some(spec) = effects::find(effect) else { continue };
                 let p = effects::params_at(ev, l, e);
@@ -1063,6 +1081,13 @@ impl Renderer<'_> {
         let lt = l.layer_time(ev.t);
         let groups: Vec<&crate::model::Group> = l.effects().map(|g| g.groups().filter(|e| e.enabled).collect()).unwrap_or_default();
         for g in groups.into_iter().take(upto) {
+            if matches!(g.kind, GroupKind::Recipe { .. }) {
+                let none = std::collections::HashMap::new();
+                let frame = fx_frame(l, sw, sh);
+                let c = FxCtx { p: &none, t: lt, r, origin: [rect[0] - frame[0], rect[1] - frame[1]], size: [sw, sh], fps: ev.comp.frame_rate, host: None, cconv: self.cconv(), settings: Some(&self.project.settings) };
+                effects::recipe::render(ev, l, g, &c, &mut buf);
+                continue;
+            }
             let GroupKind::Effect { effect } = &g.kind else { continue };
             let Some(spec) = effects::find(effect) else { continue };
             let p = effects::params_at(ev, l, g);

@@ -9,6 +9,7 @@ import { EffectControlsPanel } from '../panels/effect-controls';
 import { EffectsPresetsPanel } from '../panels/effects-presets';
 import { EssentialGraphicsPanel } from '../panels/essential';
 import { FlowchartPanel } from '../panels/flowchart';
+import { RecipeEditorPanel } from '../panels/recipe-editor';
 import { FootagePanel } from '../panels/footage';
 import { MediaBrowserPanel } from '../panels/media-browser';
 import { ProjectPanel } from '../panels/project';
@@ -331,6 +332,7 @@ class App {
     this.dock.register('agents', 'Agents', () => new AgentsPanel(ctx));
     this.dock.register('extensions', 'Extensions', () => (this.extPanel = new ExtensionsPanel(ctx, this.formext)));
     this.dock.register('flowchart', 'Flowchart', () => new FlowchartPanel(ctx));
+    this.dock.register('recipeEditor', 'Recipe Editor', () => new RecipeEditorPanel(ctx));
     this.dock.register('wiggler', 'Wiggler', () => new WigglerPanel(ctx));
     this.dock.register('smoother', 'Smoother', () => new SmootherPanel(ctx));
     this.dock.register('motionSketch', 'Motion Sketch', () => new MotionSketchPanel(ctx));

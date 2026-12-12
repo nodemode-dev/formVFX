@@ -11,7 +11,7 @@ from .. import __version__
 from ..core import config
 
 TEMPLATES = Path(__file__).resolve().parent / "templates"
-SKILLS = ("formvfx-harness",)
+SKILLS = ("formvfx-harness", "formvfx-recipes")
 MANAGED = ("CLAUDE.md", "AGENTS.md", ".mcp.json", ".claude/settings.json", ".codex/config.toml", ".cursor/mcp.json")
 
 

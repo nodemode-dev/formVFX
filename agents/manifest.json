@@ -15,6 +15,14 @@
       "set_property",
       "set_keyframes",
       "apply_effect",
+      "recipe_list",
+      "recipe_describe",
+      "recipe_apply",
+      "recipe_build",
+      "recipe_validate",
+      "recipe_save",
+      "proc_graph",
+      "proc_preview",
       "list_effects",
       "text_preset",
       "shapes_from_svg",
@@ -45,6 +53,11 @@
       "get_comp",
       "get_layer",
       "get_property",
+      "recipe_list",
+      "recipe_describe",
+      "recipe_validate",
+      "proc_graph",
+      "proc_preview",
       "list_effects",
       "render_frame",
       "contact_sheet",
@@ -61,6 +74,9 @@
       "set_property",
       "set_keyframes",
       "apply_effect",
+      "recipe_apply",
+      "recipe_build",
+      "recipe_save",
       "text_preset",
       "shapes_from_svg",
       "planar_track",
@@ -98,6 +114,15 @@
         "tracking-and-stabilizing",
         "ui-automation",
         "verification"
+      ]
+    },
+    {
+      "name": "formvfx-recipes",
+      "sub_skills": [
+        "building-graphs",
+        "editing-graphs",
+        "library-and-apply",
+        "shader-nodes"
       ]
     },
     {

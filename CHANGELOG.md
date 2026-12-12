@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.68.0
+
+### Added
+
+- Procedural recipes: a graph of effects that sits on a layer as one effect, saves with the project and undoes in one step. Any effect is a node; new recipe nodes are Solid Colour, Transparent, Layer Input (another layer of the composition, with no precomposition), Blend Inputs, Matte From Input, Displace By Input, Transform Image and GLSL Shader. Effect > Apply Recipe applies one from a form. See `docs/RECIPES.md`.
+- Layer > New > Procedural Layer, and Effect > Effects to Recipe, which turns a layer's effects into one recipe without changing the picture.
+- The Recipe Editor panel (Window > Show Recipe Editor): the selected layer's recipe as nodes and links, wiring by clicking ports, a live preview of any node, and the recipe library with Apply. A recipe's menu in Effect Controls has Edit Recipe Graph.
+- 21 built-in recipes (backgrounds, textures, lightning, film and retro looks, glows, duotone, distortions, reveals, a shader plasma, mosaic tiles), and a recipe library of your own in `~/.formvfx/recipes` with save, export, import and compare.
+- The GLSL Shader node runs a fragment shader on the graphics card, with the layer and a second input as textures, four keyframable parameters and a colour; mistakes are reported with their line number.
+- Commands `recipe.list`, `.describe`, `.apply`, `.build`, `.validate`, `.save`, `.export`, `.import`, `.diff`, `.fromSelection`, `layer.newProcedural` and `proc.nodeKinds`, `.graph`, `.preview`, `.add`, `.remove`, `.connect`, `.disconnect`, `.set`, `.expose`.
+- Agents: MCP tools `recipe_list`, `recipe_describe`, `recipe_apply`, `recipe_build`, `recipe_validate`, `recipe_save`, `proc_graph` and `proc_preview`, a `recipes` guide topic, and the `formvfx-recipes` skill, installed with the formvfx-harness skill by `./formvfx agents install` and in the agent workspace.
+
+### Changed
+
+- The Generate effect category is now called Procedural. Effect ids are unchanged, so projects and scripts keep working.
+
 ## 0.67.0
 
 ### Added

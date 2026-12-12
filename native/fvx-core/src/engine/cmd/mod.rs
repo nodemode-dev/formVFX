@@ -35,6 +35,7 @@ pub mod physics;
 pub mod project;
 pub mod ptemplates;
 pub mod puppet;
+pub mod recipe;
 pub mod replace;
 pub mod rig;
 pub mod roto;
