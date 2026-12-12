@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.71.0
+
+The release that brings 0.67.0 to 0.70.0 together: plug-in hosting made solid, procedural recipes and nodes, responsive compositions, new model formats, and Python.
+
+### Added
+
+- Python: a `formvfx` package (standard library only) that drives the open project, and a `run_python` tool for agents, which runs a script in a separate process with a time limit and returns its output. See `docs/PYTHON.md`.
+- The desktop engine runs scripts with `formvfx-engine --python script.py`, with the package ready to import.
+
 ## 0.70.0
 
 ### Added
