@@ -7457,9 +7457,21 @@ DEALINGS IN THE SOFTWARE.
 [[ end file LICENSE-MIT ]]
 
 ==============================================================================
+crate: fsh-accel 0.22.0
+Licence: Apache-2.0
+Source: https://github.com/nodemode-dev/formshot (native/crates/fsh-accel, pinned revision 64a3ea5)
+Note: FormShot is a nodemode project under Apache-2.0; its own NOTICE.md and THIRD-PARTY-NOTICES.txt cover what it includes.
+
+==============================================================================
 crate: fsh-core 0.22.0
 Licence: Apache-2.0
 Source: https://github.com/nodemode-dev/formshot (native/crates/fsh-core, pinned revision 64a3ea5)
+Note: FormShot is a nodemode project under Apache-2.0; its own NOTICE.md and THIRD-PARTY-NOTICES.txt cover what it includes.
+
+==============================================================================
+crate: fsh-denoise 0.22.0
+Licence: Apache-2.0
+Source: https://github.com/nodemode-dev/formshot (native/crates/fsh-denoise, pinned revision 64a3ea5)
 Note: FormShot is a nodemode project under Apache-2.0; its own NOTICE.md and THIRD-PARTY-NOTICES.txt cover what it includes.
 
 ==============================================================================
@@ -7472,6 +7484,18 @@ Note: FormShot is a nodemode project under Apache-2.0; its own NOTICE.md and THI
 crate: fsh-materials 0.22.0
 Licence: Apache-2.0
 Source: https://github.com/nodemode-dev/formshot (native/crates/fsh-materials, pinned revision 64a3ea5)
+Note: FormShot is a nodemode project under Apache-2.0; its own NOTICE.md and THIRD-PARTY-NOTICES.txt cover what it includes.
+
+==============================================================================
+crate: fsh-ocio 0.22.0
+Licence: Apache-2.0
+Source: https://github.com/nodemode-dev/formshot (native/crates/fsh-ocio, pinned revision 64a3ea5)
+Note: FormShot is a nodemode project under Apache-2.0; its own NOTICE.md and THIRD-PARTY-NOTICES.txt cover what it includes.
+
+==============================================================================
+crate: fsh-render-cpu 0.22.0
+Licence: Apache-2.0
+Source: https://github.com/nodemode-dev/formshot (native/crates/fsh-render-cpu, pinned revision 64a3ea5)
 Note: FormShot is a nodemode project under Apache-2.0; its own NOTICE.md and THIRD-PARTY-NOTICES.txt cover what it includes.
 
 ==============================================================================

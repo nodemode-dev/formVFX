@@ -326,6 +326,7 @@ impl<'a> Renderer<'a> {
         if depth == 0
             && self.opts.backend != Backend::Cpu
             && self.project.settings.renderer != "cpu"
+            && !self.project.comp(id).is_some_and(|c| c.advanced_3d() && !c.quality3d.is_draft())
             && let Some(g) = super::gpu::current()
         {
             let key = id ^ ((s * 1000.0) as u64) << 40;
@@ -443,10 +444,22 @@ impl<'a> Renderer<'a> {
         let scene = cam.as_ref().and_then(|c| self.build_scene(&ev, comp, c, depth));
         let any_solo = comp.layers.iter().any(|l| l.switches.solo && self.renders(l, depth));
         let advanced = comp.advanced_3d() && cam.is_some();
+        let traced = advanced && !comp.quality3d.is_draft() && cam.as_ref().is_some_and(|c| c.ortho.is_none());
         let mut run: Vec<super::three::DepthFrag> = vec![];
+        let mut pt_run: Vec<&Layer> = vec![];
         for l in self.order(&ev, comp, cam.as_ref()) {
             if !l.switches.video || !l.is_active_at(t) || !self.renders(l, depth) || (any_solo && !l.switches.solo) || super::three::shadow_only(&ev, l) {
                 continue;
+            }
+            if traced && l.is_3d() && !l.switches.adjustment {
+                pt_run.push(l);
+                continue;
+            }
+            if !pt_run.is_empty()
+                && let Some(c) = cam.as_ref()
+            {
+                self.traced(&ev, comp, c, &pt_run, s, depth, scene.as_ref(), &mut canvas);
+                pt_run.clear();
             }
             if advanced
                 && l.is_3d()
@@ -498,11 +511,52 @@ impl<'a> Renderer<'a> {
         if !run.is_empty() {
             super::three::composite_depth(&mut canvas, &run);
         }
+        if !pt_run.is_empty()
+            && let Some(c) = cam.as_ref()
+        {
+            self.traced(&ev, comp, c, &pt_run, s, depth, scene.as_ref(), &mut canvas);
+        }
         if let Some((_, enc)) = &self.pipe.blend {
             enc.apply_img(&mut canvas);
         }
         self.pipe.quantize(&mut canvas);
         canvas
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn traced(&self, ev: &Eval, comp: &Comp, cam: &Camera, layers: &[&Layer], s: f64, depth: u32, scene: Option<&super::light::Scene>, canvas: &mut Img) {
+        let (w, h) = (canvas.w, canvas.h);
+        let mut objects = vec![];
+        for l in layers {
+            let opacity = ev.opacity(l) as f32;
+            let surf = super::light::Surface::of(ev, l).0;
+            if super::mesh::as_mesh(ev, l) {
+                if let Some(m) = self.mesh_of(ev, l, depth) {
+                    objects.push(super::pt::Obj::Mesh { name: l.name.clone(), tris: m.tris, mats: m.mats, opacity, surf });
+                }
+                continue;
+            }
+            let Some((img, rect, _)) = self.flat_buffer(ev, l, depth, (w.max(h) as f64 * 1.5).max(256.0)) else { continue };
+            let wm = ev.world_matrix(l);
+            let corners = [[rect[0], rect[1]], [rect[2], rect[1]], [rect[2], rect[3]], [rect[0], rect[3]]].map(|c| wm.apply([c[0], c[1], 0.0]));
+            let lit = l.props.sub("materialOptions").and_then(|g| g.get("acceptsLights")).map(|p| ev.value(l, p).boolean()).unwrap_or(true) && scene.is_some_and(|sc| !sc.lights.is_empty());
+            objects.push(super::pt::Obj::Card { name: l.name.clone(), corners, img: std::sync::Arc::new(img), lit, opacity, surf });
+        }
+        if objects.is_empty() {
+            return;
+        }
+        let lights = scene.map(|sc| sc.lights.clone()).unwrap_or_default();
+        let q = &comp.quality3d;
+        let job = super::pt::Job { objects, lights: &lights, cam: &Camera { zoom: cam.zoom * s, ..cam.clone() }, w, h, comp_w: comp.width as f64 * s, samples: q.samples_for(!self.opts.guides), bounces: q.bounces.clamp(1, 32), denoise: q.denoise };
+        match super::pt::render(job) {
+            Ok(img) => {
+                let tile = Tile { x0: 0, y0: 0, img };
+                composite(canvas, &tile, crate::model::BlendMode::Normal, 1.0, false, (ev.t * comp.frame_rate).floor() as i64);
+            }
+            Err(e) => {
+                *pt_error().lock() = Some(e);
+            }
+        }
     }
 
     fn camera_for(&self, ev: &Eval, comp: &Comp, depth: u32) -> Option<Camera> {
@@ -1258,11 +1312,52 @@ pub fn has_effect(l: &Layer, id: &str) -> bool {
     l.effects().is_some_and(|g| g.children.iter().any(|c| matches!(c, Node::Group(e) if matches!(&e.kind, GroupKind::Effect { effect } if effect == id))))
 }
 
+pub fn pt_error() -> &'static parking_lot::Mutex<Option<String>> {
+    static E: std::sync::OnceLock<parking_lot::Mutex<Option<String>>> = std::sync::OnceLock::new();
+    E.get_or_init(Default::default)
+}
+
 pub fn used_mattes(comp: &Comp) -> HashSet<u64> {
     comp.layers.iter().filter_map(|l| l.track_matte.map(|m| m.layer)).collect()
 }
 
 type PassFrag = (u32, super::three::DepthFrag, Option<(Mat3, Mat3)>);
+
+pub const COMP_TEXTURE: &str = "compTexture";
+
+pub fn comp_texture(l: &Layer) -> Option<(u64, String)> {
+    let p = l.props.sub(COMP_TEXTURE)?.get("assignment")?;
+    let crate::model::Value::Str(s) = &p.value else { return None };
+    let j: serde_json::Value = serde_json::from_str(s).ok()?;
+    Some((j.get("comp")?.as_u64()?, j.get("slot").and_then(|v| v.as_str()).unwrap_or("baseColor").to_string()))
+}
+
+thread_local! {
+    static TEXTURE_DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+impl Renderer<'_> {
+    pub fn mesh_of(&self, ev: &Eval, l: &Layer, depth: u32) -> Option<super::mesh::LayerMesh> {
+        let mut m = super::mesh::layer_mesh(ev, l, self.media)?;
+        let Some((cid, slot)) = comp_texture(l) else { return Some(m) };
+        let nested = TEXTURE_DEPTH.with(|d| d.get());
+        if nested > 6 || depth > 12 {
+            return Some(m);
+        }
+        let c = self.project.comp(cid)?;
+        let s = (2048.0 / c.width.max(c.height).max(1) as f64).min(1.0).min(self.opts.scale.max(0.25) * 2.0);
+        TEXTURE_DEPTH.with(|d| d.set(nested + 1));
+        let img = std::sync::Arc::new(self.render_comp(cid, l.layer_time(ev.t), s, depth + 1));
+        TEXTURE_DEPTH.with(|d| d.set(nested));
+        for mat in m.mats.iter_mut() {
+            mat.texture = Some(img.clone());
+            mat.uv_scale = [1.0, 1.0];
+            mat.base = [1.0, 1.0, 1.0, mat.base[3]];
+            mat.glow = slot == "emission";
+        }
+        Some(m)
+    }
+}
 
 impl Renderer<'_> {
     pub fn passes(&self, id: u64, t: f64) -> Option<super::passes::Passes> {

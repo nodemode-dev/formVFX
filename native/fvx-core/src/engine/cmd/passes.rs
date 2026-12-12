@@ -178,6 +178,97 @@ pub fn mesh_graph(e: &mut Engine, p: &Json) -> Res {
     Ok(json!({"layer": lid, "nodes": meshgraph::graph_of(l).unwrap_or_default()}))
 }
 
+fn renders_comp(project: &crate::model::Project, a: u64, b: u64, depth: u32) -> bool {
+    if a == b {
+        return true;
+    }
+    if depth > 32 {
+        return false;
+    }
+    let Some(c) = project.comp(a) else { return false };
+    c.layers.iter().any(|l| {
+        let via_source = l.source.and_then(|s| project.comp(s).map(|_| s)).is_some_and(|s| renders_comp(project, s, b, depth + 1));
+        let via_texture = crate::render::comp::comp_texture(l).is_some_and(|(t, _)| renders_comp(project, t, b, depth + 1));
+        via_source || via_texture
+    })
+}
+
+pub fn assign_composition(e: &mut Engine, p: &Json) -> Res {
+    let (cid, ids) = e.layers_param(p)?;
+    if ids.is_empty() {
+        return Err("select a 3D model, primitive or extruded layer, or pass `layer`".into());
+    }
+    let slot = ps(p, "slot").unwrap_or("baseColor");
+    if slot != "baseColor" && slot != "emission" {
+        return Err("slot is baseColor (lit by the scene) or emission (shows the composition as it is)".into());
+    }
+    let tex = match p.get("source") {
+        None | Some(Json::Null) => None,
+        Some(v) => Some(e.comp_id(Some(v))?),
+    };
+    if let Some(t) = tex
+        && renders_comp(&e.project, t, cid, 0)
+    {
+        let name = e.project.item(t).map(|i| i.name.clone()).unwrap_or_default();
+        return Err(format!("{name} shows this composition, so using it as a texture here would make a loop"));
+    }
+    for lid in &ids {
+        let l = e.layer_ref(cid, *lid)?;
+        let ev = crate::eval::Eval::new(&e.project, cid, e.project.comp(cid).ok_or("no composition")?, e.time_of(cid));
+        if !crate::render::mesh::as_mesh(&ev, l) {
+            return Err(format!("{} is not a 3D model, primitive or extruded layer", l.name));
+        }
+    }
+    let text = tex.map(|t| json!({"comp": t, "slot": slot}).to_string()).unwrap_or_default();
+    for lid in &ids {
+        let has = e.layer_ref(cid, *lid)?.props.sub(crate::render::comp::COMP_TEXTURE).is_some();
+        if !has {
+            let g = {
+                let pj = e.proj();
+                let mut ids_ = pj.ids();
+                let children = vec![p_(ids_.prop("assignment", "Composition Texture", Value::Str(String::new()), Ui::Text).fixed())];
+                ids_.group(crate::render::comp::COMP_TEXTURE, "Composition Texture", GroupKind::Plain, children)
+            };
+            e.layer_mut(cid, *lid)?.props.children.push(Node::Group(g));
+        }
+        let l = e.layer_mut(cid, *lid)?;
+        if let Some(pr) = l.props.sub_mut(crate::render::comp::COMP_TEXTURE).and_then(|g| g.get_mut("assignment")) {
+            pr.value = Value::Str(text.clone());
+        }
+    }
+    e.set_label(if tex.is_some() { "Assign Composition" } else { "Remove Composition Texture" });
+    Ok(json!({"layers": ids, "comp": tex, "slot": slot}))
+}
+
+pub fn quality3d(e: &mut Engine, p: &Json) -> Res {
+    let cid = e.comp_id(p.get("comp"))?;
+    let q = {
+        let c = e.proj().comp_mut(cid).ok_or("no composition")?;
+        if let Some(t) = ps(p, "tier") {
+            if !["draft", "preview", "final"].contains(&t) {
+                return Err("tier is draft, preview or final".into());
+            }
+            c.quality3d.tier = t.to_string();
+            if t != "draft" {
+                c.renderer = "advanced3d".into();
+            }
+        }
+        if let Some(n) = p.get("samples").and_then(Json::as_u64) {
+            c.quality3d.samples = n.min(65_536) as u32;
+        }
+        if let Some(n) = p.get("bounces").and_then(Json::as_u64) {
+            c.quality3d.bounces = n.clamp(1, 32) as u32;
+        }
+        if let Some(b) = pb(p, "denoise") {
+            c.quality3d.denoise = b;
+        }
+        c.quality3d.clone()
+    };
+    e.set_label("3D Render Quality");
+    let error = crate::render::comp::pt_error().lock().take();
+    Ok(json!({"comp": cid, "tier": q.tier, "samples": q.samples, "previewSamples": q.samples_for(false), "finalSamples": q.samples_for(true), "bounces": q.bounces, "denoise": q.denoise, "lastError": error}))
+}
+
 pub fn mesh_kinds(_: &mut Engine, _: &Json) -> Res {
     Ok(json!({"nodes": meshgraph::kinds_json(), "note": "Mesh nodes run in order on the layer's own mesh (a model or primitive), in layer space, before the layer's transform."}))
 }

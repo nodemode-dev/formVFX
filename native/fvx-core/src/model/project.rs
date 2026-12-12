@@ -193,6 +193,40 @@ pub struct Comp {
     pub variants: Vec<AspectVariant>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub responsive: Vec<ResponsiveRule>,
+    #[serde(skip_serializing_if = "Quality3d::is_draft")]
+    pub quality3d: Quality3d,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Quality3d {
+    pub tier: String,
+    pub samples: u32,
+    pub bounces: u32,
+    pub denoise: bool,
+}
+
+impl Default for Quality3d {
+    fn default() -> Self {
+        Quality3d { tier: "draft".into(), samples: 0, bounces: 6, denoise: true }
+    }
+}
+
+impl Quality3d {
+    pub fn is_draft(&self) -> bool {
+        self.tier == "draft"
+    }
+
+    pub fn samples_for(&self, final_render: bool) -> u32 {
+        if self.samples > 0 {
+            return self.samples;
+        }
+        match (self.tier.as_str(), final_render) {
+            ("final", _) => 256,
+            (_, true) => 64,
+            _ => 16,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
@@ -331,6 +365,7 @@ impl Default for Comp {
             stereo: None,
             variants: vec![],
             responsive: vec![],
+            quality3d: Quality3d::default(),
         }
     }
 }

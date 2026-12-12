@@ -36,6 +36,7 @@ pub mod fbx;
 pub mod meshgraph;
 pub mod meshio;
 pub mod passes;
+pub mod pt;
 pub mod model3d;
 pub mod shapeops;
 pub mod shapes;

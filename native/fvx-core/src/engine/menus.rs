@@ -184,6 +184,14 @@ fn tree(recent_paths: &[String], projects: &[String], footage: &[String], axes: 
                 I("comp.settings"),
                 I("comp.aspectVariants"),
                 I("comp.responsive"),
+                Sub(
+                    "3D Render Quality",
+                    vec![
+                        P("render.quality3d", "Draft (formvfx 3D)", json!({"tier": "draft"})),
+                        P("render.quality3d", "Preview (path traced)", json!({"tier": "preview"})),
+                        P("render.quality3d", "Final (path traced)", json!({"tier": "final"})),
+                    ],
+                ),
                 I("comp.renderVariants"),
                 I("comp.setPosterTime"),
                 S,
@@ -333,7 +341,7 @@ fn tree(recent_paths: &[String], projects: &[String], footage: &[String], axes: 
                     ],
                 ),
                 Sub("Light", vec![I("layer.lightSettings"), I("light.controlWithCamera"), I("light.fromModel"), I("light.environmentBackground")]),
-                Sub("Material", vec![I("material.revealSource"), I("material.importMaterialX"), I("material.reset"), I("material.duplicateAssign")]),
+                Sub("Material", vec![I("material.revealSource"), I("material.importMaterialX"), I("material.reset"), I("material.duplicateAssign"), S, I("material.assignComposition")]),
                 Sub(
                     "Mesh Recipe",
                     vec![
