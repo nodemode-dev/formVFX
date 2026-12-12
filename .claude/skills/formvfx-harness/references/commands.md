@@ -2,11 +2,11 @@
 
 Generated from the formvfx engine by `./formvfx agents sync`; do not edit by hand.
 
-744 commands in 64 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
+750 commands in 65 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
 
 ## Contents
 
-`file` (59) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (31) `layer` (118) `prop` (17) `keys` (36) `anim` (8) `time` (13) `markers` (5) `effect` (20) `mask` (17) `path` (7) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (6) `track` (26) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (4) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `physics` (1) `proc` (14) `recipe` (11) `rig` (2)
+`file` (59) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (32) `layer` (119) `prop` (17) `keys` (36) `anim` (8) `time` (13) `markers` (5) `effect` (20) `mask` (17) `path` (7) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (6) `track` (26) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (5) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `mesh` (3) `physics` (1) `proc` (14) `recipe` (11) `rig` (2)
 
 ## file
 
@@ -254,6 +254,8 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
   `{path (.psd), comp?, time?, scale?} -> a layered PSD: one layer per visible comp layer (blend mode, opacity) and the merged frame`
 - `comp.saveFrameAsExr` Layered EXR · Composition > Save Frame As
   `{path (.exr), comp?, time?, scale?, float?: bool (32-bit float, default half)} -> a multi-layer OpenEXR: the composite R, G, B, A and `[layer].R/G/B/A` per layer (scene-linear, premultiplied)`
+- `comp.aovList` Passes
+  `{comp?} -> {render: [{pass, planes, about}], footage: [{layer, name, planes, cryptomatte: [{name, objects}]}]} · the passes render.aov writes, and the passes in the composition's EXR footage`
 - `comp.flowchart` Composition Flowchart · Composition · Cmd+Shift+F11
 - `comp.renderer` Renderer
   `{renderer?: advanced3d|classic3d (omit to read)}`
@@ -287,6 +289,8 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
   `{layers?, align?: left|hcenter|right|top|vcenter|bottom or a list, distribute?: horizontal|vertical, to?: composition|selection|key (default selection for several layers, composition for one), key?: layer (the layer the others line up to), margin?: px or [x, y] (inset from the composition edges), spacing?: px (a fixed gap between layers; without it the gaps are even)} -> {target, layers: [{layer, box}]} · one undo step; moves positions only (a key at the current time when position is animated)`
 - `layer.anchorToFrame` Anchor to Frame · Layer > Transform
   `{layers?|layer?, horizontal: left|center|right|relative|none, vertical: top|center|bottom|relative|none, margin?: px or [x, y] (the least distance kept from an anchored edge), scaleWith?: none|width|height|fit|fill} · keeps the layer's distance to that edge (or its relative place) when the composition size changes, in Composition Settings and in aspect variants; none removes it; the current size is the design size`
+- `layer.aov` Show Pass
+  `{layer?, aov: depth|objectId|uv|normal|coverage|motion|cryptomatte, object? (a Cryptomatte name, with aov cryptomatte), matteOnly?} · shows one pass of a multi-channel EXR layer by adding the matching 3D Channel effect (or Vector Blur for motion, Cryptomatte for an object by name)`
 - `layer.newSolid` Solid · Layer > New · Cmd+Y
   `{name?, color? #hex|[r,g,b], width?, height?}`
 - `layer.newText` Text · Layer > New · Cmd+Alt+Shift+T
@@ -306,7 +310,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `layer.lightSettings` Light Settings · Layer > Light
   `{layer?, name?, kind?, color?, intensity?, coneAngle?, coneFeather?, falloff?, radius?, falloffDistance?, castsShadows?, shadowDarkness?, shadowDiffusion?, source?, environmentRotation?, position?, poi?}`
 - `layer.newModel` 3D Model Layer
-  `{item?: id or name of a 3D model footage item, path?: a .gltf, .glb, .obj, .stl, .ply or .3mf file to import, name?, time? (s), index? (1-based stack position), position? ([x, y] comp px)}`
+  `{item?: id or name of a 3D model footage item, path?: a .gltf, .glb, .obj, .stl, .ply, .3mf or .fbx file to import, name?, time? (s), index? (1-based stack position), position? ([x, y] comp px)}`
 - `layer.new3dPrimitive` 3D Primitive · Layer > New
   `{kind: cube|sphere|plane|torus|cone|cylinder, name?, width?, height?, depth?, radius?, tubeRadius?, segments?, rings?, position? [x,y,z], baseColor?, metallic? (0..1 or %), roughness? (0..1 or %), emissive?, castsShadows?: off|on|only, acceptsShadows?: off|on|only, acceptsLights?}`
 - `layer.newPrimitive` New 3D Primitive
@@ -1122,6 +1126,8 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 
 ## render
 
+- `render.aov` Render Passes · Composition > Save Frame As
+  `{output: .exr path (#### for the frame number), comp?, time?, frames?: [first, last] (composition frames), aovs?: [depth, normal, motion, objectId, cryptomatte] (default all), scale?, beauty?: bool (default true: R, G, B, A too)} -> {files, passes, objects} · 32-bit float EXR with Z, N.X/Y/Z, motion.X/Y (pixels to the next frame), objectId and coverage (formvfx/objectIds names them) and a CryptoObject layer with a manifest of layer names; formvfx reads them back with layer.aov and the 3D Channel effects`
 - `render.addOutputModule` Add Output Module · Composition
   `{item?|index? (default: the last item), format?, output?, channels?, quality?, bitrate?, proresProfile?, audio?, template?}`
 - `render.preRender` Pre-render · Composition
@@ -1530,6 +1536,15 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
   `{id} · docks the extension's HTML panel`
 - `extensions.evalScript` Evaluate Script for an Extension
   `{script, extension?} -> {result (a string, as CSInterface.evalScript gives it)}`
+
+## mesh
+
+- `mesh.setGraph` Mesh Recipe
+  `{layer?|layers?, nodes: [{op: primitive|model|subdivide|transform|instance|cameraProject|smoothNormals, ...}] (mesh.nodeKinds; [] removes)} · a chain of mesh nodes on a 3D model or primitive layer, run in layer space before its transform: subdivide an imported model (Catmull-Clark or bilinear), place copies on points or a grid, add primitives, and project texture coordinates from the active camera; a wrong node changes nothing`
+- `mesh.graph` Read Mesh Recipe
+  `{layer?} -> {nodes}`
+- `mesh.nodeKinds` Mesh Node Kinds
+  `-> {nodes: [{op, socket: mesh, help}]}`
 
 ## physics
 
