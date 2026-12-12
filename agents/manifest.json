@@ -21,6 +21,7 @@
       "recipe_build",
       "recipe_validate",
       "recipe_save",
+      "proc_bind",
       "proc_graph",
       "proc_preview",
       "list_effects",
@@ -78,6 +79,7 @@
       "recipe_apply",
       "recipe_build",
       "recipe_save",
+      "proc_bind",
       "text_preset",
       "shapes_from_svg",
       "planar_track",
@@ -124,7 +126,9 @@
         "building-graphs",
         "editing-graphs",
         "library-and-apply",
-        "shader-nodes"
+        "node-catalogue",
+        "shader-nodes",
+        "token-lean"
       ]
     },
     {

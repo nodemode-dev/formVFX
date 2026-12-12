@@ -2,11 +2,11 @@
 
 Generated from the formvfx engine by `./formvfx agents sync`; do not edit by hand.
 
-738 commands in 64 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
+744 commands in 64 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
 
 ## Contents
 
-`file` (59) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (31) `layer` (118) `prop` (17) `keys` (36) `anim` (8) `time` (13) `markers` (5) `effect` (20) `mask` (17) `path` (7) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (6) `track` (26) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (4) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `physics` (1) `proc` (9) `recipe` (10) `rig` (2)
+`file` (59) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (31) `layer` (118) `prop` (17) `keys` (36) `anim` (8) `time` (13) `markers` (5) `effect` (20) `mask` (17) `path` (7) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (6) `track` (26) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (4) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `physics` (1) `proc` (14) `recipe` (11) `rig` (2)
 
 ## file
 
@@ -608,7 +608,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `keys.selectLabelGroup` Select Keyframe Label Group
   `{scope: selected|all|visibleSelected|visibleAll, visible?: [prop uid]}`
 - `keys.audioToKeyframes` Convert Audio to Keyframes · Animation > Keyframe Assistant
-  `{comp?}`
+  `{comp?, bands? (0 to 32 frequency bands, log spaced), minFrequency? (Hz, 40), maxFrequency? (Hz, 12000), bandGain? (400)} -> {layer, frames, bands: [{name, hz}]} · an Audio Amplitude null with Left, Right and Both Channels sliders, plus Band 1 to n sliders; the audio value node reads them`
 - `keys.toggleTransform` Add or Remove Transform Keyframe
   `{layers?, prop: anchor|position|scale|rotation|opacity}`
 - `keys.rpfCameraImport` RPF Camera Import · Animation > Keyframe Assistant
@@ -1547,7 +1547,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `proc.remove` Remove Recipe Node
   `{layer?, recipe?, node} · links through it are joined around it`
 - `proc.connect` Connect Recipe Nodes
-  `{layer?, recipe?, from: node, to: node, input?: 0|1} · replaces what fed that input; refuses loops`
+  `{layer?, recipe?, from: node, to: node, input?: 0|1|2|3} · replaces what fed that input; refuses loops; 2 and 3 only on GLSL Shader`
 - `proc.disconnect` Disconnect Recipe Nodes
   `{layer?, recipe?, to: node, input?: 0|1} · an unlinked input 0 takes the layer`
 - `proc.set` Set Recipe
@@ -1556,6 +1556,16 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
   `{layer?, recipe?, node, param, name?, remove?: bool} · exposed parameters are what recipe.apply and recipe.describe use`
 - `proc.preview` Preview Recipe Node
   `{layer?, recipe?, node?: uid|name (default: the recipe's output), time?, maxSide? (default 320)} -> {width, height, png (base64), shaderError} · the layer alone with that node as the output, without changing the project`
+- `proc.valueKinds` Value Node Kinds
+  `-> {sockets, values: [{op, out, inputs: [{name, type}], help}], operators} · the number, vector, colour and path nodes, with their socket types`
+- `proc.bind` Add Operator · Animation
+  `{layer?, prop? (default: every selected property; a path or uid: any number, point, colour or path property, on a mask, a shape group, a text animator, an effect or the transform), operator?: wiggle|sine|random|quantise|smooth|audio|table|remap|offsetPath, params?: the operator node's fields, values?: [{key, op, ...}], output?: key, component?} -> {path, value, error} · drives the property from a value graph each frame (one node with `operator`, or a whole graph); a wrong socket type changes nothing. Replaces the property's expression`
+- `proc.binding` Read Operator
+  `{layer?, prop} -> {bound, graph, type} · the value graph driving a property, if any`
+- `proc.unbind` Remove Operator · Animation
+  `{layer?, prop? (default: every selected property)} -> {removed} · removes a value graph from a property (a hand-written expression is left alone)`
+- `proc.replaceSource` Replace Source with Procedural · Layer
+  `{layer?, recipe?: name|object (default: transparent), params?, replaceEffects?} -> {layer, applied} · the layer's own picture is ignored and the recipe makes it; the recipe goes first in the effect stack; one undo step`
 
 ## recipe
 
@@ -1568,7 +1578,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `recipe.apply` Apply Recipe · Effect
   `{recipe: name (recipe.list)|.fvxrecipe path, layer?|layers?, params?: {exposed name: value}, first?: bool (put it before the layer's other effects), replaceEffects?: bool} · one undo step; the recipe becomes one group in Effect Controls with its nodes inside, every node parameter keyframable`
 - `recipe.build` Build Recipe
-  `{recipe: {name?, description?, nodes: [{key, effect: id|name, name?, params?: {param: value}}], links?: [{from: key, to: key, input?: 0|1}], output?: key, exposed?: [{node: key, param, name?}]}, layer?|layers?, params?, first?, replaceEffects?} · checks the whole graph first and applies nothing unless all of it is valid (every problem is returned at once); one undo step. A node's input 0 is the image it changes (the layer when unlinked); input 1 is the second image of Blend Inputs, Matte From Input, Displace By Input and GLSL Shader. Values: numbers, true/false, [x, y], #rrggbb or [r, g, b], option names`
+  `{recipe: {name?, description?, nodes: [{key, effect: id|name, name?, params?: {param: value}}], links?: [{from: key, to: key, input?: 0|1|2|3}], output?: key, exposed?: [{node: key, param, name?}], values?: [{key, op, ...}] (number, vector, colour and path nodes; proc.valueKinds lists them), binds?: [{node: key, param, value: value key, component?}]}, layer?|layers?, params?, first?, replaceEffects?} · checks the whole graph first and applies nothing unless all of it is valid (every problem is returned at once, a wrong socket type among them); one undo step. A node's input 0 is the image it changes (the layer when unlinked); input 1 is the second image of Blend Inputs, Matte From Input, Displace By Input and GLSL Shader; inputs 2 and 3 are a GLSL Shader's iChannel2 and iChannel3. A bind drives an image node parameter from a value node each frame. A shader's `// @param name default min max` lines name Parameter 1 to 4. Values: numbers, true/false, [x, y], #rrggbb or [r, g, b], option names`
 - `recipe.save` Save Recipe
   `{layer?, recipe?: uid|name (the layer's recipe; without one, the layer's whole effect stack in order), name?, description?, tags?, overwrite?: bool} -> {path, recipe} · writes ~/.formvfx/recipes/[name].fvxrecipe`
 - `recipe.fromSelection` Effects to Recipe · Effect
@@ -1579,6 +1589,8 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
   `{path: .fvxrecipe, name?, overwrite?} -> {path, recipe} · checks it, then copies it into the recipe library`
 - `recipe.diff` Compare Recipes
   `{a: name|object, b: name|object} -> {same, changes: [{node, change: added|removed|effect|params, from?, to?}, links, exposed]}`
+- `recipe.thumbnail` Recipe Thumbnail
+  `{recipe: name|.fvxrecipe path|object, width? (192), height? (108), time? (1)} -> {name, width, height, png (base64)} · the recipe on a small test picture, rendered apart from the project`
 
 ## rig
 
