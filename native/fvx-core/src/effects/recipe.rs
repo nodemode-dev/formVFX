@@ -14,14 +14,26 @@ pub const SCHEMA: u64 = 1;
 const CAT: &str = "Recipe Nodes";
 
 thread_local! {
-    static SECOND: RefCell<Option<Img>> = const { RefCell::new(None) };
+    static SECOND: RefCell<[Option<Img>; 3]> = const { RefCell::new([None, None, None]) };
 }
 
 pub fn takes_second(effect: &str) -> bool {
     matches!(effect, "fx.recipe.blend" | "fx.recipe.matte" | "fx.recipe.displace" | "fx.recipe.shader")
 }
 
+pub fn max_input(effect: &str) -> u64 {
+    match effect {
+        "fx.recipe.shader" => 3,
+        e if takes_second(e) => 1,
+        _ => 0,
+    }
+}
+
 pub fn second() -> Option<Img> {
+    SECOND.with(|s| s.borrow()[0].clone())
+}
+
+pub fn inputs() -> [Option<Img>; 3] {
     SECOND.with(|s| s.borrow().clone())
 }
 
@@ -319,14 +331,17 @@ fn eval_node(ev: &Eval, l: &Layer, list: &[&Group], links: &[RecipeLink], uid: u
         Some(f) => eval_node(ev, l, list, links, f, base, input, done, busy).unwrap_or_else(|| input.clone()),
         None => input.clone(),
     };
-    let two = from(1).and_then(|f| eval_node(ev, l, list, links, f, base, input, done, busy));
+    let mut more: [Option<Img>; 3] = [None, None, None];
+    for (k, slot) in more.iter_mut().enumerate() {
+        *slot = from(k as u8 + 1).and_then(|f| eval_node(ev, l, list, links, f, base, input, done, busy));
+    }
     if node.enabled
         && let GroupKind::Effect { effect } = &node.kind
         && let Some(spec) = super::find(effect)
     {
         let p = super::params_at(ev, l, node);
         let c = FxCtx { p: &p, ..*base };
-        let prev = SECOND.with(|s| s.replace(two));
+        let prev = SECOND.with(|s| s.replace(more));
         (spec.render)(&c, &mut img);
         SECOND.with(|s| *s.borrow_mut() = prev);
     }
@@ -403,6 +418,37 @@ fn props_of(g: &Group, out: &mut Vec<Prop>) {
         match c {
             Node::Prop(p) => out.push(p.clone()),
             Node::Group(s) => props_of(s, out),
+        }
+    }
+}
+
+pub fn name_shader_params(g: &mut Group, keep: &[&str]) {
+    if !matches!(&g.kind, GroupKind::Effect { effect } if effect == "fx.recipe.shader") {
+        return;
+    }
+    let Some(Value::Str(code)) = find_prop_mut(g, "code").map(|p| p.value.clone()) else { return };
+    let params = super::shader::params_of(&code);
+    for i in 0..4 {
+        let id = format!("p{}", i + 1);
+        let Some(p) = g.children.iter_mut().find_map(|c| match c {
+            Node::Prop(p) if p.id == id => Some(p),
+            _ => None,
+        }) else {
+            continue;
+        };
+        let (lo, hi) = params.get(i).map(|sp| (sp.min.min(sp.max), sp.max.max(sp.min))).unwrap_or((0.0, 1.0));
+        if let Ui::Slider { min, max, slider_min, slider_max, .. } = &mut p.ui {
+            (*min, *max, *slider_min, *slider_max) = (lo, hi, lo, hi);
+        }
+        match params.get(i) {
+            Some(sp) => {
+                p.name = sp.name.clone();
+                if !keep.iter().any(|k| *k == id || k.eq_ignore_ascii_case(&sp.name)) {
+                    p.value = Value::Num(sp.default);
+                    p.default = Value::Num(sp.default);
+                }
+            }
+            None => p.name = format!("Parameter {}", i + 1),
         }
     }
 }
@@ -505,7 +551,10 @@ pub fn validate(r: &Json) -> Vec<String> {
             continue;
         };
         if let Some(ps) = n.get("params").and_then(|p| p.as_object()) {
+            let named = ps.get("code").and_then(Json::as_str).map(super::shader::params_of).unwrap_or_default();
             for (pk, pv) in ps {
+                let alias = named.iter().position(|s| s.name.eq_ignore_ascii_case(pk)).filter(|_| spec.id == "fx.recipe.shader").map(|i| ["p1", "p2", "p3", "p4"][i]);
+                let pk = alias.unwrap_or(pk);
                 let Some(p) = spec.params.iter().find(|x| x.id == pk || x.name.eq_ignore_ascii_case(pk)) else {
                     probs.push(format!("node `{key}`: {} has no parameter `{pk}` (it has {})", spec.name, spec.params.iter().filter(|x| !matches!(x.ui, Ui::Hidden)).map(|x| x.id).collect::<Vec<_>>().join(", ")));
                     continue;
@@ -529,10 +578,10 @@ pub fn validate(r: &Json) -> Vec<String> {
         if !keys.contains(t) {
             probs.push(format!("link: no node `{t}` to go to"));
         }
-        if input > 1 {
-            probs.push(format!("link into `{t}`: input {input} does not exist (0 is the image a node changes, 1 the second image of a blend, matte, displace or shader node)"));
-        } else if input == 1 && effect_of(t).is_some_and(|id| !takes_second(id)) {
-            probs.push(format!("link into `{t}`: input 1 is only taken by Blend Inputs, Matte From Input, Displace By Input and GLSL Shader nodes"));
+        if input > 3 {
+            probs.push(format!("link into `{t}`: input {input} does not exist (0 is the image a node changes, 1 the second image of a blend, matte, displace or shader node, 2 and 3 a shader's iChannel2 and iChannel3)"));
+        } else if input >= 1 && effect_of(t).is_some_and(|id| input > max_input(id)) {
+            probs.push(format!("link into `{t}`: image socket {input} is not on that node (input 1 is taken by Blend Inputs, Matte From Input, Displace By Input and GLSL Shader; inputs 2 and 3 only by GLSL Shader)"));
         }
         edges.push((f.to_string(), t.to_string()));
     }
@@ -558,7 +607,45 @@ pub fn validate(r: &Json) -> Vec<String> {
             _ => {}
         }
     }
+    let values = r.get("values").and_then(Json::as_array).cloned().unwrap_or_default();
+    probs.extend(super::numgraph::validate(&values));
+    let vmap: HashMap<String, Json> = values.iter().filter_map(|n| Some((n.get("key")?.as_str()?.to_string(), n.clone()))).collect();
+    for b in r.get("binds").and_then(Json::as_array).cloned().unwrap_or_default() {
+        let (n, p, v) = (b["node"].as_str().unwrap_or(""), b["param"].as_str().unwrap_or(""), b["value"].as_str().unwrap_or(""));
+        let Some(spec) = nodes.iter().find(|x| x["key"] == n).and_then(|x| x["effect"].as_str()).and_then(super::find) else {
+            probs.push(format!("bind: no image node `{n}`"));
+            continue;
+        };
+        let Some(par) = spec.params.iter().find(|x| x.id == p || x.name.eq_ignore_ascii_case(p)) else {
+            probs.push(format!("bind: `{n}` has no parameter `{p}`"));
+            continue;
+        };
+        let Some(out) = super::numgraph::ty_of(&vmap, v) else {
+            probs.push(format!("bind `{n}.{p}`: no value node `{v}`"));
+            continue;
+        };
+        if let super::Init::V(cur) = &par.init
+            && let Err(e) = super::numgraph::fits(out, cur, b.get("component").and_then(Json::as_u64).map(|c| c as usize))
+        {
+            probs.push(format!("bind `{n}.{p}` from `{v}`: {e}"));
+        }
+    }
     probs
+}
+
+pub fn bind_values(r: &Json, group: &mut Group, keys: &HashMap<String, u64>) -> Result<usize, String> {
+    let values = r.get("values").and_then(Json::as_array).cloned().unwrap_or_default();
+    let mut n = 0;
+    for b in r.get("binds").and_then(Json::as_array).cloned().unwrap_or_default() {
+        let (node, param, v) = (b["node"].as_str().unwrap_or(""), b["param"].as_str().unwrap_or(""), b["value"].as_str().unwrap_or(""));
+        let uid = keys.get(node).copied().ok_or_else(|| format!("bind: no node `{node}`"))?;
+        let g = group.groups_mut().find(|g| g.uid == uid).ok_or("bind: the node is gone")?;
+        let p = find_prop_mut(g, param).ok_or_else(|| format!("bind: `{node}` has no parameter `{param}`"))?;
+        let text = super::numgraph::expression(&values, v, &p.value, b.get("component").and_then(Json::as_u64).map(|c| c as usize)).map_err(|e| format!("bind `{node}.{param}`: {e}"))?;
+        p.expr = Some(crate::model::prop::Expr { text, enabled: true });
+        n += 1;
+    }
+    Ok(n)
 }
 
 pub fn build(r: &Json, ids: &mut Ids, size: [f64; 2], values: Option<&serde_json::Map<String, Json>>) -> Result<Built, Vec<String>> {
@@ -574,6 +661,12 @@ pub fn build(r: &Json, ids: &mut Ids, size: [f64; 2], values: Option<&serde_json
         let spec = super::find(n["effect"].as_str().unwrap_or("")).ok_or_else(|| vec![format!("node `{key}`: effect vanished")])?;
         let name = n.get("name").and_then(|x| x.as_str()).filter(|s| !s.is_empty()).unwrap_or(spec.name).to_string();
         let mut g = super::instance(spec, ids, &name, size);
+        if let Some(code) = n.get("params").and_then(|p| p.get("code"))
+            && let Some(p) = find_prop_mut(&mut g, "code")
+        {
+            p.value = coerce(&p.value, &p.ui, code).map_err(|e| vec![format!("node `{key}`: `code` needs {e}")])?;
+        }
+        name_shader_params(&mut g, &[]);
         if let Some(ps) = n.get("params").and_then(|p| p.as_object()) {
             for (pk, pv) in ps {
                 if let Some(p) = find_prop_mut(&mut g, pk) {
@@ -599,6 +692,7 @@ pub fn build(r: &Json, ids: &mut Ids, size: [f64; 2], values: Option<&serde_json
     let output = r.get("output").and_then(|o| o.as_str()).map(uid).unwrap_or(0);
     let name = r.get("name").and_then(|n| n.as_str()).unwrap_or("Recipe").to_string();
     let mut group = Group::new(gid, "fx.recipe", &name, GroupKind::Recipe { recipe: name.clone(), links, output, exposed: exposed.clone(), description: r.get("description").and_then(|d| d.as_str()).unwrap_or("").to_string() }).with(children);
+    bind_values(r, &mut group, &keys).map_err(|e| vec![e])?;
     if let Some(vals) = values {
         set_exposed(&mut group, vals).map_err(|e| vec![e])?;
     }
@@ -627,6 +721,8 @@ pub fn capture(g: &Group) -> Json {
     let mut nodes = vec![];
     let mut prev: Option<u64> = None;
     let mut chain = vec![];
+    let mut values: Vec<Json> = vec![];
+    let mut binds: Vec<Json> = vec![];
     let list: Vec<&Group> = if matches!(g.kind, GroupKind::Recipe { .. }) { nodes_of(g) } else { g.groups().filter(|x| matches!(x.kind, GroupKind::Effect { .. })).collect() };
     for n in list {
         let GroupKind::Effect { effect } = &n.kind else { continue };
@@ -641,6 +737,16 @@ pub fn capture(g: &Group) -> Json {
         keys.insert(n.uid, key.clone());
         let mut ps = Vec::new();
         props_of(n, &mut ps);
+        for p in &ps {
+            if let Some(gj) = p.expr.as_ref().filter(|x| x.enabled).and_then(|x| super::numgraph::read_mark(&x.text)) {
+                let out = merge_values(&mut values, &gj);
+                let mut b = json!({"node": key, "param": p.id, "value": out});
+                if let Some(c) = gj.get("component") {
+                    b["component"] = c.clone();
+                }
+                binds.push(b);
+            }
+        }
         let mut params = serde_json::Map::new();
         for p in ps.iter().filter(|p| p.value != p.default && !matches!(p.ui, Ui::Hidden)) {
             let v = value_json(&p.value);
@@ -665,7 +771,42 @@ pub fn capture(g: &Group) -> Json {
     } else if let Some(last) = prev.and_then(|p| keys.get(&p)) {
         r["output"] = json!(last);
     }
+    if !binds.is_empty() {
+        r["values"] = json!(values);
+        r["binds"] = json!(binds);
+    }
     r
+}
+
+pub fn merge_values(into: &mut Vec<Json>, graph: &Json) -> String {
+    let nodes = graph.get("values").and_then(Json::as_array).cloned().unwrap_or_default();
+    let out = graph.get("output").and_then(Json::as_str).unwrap_or("").to_string();
+    let clash = nodes.iter().any(|n| into.iter().any(|m| m["key"] == n["key"] && m != n));
+    if !clash {
+        for n in nodes {
+            if !into.contains(&n) {
+                into.push(n);
+            }
+        }
+        return out;
+    }
+    let mut i = 2;
+    while into.iter().any(|m| m["key"].as_str().is_some_and(|k| k.starts_with(&format!("g{i}_")))) {
+        i += 1;
+    }
+    let pre = format!("g{i}_");
+    let keys: HashSet<String> = nodes.iter().filter_map(|n| n["key"].as_str().map(str::to_string)).collect();
+    for mut n in nodes {
+        if let Some(o) = n.as_object_mut() {
+            for (k, v) in o.iter_mut() {
+                if let Some(s) = v.as_str().filter(|s| k != "op" && k != "fn" && keys.contains(*s)).map(str::to_string) {
+                    *v = json!(format!("{pre}{s}"));
+                }
+            }
+        }
+        into.push(n);
+    }
+    format!("{pre}{out}")
 }
 
 pub fn nodes_of(g: &Group) -> Vec<&Group> {
