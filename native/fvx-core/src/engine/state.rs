@@ -83,6 +83,7 @@ fn layer_row(p: &Project, ev: &Eval, l: &Layer, index: usize, selected: bool) ->
         "camera": l.is_camera(), "light": l.is_light(), "markers": l.markers.iter().map(marker_json).collect::<Vec<_>>(),
         "effects": effects, "masks": l.masks().map(|m| m.children.len()).unwrap_or(0), "animated": l.props.any_animated(),
         "opacity": ev.tr_f(l, "opacity", 100.0), "autoOrient": format!("{:?}", l.auto_orient),
+        "frameAnchor": l.frame_anchor.as_ref().map(crate::engine::cmd::responsive::anchor_json),
     })
 }
 
@@ -240,7 +241,7 @@ impl Engine {
         out["comp"] = json!({
             "id": cid, "name": name, "width": comp.width, "height": comp.height, "pixelAspect": comp.pixel_aspect, "frameRate": comp.frame_rate,
             "frameDuration": comp.frame_duration(), "duration": comp.duration, "displayStart": comp.display_start, "background": comp.background,
-            "workArea": comp.work_area, "hideShy": comp.hide_shy, "motionBlur": comp.motion_blur, "frameBlending": comp.frame_blending, "draft3d": comp.draft_3d,
+            "workArea": comp.work_area, "variants": comp.variants.iter().map(|v| json!({"name": v.name, "width": v.width, "height": v.height})).collect::<Vec<_>>(), "hideShy": comp.hide_shy, "motionBlur": comp.motion_blur, "frameBlending": comp.frame_blending, "draft3d": comp.draft_3d,
             "renderer": if comp.advanced_3d() { "Advanced3D" } else { "Classic3D" }, "has3d": comp.has_3d(), "view3d": super::cmd::view3d::state_name(super::cmd::view3d::current(self, cid)), "markers": comp.markers.iter().map(marker_json).collect::<Vec<_>>(),
             "guides": comp.guides.iter().map(|g| json!({"vertical": g.vertical, "position": g.position})).collect::<Vec<_>>(),
             "hasAudio": audio::comp_has_audio(pj, cid),
@@ -571,6 +572,13 @@ fn motion_json(ev: &Eval, l: &Layer, pos: &Prop, sel: &[super::KeyRef]) -> Json 
     json!({"layer": l.id, "prop": pos.uid, "pts": pts, "keys": keys, "toParent": p2c.inverse().map(|i| i.0)})
 }
 
+pub fn with_variant(p: &Project, cid: u64, name: &str) -> Result<Project, String> {
+    let v = p.comp(cid).ok_or("no composition")?.variant(name)?;
+    let mut pj = p.clone();
+    *pj.comp_mut(cid).ok_or("no composition")? = v;
+    Ok(pj)
+}
+
 pub struct FrameJob {
     project: Arc<Project>,
     media: Arc<Media>,
@@ -643,6 +651,10 @@ impl FrameJob {
         }
         if let Some(b) = ps(p, "backend") {
             j.backend = crate::render::gpu::Backend::parse(b);
+        }
+        if let Some(name) = ps(p, "variant").filter(|s| !s.is_empty()) {
+            j.project = Arc::new(with_variant(&e.project, cid, name)?);
+            return Ok(j);
         }
         let cached = p.get("cache").and_then(Json::as_bool).unwrap_or(true) && j.backend == crate::render::gpu::Backend::Auto;
         Ok(if cached { j.keyed(e) } else { j })

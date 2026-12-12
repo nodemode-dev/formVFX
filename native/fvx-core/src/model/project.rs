@@ -189,6 +189,64 @@ pub struct Comp {
     pub vr: Option<Vr>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stereo: Option<Stereo>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub variants: Vec<AspectVariant>,
+}
+
+impl Comp {
+    pub fn variant(&self, name: &str) -> Result<Comp, String> {
+        let v = self.variants.iter().find(|v| v.name.eq_ignore_ascii_case(name)).ok_or_else(|| format!("no variant `{name}` (this composition has {})", if self.variants.is_empty() { "none".to_string() } else { self.variants.iter().map(|v| v.name.as_str()).collect::<Vec<_>>().join(", ") }))?;
+        let mut c = self.clone();
+        c.width = v.width.max(1);
+        c.height = v.height.max(1);
+        for o in &v.overrides {
+            let Some(l) = c.layers.iter_mut().find(|l| l.id == o.layer) else { continue };
+            if let Some(vis) = o.visible {
+                l.switches.video = vis;
+            }
+            if let Some(tr) = l.props.sub_mut("transform") {
+                if let Some(p) = o.position {
+                    l.frame_anchor = None;
+                    for id in ["position", "xPosition", "yPosition"] {
+                        if let Some(pr) = tr.get_mut(id) {
+                            pr.keys.clear();
+                            pr.expr = None;
+                            pr.value = match (id, &pr.value) {
+                                ("xPosition", _) => Value::Num(p[0]),
+                                ("yPosition", _) => Value::Num(p[1]),
+                                (_, Value::Vec3(v3)) => Value::Vec3([p[0], p[1], v3[2]]),
+                                _ => Value::Vec2(p),
+                            };
+                        }
+                    }
+                }
+                if let Some(k) = o.scale
+                    && let Some(pr) = tr.get_mut("scale")
+                {
+                    let f = k / 100.0;
+                    let mul = |v: &Value| v.with_components(&v.components().iter().map(|c| c * f).collect::<Vec<_>>());
+                    for key in pr.keys.iter_mut() {
+                        key.value = mul(&key.value);
+                    }
+                    pr.value = mul(&pr.value);
+                }
+            }
+            if let Some(size) = o.text_size
+                && let Some(pr) = l.props.sub_mut("text").and_then(|t| t.get_mut("sourceText"))
+            {
+                for key in pr.keys.iter_mut() {
+                    if let Value::Text(d) = &mut key.value {
+                        d.size = size;
+                    }
+                }
+                if let Value::Text(d) = &mut pr.value {
+                    d.size = size;
+                }
+            }
+        }
+        c.variants.clear();
+        Ok(c)
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
@@ -240,6 +298,7 @@ impl Default for Comp {
             template_name: String::new(),
             vr: None,
             stereo: None,
+            variants: vec![],
         }
     }
 }
@@ -653,6 +712,83 @@ pub struct Layer {
     pub environment: bool,
     #[serde(default)]
     pub env_background: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame_anchor: Option<FrameAnchor>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum AnchorEdge {
+    Start,
+    Center,
+    End,
+    #[default]
+    Relative,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum AnchorScale {
+    #[default]
+    None,
+    Width,
+    Height,
+    Fit,
+    Fill,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FrameAnchor {
+    pub horizontal: AnchorEdge,
+    pub vertical: AnchorEdge,
+    pub margin: [f64; 2],
+    pub scale_with: AnchorScale,
+    pub design: [f64; 2],
+}
+
+impl FrameAnchor {
+    pub fn resolve(&self, p: [f64; 3], s: [f64; 3], w: f64, h: f64) -> ([f64; 3], [f64; 3]) {
+        let [dw, dh] = [self.design[0].max(1.0), self.design[1].max(1.0)];
+        let axis = |e: AnchorEdge, v: f64, d: f64, n: f64, m: f64| match e {
+            AnchorEdge::Start => v.max(m),
+            AnchorEdge::Center => v - d / 2.0 + n / 2.0,
+            AnchorEdge::End => (n - (d - v)).min(n - m),
+            AnchorEdge::Relative => v * n / d,
+        };
+        let k = match self.scale_with {
+            AnchorScale::None => 1.0,
+            AnchorScale::Width => w / dw,
+            AnchorScale::Height => h / dh,
+            AnchorScale::Fit => (w / dw).min(h / dh),
+            AnchorScale::Fill => (w / dw).max(h / dh),
+        };
+        ([axis(self.horizontal, p[0], dw, w, self.margin[0]), axis(self.vertical, p[1], dh, h, self.margin[1]), p[2]], [s[0] * k, s[1] * k, s[2]])
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AspectVariant {
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub overrides: Vec<VariantOverride>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct VariantOverride {
+    pub layer: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub visible: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position: Option<[f64; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scale: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_size: Option<f64>,
 }
 
 fn hundred() -> f64 {
@@ -748,6 +884,8 @@ pub struct RenderItem {
     pub settings: RenderSettings,
     pub modules: Vec<OutputModule>,
     pub log: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub variant: String,
     #[serde(skip_serializing)]
     pub format: String,
     #[serde(skip_serializing)]
@@ -778,6 +916,7 @@ impl Default for RenderItem {
             settings: RenderSettings::default(),
             modules: vec![],
             log: "errorsOnly".into(),
+            variant: String::new(),
             format: "h264".into(),
             output: String::new(),
             quality: 80,
@@ -1127,6 +1266,7 @@ pub fn build_layer(project: &mut Project, comp_size: (u32, u32), init: LayerInit
         auto_orient: if matches!(init.kind, LayerKind::Camera | LayerKind::Light) { AutoOrient::TowardsPointOfInterest } else { AutoOrient::Off },
         environment: false,
         env_background: None,
+        frame_anchor: None,
     }
 }
 

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.69.0
+
+### Added
+
+- Anchor to Frame (Layer > Transform, `layer.anchorToFrame`): a layer keeps its distance to the left, right, top or bottom edge, its offset from the centre, or its relative place when the frame size changes, with a minimum margin and optional scaling with the frame. Nothing moves at the size you anchored at.
+- Aspect Variants (Composition, `comp.aspectVariants`): other sizes of the same composition, from presets (16:9, 9:16, 1:1, 4:5, 4:3) or your own, with per-variant changes to a layer's visibility, position, scale or text size.
+- Render Variants (Composition, `comp.renderVariants`): one Render Queue item per variant. `renderQueue.add` takes `variant` too.
+- Live Link: `variants` in `/api/link/info`, and `variant` on `info` and `frame.png`. FormEncoder 0.16.0 queues one row per variant.
+- Vector Blur (Blur & Sharpen): blurs along the optical flow from each frame to the next, or shows the motion vectors. Extract Motion Vectors (Animation, `track.extractMotionVectors`).
+- Track Planar Surface (Animation, `track.planar`) is a registered command, so agents and scripts can use it; its answer lists the frames to key by hand.
+- A `responsive` guide topic for agents. See `docs/RESPONSIVE.md`.
+
+### Fixed
+
+- Layer > New > Procedural Layer, Effect > Apply Recipe and Effect > Effects to Recipe were registered in 0.68.0 but missing from the menus.
+- Composition Settings no longer moves anchored layers a second time when the size changes.
+
 ## 0.68.0
 
 ### Added

@@ -2,11 +2,11 @@
 
 Generated from the formvfx engine by `./formvfx agents sync`; do not edit by hand.
 
-314 effects in 22 categories. Apply with `apply_effect {layer, effect, params}` (the id or the name) or `execute effect.apply {effect, layers}`. Each parameter is listed as `id` = default (control). After applying, the parameter's property path is `effects/#N/[id]` where N is the effect's position on the layer (1 = top); `get_layer` shows the exact paths. GPU marks effects that render on the GPU when it is available; every effect also renders on the CPU.
+315 effects in 22 categories. Apply with `apply_effect {layer, effect, params}` (the id or the name) or `execute effect.apply {effect, layers}`. Each parameter is listed as `id` = default (control). After applying, the parameter's property path is `effects/#N/[id]` where N is the effect's position on the layer (1 = top); `get_layer` shows the exact paths. GPU marks effects that render on the GPU when it is available; every effect also renders on the CPU.
 
 ## Contents
 
-`3D Channel` (8) `Audio` (13) `Blur & Sharpen` (16) `Channel` (14) `Color Correction` (39) `Distort` (38) `Expression Controls` (9) `Immersive Video` (12) `Keying` (11) `Matte` (5) `Noise & Grain` (14) `Obsolete` (10) `Paint` (1) `Perspective` (10) `Procedural` (26) `Recipe Nodes` (8) `Simulation` (18) `Stylize` (26) `Text` (2) `Time` (8) `Transition` (17) `Utility` (9)
+`3D Channel` (8) `Audio` (13) `Blur & Sharpen` (17) `Channel` (14) `Color Correction` (39) `Distort` (38) `Expression Controls` (9) `Immersive Video` (12) `Keying` (11) `Matte` (5) `Noise & Grain` (14) `Obsolete` (10) `Paint` (1) `Perspective` (10) `Procedural` (26) `Recipe Nodes` (8) `Simulation` (18) `Stylize` (26) `Text` (2) `Time` (8) `Transition` (17) `Utility` (9)
 
 ## 3D Channel
 
@@ -90,6 +90,8 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
   `radius` = 3 (slider 0..20); `threshold` = 25 (slider 0..100); `mode` = 0 (menu Normal|Edge Only|Overlay Edge)
 - **Unsharp Mask** `fx.blur.unsharpMask`
   `amount` = 50 (slider 0..500); `radius` = 1 (slider 0.1..100); `threshold` = 0 (slider 0..255)
+- **Vector Blur** `fx.blur.vectorBlur`
+  `output` = 0 (menu Blurred|Motion Vectors (pixels)|Motion Vectors (colour)); `shutter` = 50 (slider 0..100); `samples` = 8 (slider 2..32)
 
 ## Channel
 

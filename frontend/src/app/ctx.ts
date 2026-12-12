@@ -85,7 +85,7 @@ const PICKERS: Record<string, Picker> = {
 };
 
 const FORM_FIRST = new Set([
-  'comp.new', 'comp.settings', 'layer.newSolid', 'layer.solidSettings', 'keys.velocity', 'keys.interpolation', 'layer.timeStretch',
+  'comp.new', 'comp.settings', 'comp.aspectVariants', 'comp.renderVariants', 'layer.anchorToFrame', 'recipe.apply', 'track.planar', 'layer.newSolid', 'layer.solidSettings', 'keys.velocity', 'keys.interpolation', 'layer.timeStretch',
   'layer.precompose', 'layer.newCamera', 'layer.newLight', 'layer.cameraSettings', 'layer.lightSettings', 'time.set', 'view.addGuide',
   'keys.set', 'layer.setTransform', 'layer.autoOrient', 'layer.sequence', 'file.interpretFootage', 'file.interpretProxy',
   'file.projectSettings', 'layer.autoTrace', 'layer.sceneEditDetection', 'file.newCompFromSelection', 'templates.saveAs',

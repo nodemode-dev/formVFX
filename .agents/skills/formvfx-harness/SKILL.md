@@ -43,6 +43,7 @@ Load the sub-skill for the part of the job in front of you. For a whole piece (a
 | A whole piece, a brief, anything broad or unscoped | `sub-skills/harness-director/SUB-SKILL.md` |
 | Connecting: the MCP server, the command line, permission prompts, the engine not running | `sub-skills/session-and-connection/SUB-SKILL.md` |
 | Compositions, layers, footage, precomps, parenting, track mattes, blend modes, switches, timing, Template Controls templates | `sub-skills/compositions-and-layers/SUB-SKILL.md` |
+| One composition in several frame sizes (16:9, 9:16, 1:1, 4:5): frame anchors, aspect variants, rendering every variant | `guide {topic: responsive}`, then `layer.anchorToFrame`, `comp.aspectVariants`, `comp.renderVariants` in `references/commands.md` |
 | Keyframes, easing, the Graph Editor, motion paths, sequencing, time remapping, wiggle | `sub-skills/animation-and-keyframes/SUB-SKILL.md` |
 | Effects, their parameters, layer styles, animation presets, colour work, keying, the 3D Channel effects on EXR passes, WebAssembly effect plug-ins | `sub-skills/effects-and-presets/SUB-SKILL.md` |
 | Text layers, type styling, text animators, text presets, shape layers, Trim Paths, repeaters | `sub-skills/text-and-shapes/SUB-SKILL.md` |

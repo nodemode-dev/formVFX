@@ -101,6 +101,10 @@ pub fn add(e: &mut Engine, p: &Json) -> Res {
     if let Some(l) = ps(p, "log") {
         it.log = l.to_string();
     }
+    if let Some(v) = ps(p, "variant").filter(|v| !v.is_empty()) {
+        c.variant(v)?;
+        it.variant = v.to_string();
+    }
     rq::span_from(&mut it, p, c.work_area, c.duration);
     it.end = it.end.max(it.start + c.frame_duration());
     pj.render_queue.push(it);

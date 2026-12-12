@@ -713,7 +713,7 @@ pub fn item_json(p: &Project, r: &RenderItem, index: usize) -> Json {
     let m0 = r.modules[0].clone();
     json!({
         "id": r.id, "index": index + 1, "comp": r.comp, "compName": name, "render": r.render, "status": r.status, "progress": r.progress, "error": r.error,
-        "start": r.start, "end": r.end, "log": r.log, "settings": r.settings,
+        "start": r.start, "end": r.end, "log": r.log, "settings": r.settings, "variant": r.variant,
         "modules": r.modules.iter().enumerate().map(|(k, m)| json!({"module": k + 1, "template": m.template, "format": m.format, "output": m.output, "channels": m.channels, "outputSpace": m.output_space, "depth": m.depth, "postRenderAction": m.post_render, "settings": m})).collect::<Vec<_>>(),
         "format": m0.format, "output": m0.output, "outputSpace": m0.output_space, "depth": m0.depth, "template": r.settings.template, "outputModule": m0.template,
     })
@@ -722,6 +722,12 @@ pub fn item_json(p: &Project, r: &RenderItem, index: usize) -> Json {
 pub fn prepared(project: &Project, it: &RenderItem) -> (Project, RenderOpts) {
     let s = &it.settings;
     let mut pj = project.clone();
+    if !it.variant.is_empty()
+        && let Some(v) = pj.comp(it.comp).and_then(|c| c.variant(&it.variant).ok())
+        && let Some(c) = pj.comp_mut(it.comp)
+    {
+        *c = v;
+    }
     if s.color_depth > 0 {
         pj.settings.bit_depth = s.color_depth;
     }
