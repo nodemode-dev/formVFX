@@ -24,6 +24,7 @@ pub mod motionfx;
 pub mod stylize;
 pub mod stylize2;
 pub mod noise2;
+pub mod numgraph;
 pub mod ocio;
 pub mod ofx;
 pub mod ofxgl;

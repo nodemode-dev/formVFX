@@ -239,6 +239,7 @@ fn tree(recent_paths: &[String], projects: &[String], footage: &[String], axes: 
                 ),
                 I("layer.settings"),
                 I("layer.openLayer"),
+                I("proc.replaceSource"),
                 S,
                 Sub(
                     "Mask",
@@ -416,6 +417,20 @@ fn tree(recent_paths: &[String], projects: &[String], footage: &[String], axes: 
                         I("behavior.clear"),
                         S,
                         I("data.link"),
+                    ],
+                ),
+                Sub(
+                    "Add Operator",
+                    vec![
+                        P("proc.bind", "Wiggle", json!({"operator": "wiggle", "params": {"frequency": 2, "amplitude": 20}})),
+                        P("proc.bind", "Sine", json!({"operator": "sine", "params": {"frequency": 1, "amplitude": 20}})),
+                        P("proc.bind", "Random", json!({"operator": "random", "params": {"min": 0, "max": 100}})),
+                        P("proc.bind", "Quantise", json!({"operator": "quantise", "params": {"step": 10}})),
+                        P("proc.bind", "Smooth", json!({"operator": "smooth", "params": {"width": 0.3}})),
+                        P("proc.bind", "Audio Amplitude", json!({"operator": "audio", "params": {"channel": "both"}})),
+                        P("proc.bind", "Offset Path", json!({"operator": "offsetPath", "params": {"by": [20, 0]}})),
+                        S,
+                        I("proc.unbind"),
                     ],
                 ),
                 Sub("Rigging", vec![I("rig.ikCreate"), I("rig.ikRemove")]),

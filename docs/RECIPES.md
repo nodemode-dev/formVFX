@@ -9,14 +9,19 @@ A recipe is a small graph of effects that lives on a layer like one effect. Each
 | Layer > New > Procedural Layer | A new layer whose picture is made by a recipe. It starts with one Transparent node. |
 | Effect > Effects to Recipe | Moves the selected layer's effects, in order, into one recipe. The picture does not change. |
 | Window > Show Recipe Editor | The node view of the selected layer's recipes, a live preview and the recipe library. |
-| Effect Controls | Every node's settings show under the recipe like ordinary effects; a recipe's menu has Edit Recipe Graph. |
+| Effect Controls | A Procedural section at the top of each recipe lists its exposed settings, so most changes need no graph. Every node's settings show under it like ordinary effects; a recipe's menu has Edit Recipe Graph. |
+| Effects & Presets, Recipes | Every library recipe with a small thumbnail on a test picture; double-click applies it to the selected layers. |
 | Effects & Presets, Procedural | The single effects that draw pictures (gradients, noise, cells, checkerboards, lightning and more). They work as nodes too. |
+| Layer > Replace Source with Procedural | Ignores the selected layer's own picture and puts a recipe in front of its effects, so footage, a solid or a shape becomes procedural in place. |
+| Animation > Add Operator | Wiggle, Sine, Random, Quantise, Smooth, Audio Amplitude or Offset Path on the selected properties: masks, shape groups, text animators, effects or the transform. Remove Operator takes it off. |
+| Composition Flowchart | Double-click a recipe to open it in the Recipe Editor. |
 
 ## The Recipe Editor
 
 - The bar picks which of the layer's recipes to edit, adds a node after the selected one, sets the selected node as the output, removes it, and holds Effects to Recipe, Save to Library and New Procedural Layer.
 - Click a node to select it; the preview shows the picture at that node.
-- To connect, click the round port on the right of one node, then a port on the left of another. Nodes that take a second picture (Blend Inputs, Matte From Input, Displace By Input) show a second port. Esc cancels; Shift-click a left port to disconnect it.
+- To connect, click the round port on the right of one node, then a port on the left of another. Nodes that take a second picture (Blend Inputs, Matte From Input, Displace By Input) show a second port; GLSL Shader shows four. Esc cancels; Shift-click a left port to disconnect it.
+- Ports are coloured by socket type. Small squares at the bottom right of a node mark settings driven by a value graph: green for a number, amber for a point, pink for a colour, violet for a path.
 - A left port with no link takes the picture the recipe received, so a plain chain of nodes behaves exactly like the same effects stacked.
 - The output node (marked with a line under it) is what the recipe gives back; without one it is the last node.
 - The library on the right lists the built-in recipes and your own; type to filter, Apply puts one on the selected layer.
@@ -43,12 +48,29 @@ The GLSL Shader node runs a fragment shader on the graphics card. Write a `mainI
 | --- | --- |
 | `iResolution` | The picture size in pixels. |
 | `iTime`, `iTimeDelta`, `iFrame`, `iFrameRate` | The layer time in seconds, one frame's length, the frame number and the frame rate. |
-| `iChannel0`, `iChannel1` | Input 0 and input 1, sampled with `texture(iChannel0, uv)`. |
+| `iChannel0` to `iChannel3` | Inputs 0 to 3, sampled with `texture(iChannel0, uv)`; an input with no link is transparent (input 0 is the picture the recipe received). |
 | `params` | A `vec4` of Parameter 1 to 4 from the node's settings (`params.x` to `params.w`); keyframe them or expose them. |
+| `// @param name default min max` | Up to four comment lines that name Parameter 1 to 4: the code uses `name` directly, and the node's setting gets that name, starting value and slider range. |
 | `color` | A `vec4` of the node's Colour setting. |
 | `iMouse`, `iDate` | Zero and the current date, for shaders that read them. |
 
 The y axis goes up, as most shader examples expect. A mistake in the code is reported with its line number in the Recipe Editor and in `proc.preview`; until it is fixed the node passes its input through. Without a graphics card the node also passes its input through.
+
+## Typed sockets and value nodes
+
+Links between nodes carry pictures. Settings can also be driven by value nodes, which carry a number, a vector (a point), a colour or a path and are worked out every frame. A recipe lists them under `values` and connects them to node settings with `binds`; `proc.bind` puts the same kind of graph on any property of any layer.
+
+| Value node | Gives |
+| --- | --- |
+| Constant, Vector, Colour, Time, Timecode | A fixed number, point or colour, or the time |
+| Math, Sine, Remap, Clamp, Quantise | Arithmetic on numbers |
+| Smooth, Wiggle, Random, Self | The property's own animation smoothed or shaken, a random number, or the value before the graph |
+| Audio | A frequency band or channel level from Convert Audio to Keyframes (which now takes a number of bands) |
+| Table, Table Colour, Table Path | A column of a data item over time, a colour column, or a path through two columns (a line chart) |
+| Mix Colour | Two colours blended by a number |
+| Path, Own Path, Offset Path, Path Point | A path through points, the property's path, a moved path, or one of its points |
+
+A colour cannot drive a number, a path cannot drive a point, and so on: such a graph is refused with the node, the setting and both types named, and nothing changes. Graphs are stored with the property as an expression whose first line records the graph, so they save, copy and go into a saved recipe.
 
 ## Built-in recipes
 
@@ -89,5 +111,8 @@ Save to Library (or `recipe.save`) writes `~/.formvfx/recipes/<name>.fvxrecipe`.
 | `layer.newProcedural` | Procedural Layer. |
 | `proc.nodeKinds`, `proc.graph`, `proc.preview` | Look at nodes and graphs. |
 | `proc.add`, `proc.remove`, `proc.connect`, `proc.disconnect`, `proc.set`, `proc.expose` | Edit a graph; each is one undo step. |
+| `proc.valueKinds`, `proc.bind`, `proc.binding`, `proc.unbind` | Value nodes and operators on any property. |
+| `proc.replaceSource` | Replace Source with Procedural. |
+| `recipe.thumbnail` | A recipe on a small test picture, rendered apart from the project. |
 
-Agents have the same lanes as MCP tools (`recipe_list`, `recipe_describe`, `recipe_apply`, `recipe_build`, `recipe_validate`, `recipe_save`, `proc_graph`, `proc_preview`) and a `recipes` guide topic; the `formvfx-recipes` skill teaches them when to reach for a recipe.
+Agents have the same lanes as MCP tools (`recipe_list`, `recipe_describe`, `recipe_apply`, `recipe_build`, `recipe_validate`, `recipe_save`, `proc_bind`, `proc_graph`, `proc_preview`) and a `recipes` guide topic; the `formvfx-recipes` skill teaches them when to reach for a recipe.

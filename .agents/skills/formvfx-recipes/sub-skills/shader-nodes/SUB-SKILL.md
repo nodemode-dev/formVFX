@@ -27,7 +27,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 | `iTime`, `iTimeDelta`, `iFrame`, `iFrameRate` | Layer time in seconds, one frame's length, frame number, frame rate |
 | `iChannel0` | Input 0 (the layer when unlinked); sample with `texture(iChannel0, uv)` |
 | `iChannel1` | Input 1, when a node is linked into it |
-| `params` | `vec4` of Parameter 1 to 4 (`params.x` to `params.w`), each 0 to 1 on its slider |
+| `iChannel2`, `iChannel3` | Inputs 2 and 3, linked with `input: 2` and `input: 3`; transparent when nothing is linked |
+| `params` | `vec4` of Parameter 1 to 4 (`params.x` to `params.w`), each 0 to 1 on its slider unless an `@param` line names it |
+| `// @param name default min max` | Up to four such comment lines name Parameter 1 to 4 in order: the name becomes a constant in the code and the node's setting name, `default` its starting value, `min` and `max` its slider range |
 | `color` | `vec4` of the node's Colour setting |
 | `iMouse`, `iDate` | Zero, and the current date |
 
@@ -48,10 +50,12 @@ A shader that draws from nothing ignores `iChannel0`; one that changes the layer
 
 In JSON the code is one string: newlines as `\n`, quotes escaped. Keyframing `p1` to `p4` animates the shader through ordinary keyframes; `iTime` animates it by itself.
 
+Named parameters read better than `params.x`. With `// @param rings 8 1 30` as the first line, the code uses `rings` directly, the node shows a Rings setting from 1 to 30 starting at 8, and `params: {"rings": 12}` in the recipe sets it by that name.
+
 ## Compile errors
 
 `recipe_validate` and `recipe_build` compile the code first and report errors with the line number in your code, for example `line 3: Unknown variable: uvv`. After the recipe is on a layer, `proc_preview` returns `shaderError`. While the code does not compile, or when the computer has no usable graphics card, the node passes its input through unchanged, so a broken shader shows as no change rather than as black. Read the error, fix the line, set the code again with `execute proc.set {layer, recipe, node, params: {code}}`, and preview.
 
 ## Porting a pasted shader
 
-Most single-pass shaders written for the common online playground format port by pasting: the same `mainImage` signature and `iResolution`, `iTime`, `iChannel0` names. Check three things: the inputs it samples (only `iChannel0` and `iChannel1` exist, linked into inputs 0 and 1), any extra uniforms it expects (map them to `params` or `color`), and multi-pass buffers (not supported: chain separate shader nodes instead, each reading the previous one through input 0). Respect the shader's licence; tell the person when the source does not allow reuse.
+Most single-pass shaders written for the common online playground format port by pasting: the same `mainImage` signature and `iResolution`, `iTime`, `iChannel0` names. Check three things: the inputs it samples (`iChannel0` to `iChannel3`, linked into inputs 0 to 3), any extra uniforms it expects (map them to `params` or `color`), and multi-pass buffers (not supported: chain separate shader nodes instead, each reading the previous one through input 0). Respect the shader's licence; tell the person when the source does not allow reuse.

@@ -439,6 +439,41 @@ pub fn exponential_scale(e: &mut Engine, _: &Json) -> Res {
     Ok(json!({"added": n}))
 }
 
+fn magnitudes(x: &[f64]) -> Vec<f64> {
+    let n = x.len().max(2).next_power_of_two();
+    let mut re: Vec<f64> = x.iter().copied().chain(std::iter::repeat(0.0)).take(n).collect();
+    let mut im = vec![0.0f64; n];
+    let mut j = 0;
+    for i in 1..n {
+        let mut bit = n >> 1;
+        while j & bit != 0 {
+            j ^= bit;
+            bit >>= 1;
+        }
+        j |= bit;
+        if i < j {
+            re.swap(i, j);
+        }
+    }
+    let mut len = 2;
+    while len <= n {
+        let ang = -2.0 * std::f64::consts::PI / len as f64;
+        for start in (0..n).step_by(len) {
+            for k in 0..len / 2 {
+                let (wr, wi) = ((ang * k as f64).cos(), (ang * k as f64).sin());
+                let (a, b) = (start + k, start + k + len / 2);
+                let (tr, ti) = (re[b] * wr - im[b] * wi, re[b] * wi + im[b] * wr);
+                re[b] = re[a] - tr;
+                im[b] = im[a] - ti;
+                re[a] += tr;
+                im[a] += ti;
+            }
+        }
+        len <<= 1;
+    }
+    (0..n / 2).map(|i| (re[i] * re[i] + im[i] * im[i]).sqrt()).collect()
+}
+
 pub fn audio_to_keyframes(e: &mut Engine, p: &Json) -> Res {
     let cid = e.comp_id(p.get("comp"))?;
     if !crate::render::audio::comp_has_audio(&e.project, cid) {
@@ -465,23 +500,46 @@ pub fn audio_to_keyframes(e: &mut Engine, p: &Json) -> Res {
         chans[1].push((t, r));
         chans[2].push((t, (l + r) / 2.0));
     }
+    let nb = pu(p, "bands").unwrap_or(0).min(32) as usize;
+    let (lo, hi) = (pf(p, "minFrequency").unwrap_or(40.0).max(10.0), pf(p, "maxFrequency").unwrap_or(12_000.0).min(rate as f64 / 2.0 - 1.0));
+    let freqs: Vec<f64> = (0..nb).map(|i| if nb == 1 { (lo * hi).sqrt() } else { lo * (hi / lo).powf(i as f64 / (nb - 1) as f64) }).collect();
+    let gain = pf(p, "bandGain").unwrap_or(400.0);
+    let mut bands: Vec<Vec<(f64, f64)>> = vec![vec![]; nb];
+    if nb > 0 {
+        for f in 0..frames {
+            let s = &buf[f * per * 2..((f + 1) * per * 2).min(buf.len())];
+            let n = (s.len() / 2).max(1);
+            let mono: Vec<f64> = s.chunks_exact(2).enumerate().map(|(j, fr)| (fr[0] as f64 + fr[1] as f64) * 0.5 * (0.5 - 0.5 * (2.0 * std::f64::consts::PI * j as f64 / n as f64).cos())).collect();
+            let spec = magnitudes(&mono);
+            let bin = rate as f64 / (spec.len() * 2) as f64;
+            for (b, fq) in freqs.iter().enumerate() {
+                let lo_e = if b == 0 { lo } else { (freqs[b - 1] * fq).sqrt() };
+                let hi_e = if b + 1 == nb { hi } else { (freqs[b + 1] * fq).sqrt() };
+                let (i0, i1) = ((lo_e / bin).floor() as usize, ((hi_e / bin).ceil() as usize).min(spec.len().saturating_sub(1)));
+                let mag = spec.get(i0..=i1.max(i0)).map(|s| s.iter().copied().fold(0.0, f64::max)).unwrap_or(0.0) * 4.0 / n as f64;
+                bands[b].push((f as f64 / fps, (mag * gain).min(1000.0)));
+            }
+        }
+    }
     super::layer::new_null(e, &json!({"comp": cid, "name": "Audio Amplitude"}))?;
     let lid = *e.state.selected_layers.first().ok_or("no layer")?;
     let spec = crate::effects::find("fx.control.slider").ok_or("no slider control")?;
-    for (i, name) in ["Left Channel", "Right Channel", "Both Channels"].iter().enumerate() {
+    let band_names: Vec<String> = (1..=nb).map(|i| format!("Band {i}")).collect();
+    for (i, name) in ["Left Channel", "Right Channel", "Both Channels"].iter().copied().chain(band_names.iter().map(String::as_str)).enumerate() {
+        let keys = if i < 3 { &chans[i] } else { &bands[i - 3] };
         let mut g = {
             let pj = e.proj();
             let mut ids = pj.ids();
             crate::effects::instance(spec, &mut ids, name, [size.0, size.1])
         };
         if let Some(pr) = g.get_mut("slider") {
-            pr.keys = chans[i].iter().map(|(t, v)| Key::new(*t + wa[0], Value::Num(*v), false)).collect();
+            pr.keys = keys.iter().map(|(t, v)| Key::new(*t + wa[0], Value::Num(*v), false)).collect();
         }
         let l = e.layer_mut(cid, lid)?;
         l.props.sub_mut("effects").ok_or("no effects group")?.children.push(Node::Group(g));
     }
     e.set_label("Convert Audio to Keyframes");
-    Ok(json!({"layer": lid, "frames": frames}))
+    Ok(json!({"layer": lid, "frames": frames, "bands": freqs.iter().enumerate().map(|(i, f)| json!({"name": format!("Band {}", i + 1), "hz": f.round()})).collect::<Vec<_>>()}))
 }
 
 fn parent_inverse(e: &Engine, cid: u64, lid: u64, t: f64) -> Option<crate::geom::Mat3> {

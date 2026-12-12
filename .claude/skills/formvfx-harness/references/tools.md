@@ -2,11 +2,11 @@
 
 Generated from the formvfx engine by `./formvfx agents sync`; do not edit by hand.
 
-The `formvfx` MCP server has 42 tools. `./formvfx mcp` serves them over stdio (it starts the engine when it is not running); the engine also serves them over Streamable HTTP at `http://127.0.0.1:8250/mcp`. The shell equivalents are in the last section.
+The `formvfx` MCP server has 43 tools. `./formvfx mcp` serves them over stdio (it starts the engine when it is not running); the engine also serves them over Streamable HTTP at `http://127.0.0.1:8250/mcp`. The shell equivalents are in the last section.
 
 ## Contents
 
-`status` `list_commands` `describe_command` `execute` `batch` `get_comp` `get_layer` `get_property` `set_property` `set_keyframes` `apply_effect` `recipe_list` `recipe_describe` `recipe_apply` `recipe_build` `recipe_validate` `recipe_save` `proc_graph` `proc_preview` `list_effects` `text_preset` `shapes_from_svg` `planar_track` `object_matte` `render_frame` `contact_sheet` `render` `run_python` `dynamic_link` `project` `import_files` `run_script` `history` `ui` `wait` `guide` `extensions_list` `extension_command` `comfy_status` `comfy_workflows` `comfy_run` `comfy_job`
+`status` `list_commands` `describe_command` `execute` `batch` `get_comp` `get_layer` `get_property` `set_property` `set_keyframes` `apply_effect` `recipe_list` `recipe_describe` `recipe_apply` `recipe_build` `recipe_validate` `recipe_save` `proc_bind` `proc_graph` `proc_preview` `list_effects` `text_preset` `shapes_from_svg` `planar_track` `object_matte` `render_frame` `contact_sheet` `render` `run_python` `dynamic_link` `project` `import_files` `run_script` `history` `ui` `wait` `guide` `extensions_list` `extension_command` `comfy_status` `comfy_workflows` `comfy_run` `comfy_job`
 
 ## status
 
@@ -141,7 +141,7 @@ Applies a recipe to layers in one undo step, with exposed parameters set by name
 
 ## recipe_build
 
-Builds a whole node graph in one call and applies it as one undo step: {name, description?, nodes: [{key, effect (id or name), name?, params?}], links?: [{from: key, to: key, input?: 0|1}], output?: key, exposed?: [{node: key, param, name?}]}. Everything is checked first; if anything is wrong nothing is applied and every problem comes back at once.
+Builds a whole node graph in one call and applies it as one undo step: {name, description?, nodes: [{key, effect (id or name), name?, params?}], links?: [{from: key, to: key, input?: 0|1|2|3}], output?: key, exposed?: [{node: key, param, name?}], values?: [{key, op, ...}], binds?: [{node: key, param, value: value key, component?}]}. values are number, vector, colour and path nodes (execute proc.valueKinds lists them); a bind drives an image node parameter from one each frame. Everything is checked first, socket types included; if anything is wrong nothing is applied and every problem comes back at once.
 
 - `recipe`: object; required
 - `layer`: id or name; Layer id, `#n` (1 = top) or name.
@@ -168,6 +168,19 @@ Saves a layer's recipe (or its whole effect stack, in order) to the recipe libra
 - `description`: string
 - `tags`: array
 - `overwrite`: boolean; default false
+- `comp`: id or name; Composition id or name; omit for the active composition.
+
+## proc_bind
+
+Puts an operator (a small value graph) on any number, point, colour or path property: a mask path or feather, a shape group property, a text animator property, an effect parameter or the transform. One node with operator (wiggle, sine, random, quantise, smooth, audio, table, remap, offsetPath) and params, or a whole graph with values and output. A wrong socket type (a colour into a number) changes nothing and says so.
+
+- `layer`: id or name; required; Layer id, `#n` (1 = top) or name.
+- `prop`: id or name; required; a property path like masks/#1/path or contents/#1/transform/rotation, or a uid
+- `operator`: string (wiggle | sine | random | quantise | smooth | audio | table | remap | offsetPath)
+- `params`: object
+- `values`: array
+- `output`: string
+- `component`: integer
 - `comp`: id or name; Composition id or name; omit for the active composition.
 
 ## proc_graph
@@ -423,7 +436,7 @@ One composition, many sizes. execute layer.anchorToFrame {layers, horizontal: le
 
 ### recipes
 
-Procedural recipes: a graph of nodes saved with chosen parameters exposed. Any effect is a node; Recipe Nodes add Solid Colour (the start for noise, gradients and other drawn pictures, which draw only where their input is opaque), Transparent (a clear start for lightning and similar), Layer Input (another layer by id, no precomp), Blend Inputs, Matte From Input, Displace By Input (each takes a second image on input 1), Transform Image and GLSL Shader (shader-toy style mainImage, iTime, iResolution, iChannel0/1, params.xyzw, color). The cheap path: recipe_list (one line each), recipe_describe for the exposed parameters, recipe_apply {layer, recipe, params} in one call. To make something new, send the whole graph once with recipe_build {layer, recipe: {name, nodes: [{key, effect, params}], links: [{from, to, input}], output, exposed: [{node, param, name}]}}: it checks everything first and applies nothing unless all of it is valid, returning every problem at once (recipe_validate checks without applying). A node's input 0 is the image it changes (the layer when unlinked). Look with proc_preview {layer, node} (that node's output, small) or render_frame. Keep what works with recipe_save {layer, name, description, tags}. A procedural layer: execute layer.newProcedural {recipe}. Node parameters are ordinary effect properties (keyframes, expressions); proc_graph lists them, and execute proc.set / proc.connect / proc.add / proc.expose edit a graph.
+Procedural recipes: a graph of nodes saved with chosen parameters exposed. Any effect is a node; Recipe Nodes add Solid Colour (the start for noise, gradients and other drawn pictures, which draw only where their input is opaque), Transparent (a clear start for lightning and similar), Layer Input (another layer by id, no precomp), Blend Inputs, Matte From Input, Displace By Input (each takes a second image on input 1), Transform Image and GLSL Shader (shader-toy style mainImage, iTime, iResolution, iChannel0 to iChannel3, params.xyzw, color). The cheap path: recipe_list (one line each), recipe_describe for the exposed parameters, recipe_apply {layer, recipe, params} in one call. To make something new, send the whole graph once with recipe_build {layer, recipe: {name, nodes: [{key, effect, params}], links: [{from, to, input}], output, exposed: [{node, param, name}]}}: it checks everything first and applies nothing unless all of it is valid, returning every problem at once (recipe_validate checks without applying). A node's input 0 is the image it changes (the layer when unlinked). Look with proc_preview {layer, node} (that node's output, small) or render_frame. Keep what works with recipe_save {layer, name, description, tags}. A procedural layer: execute layer.newProcedural {recipe}. Node parameters are ordinary effect properties (keyframes, expressions); proc_graph lists them, and execute proc.set / proc.connect / proc.add / proc.expose edit a graph. Sockets are typed: image (links), number, vector, colour and path (value nodes). Put value nodes in the recipe's values ({key, op}: const, vector, colour, time, timecode, math {fn}, sine, remap, clamp, quantise, smooth, wiggle, random, self, audio {band or channel}, table, tableColour, tablePath {item, x, y}, mixColour, path, selfPath, offsetPath, pathPoint) and drive node parameters with binds [{node, param, value}]; a colour into a number comes back as an error. A GLSL Shader names its four parameters with lines like // @param speed 1 0 4, and inputs 2 and 3 are iChannel2 and iChannel3. Operators work on any property, not only recipes: proc_bind {layer, prop: masks/#1/path, operator: offsetPath, params: {by: [20, 0]}}. Audio: execute keys.audioToKeyframes {bands: 8} first, then an audio value node reads Band n. Tables: data.import a CSV, then table, tableColour and tablePath nodes read it by item and column. execute proc.replaceSource {layer, recipe} makes an existing layer procedural; recipe.thumbnail shows a recipe on a test picture.
 
 ### comfy
 

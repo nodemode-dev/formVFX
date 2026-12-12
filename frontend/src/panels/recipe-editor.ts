@@ -16,7 +16,11 @@ interface GraphNode {
   effect: string;
   enabled: boolean;
   takesSecondInput: boolean;
+  inputs?: number;
+  bound?: Array<{ param: string; name: string; type: string }>;
 }
+
+const portY = (inputs: number, k: number): number => (inputs > 2 ? 0.2 + 0.2 * k : k === 1 ? 0.75 : 0.3);
 
 interface Graph {
   uid: number;
@@ -240,19 +244,19 @@ export class RecipeEditorPanel implements Panel {
     patchList(this.nodesEl, placed, {
       key: (p) => String(p.node.uid),
       create: (p) => {
-        const n = el(`<div class="fx-rcp-node"><span class="fx-rcp-port fx-rcp-in0" title="Image in"></span><span class="fx-rcp-port fx-rcp-in1" title="Second image in"></span><span class="fx-rcp-nname"></span><span class="fx-rcp-nfx"></span><span class="fx-rcp-port fx-rcp-out" title="Image out: click, then click an input"></span></div>`);
+        const n = el(`<div class="fx-rcp-node"><span class="fx-rcp-port fx-rcp-in" data-input="0" data-type="image" title="Image in"></span><span class="fx-rcp-port fx-rcp-in" data-input="1" data-type="image" title="Second image in (iChannel1)"></span><span class="fx-rcp-port fx-rcp-in" data-input="2" data-type="image" title="Image in (iChannel2)"></span><span class="fx-rcp-port fx-rcp-in" data-input="3" data-type="image" title="Image in (iChannel3)"></span><span class="fx-rcp-nname"></span><span class="fx-rcp-nfx"></span><span class="fx-rcp-binds"></span><span class="fx-rcp-port fx-rcp-out" data-type="image" title="Image out: click, then click an input"></span></div>`);
         n.addEventListener('click', (e) => {
           const t = e.target as HTMLElement;
           const uid = p.node.uid;
+          const input = t.classList.contains('fx-rcp-in') ? Number(t.dataset.input ?? '0') : -1;
           if (t.classList.contains('fx-rcp-out')) {
             this.wiring = this.wiring === uid ? null : uid;
-          } else if ((t.classList.contains('fx-rcp-in0') || t.classList.contains('fx-rcp-in1')) && this.wiring !== null) {
-            const input = t.classList.contains('fx-rcp-in1') ? 1 : 0;
+          } else if (input >= 0 && this.wiring !== null) {
             const from = this.wiring;
             this.wiring = null;
             void this.edit('proc.connect', { from, to: uid, input });
-          } else if ((t.classList.contains('fx-rcp-in0') || t.classList.contains('fx-rcp-in1')) && e.shiftKey) {
-            void this.edit('proc.disconnect', { to: uid, input: t.classList.contains('fx-rcp-in1') ? 1 : 0 });
+          } else if (input >= 0 && e.shiftKey) {
+            void this.edit('proc.disconnect', { to: uid, input });
           } else {
             this.selected = uid;
             void this.refreshPreview();
@@ -265,7 +269,26 @@ export class RecipeEditorPanel implements Panel {
         n.style.transform = `translate(${p.x}px, ${p.y}px)`;
         setText(q(n, '.fx-rcp-nname'), p.node.name);
         setText(q(n, '.fx-rcp-nfx'), p.node.effect);
-        setHidden(q(n, '.fx-rcp-in1'), !p.node.takesSecondInput);
+        const inputs = p.node.inputs ?? (p.node.takesSecondInput ? 2 : 1);
+        for (const port of Array.from(n.querySelectorAll<HTMLElement>('.fx-rcp-in'))) {
+          const k = Number(port.dataset.input ?? '0');
+          setHidden(port, k >= inputs);
+          const top = `calc(${Math.round(portY(inputs, k) * 100)}% - 5px)`;
+          if (port.style.top !== top) port.style.top = top;
+        }
+        const bound = p.node.bound ?? [];
+        const binds = q(n, '.fx-rcp-binds');
+        const sig = bound.map((b) => `${b.param}:${b.type}`).join(',');
+        if (binds.dataset.sig !== sig) {
+          binds.dataset.sig = sig;
+          binds.replaceChildren(...bound.map((b) => {
+            const s = el('<span class="fx-rcp-sock"></span>');
+            s.dataset.type = b.type;
+            s.title = `${b.name}: driven by a ${b.type} value graph`;
+            return s;
+          }));
+        }
+        setHidden(binds, bound.length === 0);
         setClass(n, 'is-selected', p.node.uid === this.selected);
         setClass(n, 'is-output', !!g && p.node.uid === (g.output || g.nodes[g.nodes.length - 1]?.uid));
         setClass(n, 'is-off', !p.node.enabled);
@@ -292,7 +315,7 @@ export class RecipeEditorPanel implements Panel {
       const x1 = a.x + NODE_W;
       const y1 = a.y + NODE_H / 2;
       const x2 = b.x;
-      const y2 = b.y + (l.input === 1 ? NODE_H * 0.75 : NODE_H * 0.3);
+      const y2 = b.y + NODE_H * portY(b.node.inputs ?? (b.node.takesSecondInput ? 2 : 1), l.input);
       const d = `M${x1},${y1} C${x1 + 60},${y1} ${x2 - 60},${y2} ${x2},${y2}`;
       if (path.getAttribute('d') !== d) path.setAttribute('d', d);
     }

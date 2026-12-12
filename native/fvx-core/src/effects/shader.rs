@@ -9,7 +9,7 @@ use wgpu::naga;
 
 pub const DEFAULT: &str = "void mainImage(out vec4 fragColor, in vec2 fragCoord) {\n  vec2 uv = fragCoord / iResolution.xy;\n  vec3 c = 0.5 + 0.5 * cos(iTime + uv.xyx + vec3(0.0, 2.0, 4.0));\n  fragColor = vec4(c * color.rgb, 1.0);\n}\n";
 
-const PRELUDE: &str = "#version 450\nlayout(set = 0, binding = 0) uniform FvxUniforms { vec4 fvx_res; vec4 iMouse; vec4 iDate; vec4 params; vec4 color; vec4 fvx_time; };\n#define iResolution (fvx_res.xyz)\n#define iTime (fvx_time.x)\n#define iTimeDelta (fvx_time.y)\n#define iFrame (int(fvx_time.z))\n#define iFrameRate (fvx_time.w)\nlayout(set = 0, binding = 1) uniform texture2D fvx_c0;\nlayout(set = 0, binding = 2) uniform texture2D fvx_c1;\nlayout(set = 0, binding = 3) uniform sampler fvx_s;\n#define iChannel0 sampler2D(fvx_c0, fvx_s)\n#define iChannel1 sampler2D(fvx_c1, fvx_s)\nlayout(location = 0) out vec4 fvx_out;\n";
+const PRELUDE: &str = "#version 450\nlayout(set = 0, binding = 0) uniform FvxUniforms { vec4 fvx_res; vec4 iMouse; vec4 iDate; vec4 params; vec4 color; vec4 fvx_time; };\n#define iResolution (fvx_res.xyz)\n#define iTime (fvx_time.x)\n#define iTimeDelta (fvx_time.y)\n#define iFrame (int(fvx_time.z))\n#define iFrameRate (fvx_time.w)\nlayout(set = 0, binding = 1) uniform texture2D fvx_c0;\nlayout(set = 0, binding = 2) uniform texture2D fvx_c1;\nlayout(set = 0, binding = 3) uniform sampler fvx_s;\n#define iChannel0 sampler2D(fvx_c0, fvx_s)\n#define iChannel1 sampler2D(fvx_c1, fvx_s)\nlayout(set = 0, binding = 4) uniform texture2D fvx_c2;\nlayout(set = 0, binding = 5) uniform texture2D fvx_c3;\n#define iChannel2 sampler2D(fvx_c2, fvx_s)\n#define iChannel3 sampler2D(fvx_c3, fvx_s)\nlayout(location = 0) out vec4 fvx_out;\n";
 
 const MAIN: &str = "\nvoid main() {\n  vec4 c = vec4(0.0);\n  mainImage(c, vec2(gl_FragCoord.x, fvx_res.y - gl_FragCoord.y));\n  fvx_out = c;\n}\n";
 
@@ -50,6 +50,8 @@ fn ctx() -> Result<&'static Ctx, String> {
                 tex(1),
                 tex(2),
                 wgpu::BindGroupLayoutEntry { binding: 3, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+                tex(4),
+                tex(5),
             ],
         });
         let pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("fvx-shader"), bind_group_layouts: &[Some(&layout)], immediate_size: 0 });
@@ -79,13 +81,45 @@ fn pollster<F: std::future::Future>(f: F) -> F::Output {
     }
 }
 
+pub struct ShaderParam {
+    pub name: String,
+    pub default: f64,
+    pub min: f64,
+    pub max: f64,
+}
+
+pub fn params_of(code: &str) -> Vec<ShaderParam> {
+    let mut out: Vec<ShaderParam> = vec![];
+    for line in code.lines() {
+        let Some(rest) = line.trim().strip_prefix("//").map(str::trim).and_then(|r| r.strip_prefix("@param")) else { continue };
+        let mut it = rest.split_whitespace();
+        let Some(name) = it.next().filter(|n| n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !n.starts_with(|c: char| c.is_ascii_digit())) else { continue };
+        if out.len() == 4 || out.iter().any(|p| p.name == name) {
+            continue;
+        }
+        let nums: Vec<f64> = it.filter_map(|s| s.parse().ok()).collect();
+        let default = nums.first().copied().unwrap_or(0.5);
+        let (min, max) = match (nums.get(1), nums.get(2)) {
+            (Some(a), Some(b)) => (*a, *b),
+            _ => (0.0, if default > 1.0 { default * 2.0 } else { 1.0 }),
+        };
+        out.push(ShaderParam { name: name.to_string(), default, min, max });
+    }
+    out
+}
+
+fn defines(code: &str) -> String {
+    let lanes = ["x", "y", "z", "w"];
+    params_of(code).iter().enumerate().map(|(i, p)| format!("#define {} (params.{})\n", p.name, lanes[i])).collect()
+}
+
 pub fn source(code: &str) -> String {
-    format!("{PRELUDE}{code}{MAIN}")
+    format!("{PRELUDE}{}{code}{MAIN}", defines(code))
 }
 
 pub fn check(code: &str) -> Result<(), String> {
     let src = source(code);
-    let skip = PRELUDE.lines().count();
+    let skip = PRELUDE.lines().count() + defines(code).lines().count();
     let module = naga::front::glsl::Frontend::default().parse(&naga::front::glsl::Options::from(naga::ShaderStage::Fragment), &src).map_err(|errs| {
         errs.errors
             .iter()
@@ -162,18 +196,22 @@ fn upload(c: &Ctx, img: Option<&Img>, w: usize, h: usize) -> wgpu::Texture {
     tex
 }
 
-pub fn run(code: &str, uniforms: [f32; 24], input: &Img, second: Option<&Img>) -> Result<Img, String> {
+pub fn run(code: &str, uniforms: [f32; 24], input: &Img, more: [Option<&Img>; 3]) -> Result<Img, String> {
     let p = pipe(code)?;
     let c = ctx()?;
     let (w, h) = (input.w.max(1), input.h.max(1));
     let t0 = upload(c, Some(input), w, h);
-    let t1 = upload(c, second, w, h);
+    let t1 = upload(c, more[0], w, h);
+    let t2 = upload(c, more[1], w, h);
+    let t3 = upload(c, more[2], w, h);
     let target = c.device.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: w as u32, height: h as u32, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8Unorm, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC, view_formats: &[] });
     let ubuf = c.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: 96, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let ub: Vec<u8> = uniforms.iter().flat_map(|f| f.to_le_bytes()).collect();
     c.queue.write_buffer(&ubuf, 0, &ub);
     let v0 = t0.create_view(&Default::default());
     let v1 = t1.create_view(&Default::default());
+    let v2 = t2.create_view(&Default::default());
+    let v3 = t3.create_view(&Default::default());
     let bind = c.device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: None,
         layout: &c.layout,
@@ -182,6 +220,8 @@ pub fn run(code: &str, uniforms: [f32; 24], input: &Img, second: Option<&Img>) -
             wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&v0) },
             wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&v1) },
             wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&c.sampler) },
+            wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&v2) },
+            wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(&v3) },
         ],
     });
     let row = (w * 4).div_ceil(256) * 256;
@@ -245,8 +285,8 @@ fn render(c: &FxCtx, img: &mut Img) {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
     let day = (now % 86400.0) as f32;
     let u: [f32; 24] = [img.w as f32, img.h as f32, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 2026.0, 0.0, 1.0, day, c.f("p1") as f32, c.f("p2") as f32, c.f("p3") as f32, c.f("p4") as f32, col[0], col[1], col[2], col[3], t, 1.0 / fps, (t * fps).floor(), fps];
-    let second = super::recipe::second();
-    match run(&code, u, img, second.as_ref()) {
+    let more = super::recipe::inputs();
+    match run(&code, u, img, [more[0].as_ref(), more[1].as_ref(), more[2].as_ref()]) {
         Ok(out) => {
             *img = out;
             *last_error().lock() = None;

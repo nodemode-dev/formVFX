@@ -56,7 +56,13 @@ fn graph_json(g: &Group, e: &Engine, cid: u64, lid: u64) -> Json {
                 }
                 _ => Json::Null,
             };
-            json!({"uid": n.uid, "name": n.name, "effect": effect, "enabled": n.enabled, "takesSecondInput": recipe::takes_second(effect), "params": params})
+            let mut bound = vec![];
+            n.for_each_prop(&mut |p| {
+                if p.expr.as_ref().is_some_and(|x| x.enabled && x.text.starts_with(effects::numgraph::MARK)) {
+                    bound.push(json!({"param": p.id, "name": p.name, "type": effects::numgraph::socket_of(&p.value).map(|(t, _)| t.name()).unwrap_or("number")}));
+                }
+            });
+            json!({"uid": n.uid, "name": n.name, "effect": effect, "enabled": n.enabled, "takesSecondInput": recipe::takes_second(effect), "inputs": recipe::max_input(effect) + 1, "bound": bound, "params": params})
         })
         .collect();
     json!({"uid": g.uid, "name": name, "description": description, "nodes": nodes, "links": links, "output": output, "exposed": exposed})
@@ -72,7 +78,8 @@ pub fn node_kinds(_: &mut Engine, p: &Json) -> Res {
         .filter(|s| q.is_empty() || s.name.to_ascii_lowercase().contains(&q) || s.id.to_ascii_lowercase().contains(&q))
         .map(|s| json!({"id": s.id, "name": s.name, "category": s.category, "takesSecondInput": recipe::takes_second(s.id), "params": s.params.iter().filter(|x| !matches!(x.ui, crate::model::prop::Ui::Hidden) && !matches!(x.init, effects::Init::Group)).map(|x| x.id).collect::<Vec<_>>()}))
         .collect();
-    Ok(json!({"count": rows.len(), "nodes": rows, "note": "Any effect is a node. Recipe Nodes (Transparent, Blend Inputs, Matte From Input, Displace By Input, Transform Image, GLSL Shader) exist for graphs; input 1 of Blend, Matte, Displace and GLSL Shader takes a second image."}))
+    let values: Vec<Json> = effects::numgraph::kinds_json().as_array().cloned().unwrap_or_default().into_iter().filter(|v| q.is_empty() || v["op"].as_str().is_some_and(|o| o.to_ascii_lowercase().contains(&q))).collect();
+    Ok(json!({"count": rows.len(), "nodes": rows, "values": values, "note": "Any effect is an image node. Recipe Nodes (Transparent, Blend Inputs, Matte From Input, Displace By Input, Transform Image, GLSL Shader) exist for graphs; input 1 of Blend, Matte, Displace and GLSL Shader takes a second image, inputs 2 and 3 a shader's iChannel2 and iChannel3. `values` are number, vector, colour and path nodes: put them in a recipe's `values` and drive image node parameters with `binds`, or put them on any property with proc.bind."}))
 }
 
 pub fn graph(e: &mut Engine, p: &Json) -> Res {
@@ -126,6 +133,12 @@ pub fn add(e: &mut Engine, p: &Json) -> Res {
 
 fn set_params(node: &mut Group, vals: &serde_json::Map<String, Json>) -> Result<(), String> {
     let name = node.name.clone();
+    if let Some(code) = vals.get("code") {
+        let p = find_prop(node, "code").ok_or_else(|| format!("{name} has no parameter `code`"))?;
+        p.value = recipe::coerce(&p.value, &p.ui, code).map_err(|m| format!("`code` needs {m}"))?;
+        let keep: Vec<&str> = vals.keys().map(String::as_str).collect();
+        recipe::name_shader_params(node, &keep);
+    }
     for (k, v) in vals {
         let p = find_prop(node, k).ok_or_else(|| format!("{name} has no parameter `{k}`"))?;
         p.value = recipe::coerce(&p.value, &p.ui, v).map_err(|m| format!("`{k}` needs {m}"))?;
@@ -203,8 +216,8 @@ pub fn connect(e: &mut Engine, p: &Json) -> Res {
         GroupKind::Effect { effect } => Some(effect.clone()),
         _ => None,
     });
-    if input > 1 || (input == 1 && !effect.as_deref().is_some_and(recipe::takes_second)) {
-        return Err("input 0 is the image a node changes; input 1 is the second image, taken only by Blend Inputs, Matte From Input, Displace By Input and GLSL Shader".into());
+    if input as u64 > effect.as_deref().map(recipe::max_input).unwrap_or(0) {
+        return Err("input 0 is the image a node changes; input 1 is the second image, taken only by Blend Inputs, Matte From Input, Displace By Input and GLSL Shader; inputs 2 and 3 are a GLSL Shader's iChannel2 and iChannel3".into());
     }
     let GroupKind::Recipe { links, .. } = &mut g.kind else { return Err("not a recipe".into()) };
     if f == t || reaches(links, t, f) {
@@ -326,6 +339,25 @@ pub fn preview(e: &mut Engine, p: &Json) -> Res {
     Ok(json!({"width": w, "height": h, "png": crate::engine::lottie::b64(&out), "shaderError": shader}))
 }
 
+pub fn thumbnail(_: &mut Engine, p: &Json) -> Res {
+    let r = resolve(p)?;
+    let (w, h) = (pu(p, "width").unwrap_or(192).clamp(16, 1024), pu(p, "height").unwrap_or(108).clamp(16, 1024));
+    let mut s = Engine::new();
+    let comp = s.execute("comp.new", json!({"name": "Thumbnail", "width": w, "height": h, "duration": 2, "frameRate": 24}))?;
+    let cid = comp["comp"].as_u64().ok_or("no composition")?;
+    s.execute("layer.newSolid", json!({"comp": cid, "name": "Grey", "color": [0.32, 0.34, 0.4]}))?;
+    s.execute("layer.newText", json!({"comp": cid, "text": "Aa", "size": (h as f64 * 0.5).round(), "fill": "#ffffff"}))?;
+    let tgt = s.execute("layer.newAdjustment", json!({"comp": cid, "name": "Recipe"}))?;
+    let lid = tgt["layer"].as_u64().ok_or("no layer")?;
+    apply_to(&mut s, &json!({"layer": lid, "comp": cid}), &r, "Thumbnail")?;
+    let job = crate::engine::state::FrameJob::from_params(&s, &json!({"comp": cid, "time": pf(p, "time").unwrap_or(1.0), "display": false, "cache": false}))?;
+    let (fw, fh, px) = job.run();
+    use image::ImageEncoder;
+    let mut out = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut out).write_image(&px, fw, fh, image::ExtendedColorType::Rgba8).map_err(|x| x.to_string())?;
+    Ok(json!({"name": r["name"], "width": fw, "height": fh, "png": crate::engine::lottie::b64(&out)}))
+}
+
 pub fn list(e: &mut Engine, p: &Json) -> Res {
     let q = ps(p, "search").unwrap_or("").to_ascii_lowercase();
     let tag = ps(p, "tag").unwrap_or("").to_ascii_lowercase();
@@ -387,6 +419,11 @@ fn apply_to(e: &mut Engine, p: &Json, r: &Json, label: &str) -> Res {
     if !probs.is_empty() {
         return Err(probs.join("; "));
     }
+    let mut r = r.clone();
+    if let Some(vs) = r.get_mut("values").and_then(Json::as_array_mut) {
+        effects::numgraph::resolve_tables(vs, &e.project.data).map_err(|m| format!("nothing was applied: {m}"))?;
+    }
+    let r = &r;
     let (cid, ids) = e.layers_param(p)?;
     if ids.is_empty() {
         return Err("select a layer, or pass `layer` or `layers`".into());
@@ -467,6 +504,37 @@ pub fn new_layer(e: &mut Engine, p: &Json) -> Res {
     let applied = apply_to(e, &q, &rec, "New Procedural Layer")?;
     e.set_label("New Procedural Layer");
     Ok(json!({"layer": lid, "applied": applied["applied"]}))
+}
+
+pub fn replace_source(e: &mut Engine, p: &Json) -> Res {
+    let (cid, lid) = e.layer_param(p)?;
+    let mut rec = match p.get("recipe") {
+        Some(_) => resolve(p)?,
+        None => json!({"schema": recipe::SCHEMA, "name": "Procedural", "nodes": [], "links": []}),
+    };
+    let nodes = rec["nodes"].as_array().cloned().unwrap_or_default();
+    let fed: std::collections::HashSet<String> = rec["links"].as_array().map(|ls| ls.iter().filter(|l| l.get("input").and_then(Json::as_u64).unwrap_or(0) == 0).filter_map(|l| l["to"].as_str().map(str::to_string)).collect()).unwrap_or_default();
+    let explicit = rec.get("links").is_some_and(|l| l.as_array().is_some_and(|a| !a.is_empty()));
+    let head: Vec<String> = if explicit { nodes.iter().filter_map(|n| n["key"].as_str()).filter(|k| !fed.contains(*k)).map(str::to_string).collect() } else { nodes.first().and_then(|n| n["key"].as_str()).map(|k| vec![k.to_string()]).unwrap_or_default() };
+    let mut nn = vec![json!({"key": "source_off", "effect": "fx.recipe.clear", "name": "Source Off"})];
+    nn.extend(nodes.iter().cloned());
+    let mut links: Vec<Json> = if explicit { rec["links"].as_array().cloned().unwrap_or_default() } else { nodes.windows(2).map(|w| json!({"from": w[0]["key"], "to": w[1]["key"]})).collect() };
+    for h in &head {
+        links.push(json!({"from": "source_off", "to": h}));
+    }
+    if rec.get("output").is_none() {
+        rec["output"] = nodes.last().map(|n| n["key"].clone()).unwrap_or(json!("source_off"));
+    }
+    rec["nodes"] = json!(nn);
+    rec["links"] = json!(links);
+    let mut q = p.clone();
+    q["layer"] = json!(lid);
+    q["comp"] = json!(cid);
+    q["first"] = json!(true);
+    q["replaceEffects"] = json!(pb(p, "replaceEffects").unwrap_or(false));
+    let applied = apply_to(e, &q, &rec, "Replace Source with Procedural")?;
+    e.set_label("Replace Source with Procedural");
+    Ok(json!({"layer": lid, "applied": applied["applied"], "note": "the layer's own picture is now ignored: its first recipe starts from transparent; remove that recipe to get the source back"}))
 }
 
 pub fn save(e: &mut Engine, p: &Json) -> Res {
@@ -624,4 +692,113 @@ pub fn diff(_: &mut Engine, p: &Json) -> Res {
         out.push(json!({"change": "exposed", "from": a["exposed"], "to": b["exposed"]}));
     }
     Ok(json!({"same": out.is_empty(), "changes": out}))
+}
+
+pub const OPERATORS: &[&str] = &["wiggle", "sine", "random", "quantise", "smooth", "audio", "table", "remap", "offsetPath"];
+
+fn operator_graph(op: &str, p: &Json) -> Result<(Vec<Json>, String), String> {
+    let mut a = p.get("params").and_then(Json::as_object).cloned().unwrap_or_default();
+    let mut node = |kind: &str| {
+        a.insert("key".into(), json!("op"));
+        a.insert("op".into(), json!(kind));
+        Json::Object(a.clone())
+    };
+    Ok(match op {
+        "wiggle" | "random" | "smooth" | "audio" | "table" => (vec![node(op)], "op".into()),
+        "sine" => {
+            let s = node("sine");
+            let mut out = vec![json!({"key": "self", "op": "self"}), s];
+            out.push(json!({"key": "sum", "op": "math", "fn": "add", "a": "self", "b": "op"}));
+            (out, "sum".into())
+        }
+        "quantise" | "remap" => {
+            let mut n = node(op);
+            n["in"] = json!("self");
+            (vec![json!({"key": "self", "op": "self"}), n], "op".into())
+        }
+        "offsetPath" => {
+            let mut n = node("offsetPath");
+            n["in"] = json!("own");
+            if let Some(by) = p.get("params").and_then(|x| x.get("by")).filter(|b| b.is_array()) {
+                n["by"] = by.clone();
+            }
+            (vec![json!({"key": "own", "op": "selfPath"}), n], "op".into())
+        }
+        o => return Err(format!("`{o}` is not an operator ({})", OPERATORS.join(", "))),
+    })
+}
+
+fn targets(e: &Engine, p: &Json) -> Result<Vec<(u64, u64, u64)>, String> {
+    if p.get("prop").is_some() || p.get("path").is_some() {
+        return Ok(vec![super::prop::locate(e, p)?]);
+    }
+    let cid = e.comp_id(p.get("comp"))?;
+    let sel: Vec<(u64, u64, u64)> = e.state.selected_props.iter().filter(|(l, u)| e.layer_ref(cid, *l).ok().and_then(|x| x.props.find(*u)).is_some()).map(|(l, u)| (cid, *l, *u)).collect();
+    if sel.is_empty() {
+        return Err("pass `prop` (a path like masks/Mask 1/path or a uid), or select properties in the timeline".into());
+    }
+    Ok(sel)
+}
+
+pub fn bind(e: &mut Engine, p: &Json) -> Res {
+    let all = targets(e, p)?;
+    if all.len() > 1 {
+        let mut rows = vec![];
+        for (cid, lid, uid) in all {
+            let mut q = p.clone();
+            q["comp"] = json!(cid);
+            q["layer"] = json!(lid);
+            q["prop"] = json!(uid);
+            rows.push(bind(e, &q)?);
+        }
+        return Ok(json!({"bound": rows}));
+    }
+    let (cid, lid, uid) = all[0];
+    let (mut values, out) = match ps(p, "operator") {
+        Some(op) => operator_graph(op, p)?,
+        None => (
+            p.get("values").and_then(Json::as_array).cloned().ok_or("pass `values` (value nodes) and `output`, or `operator`")?,
+            ps(p, "output").ok_or("pass `output`: the value node that drives the property")?.to_string(),
+        ),
+    };
+    effects::numgraph::resolve_tables(&mut values, &e.project.data).map_err(|m| format!("nothing was changed: {m}"))?;
+    let component = pu(p, "component").map(|c| c as usize);
+    let l = e.layer_mut(cid, lid)?;
+    let pr = l.props.find_mut(uid).ok_or("that is a group, not a property")?;
+    let text = effects::numgraph::expression(&values, &out, &pr.value, component).map_err(|m| format!("nothing was changed: {m}"))?;
+    pr.expr = Some(crate::model::prop::Expr { text, enabled: true });
+    let name = pr.name.clone();
+    e.set_label(format!("Add Operator to {name}"));
+    let t = e.time_of(cid);
+    let comp = e.project.comp(cid).ok_or("no comp")?;
+    let l = comp.layer(lid).ok_or("no layer")?;
+    let ev = crate::eval::Eval::new(&e.project, cid, comp, t);
+    let pr = l.props.find(uid).ok_or("no property")?;
+    let error = crate::expr::check(&ev, l, pr);
+    Ok(json!({"layer": lid, "prop": uid, "path": l.props.path_of(uid), "output": out, "value": ev.value(l, pr).to_json(), "error": error}))
+}
+
+pub fn binding(e: &mut Engine, p: &Json) -> Res {
+    let (cid, lid, uid) = super::prop::locate(e, p)?;
+    let pr = super::prop::prop_of(e, cid, lid, uid)?;
+    let g = pr.expr.as_ref().and_then(|x| effects::numgraph::read_mark(&x.text));
+    Ok(json!({"prop": uid, "bound": g.is_some(), "graph": g, "type": effects::numgraph::socket_of(&pr.value).map(|(t, _)| t.name())}))
+}
+
+pub fn unbind(e: &mut Engine, p: &Json) -> Res {
+    let mut n = 0;
+    for (cid, lid, uid) in targets(e, p)? {
+        let l = e.layer_mut(cid, lid)?;
+        let pr = l.props.find_mut(uid).ok_or("that is a group, not a property")?;
+        if pr.expr.as_ref().is_some_and(|x| x.text.starts_with(effects::numgraph::MARK)) {
+            pr.expr = None;
+            n += 1;
+        }
+    }
+    e.set_label("Remove Operator");
+    Ok(json!({"removed": n}))
+}
+
+pub fn value_kinds(_: &mut Engine, _: &Json) -> Res {
+    Ok(json!({"sockets": ["image", "number", "vector", "colour", "path"], "values": effects::numgraph::kinds_json(), "operators": OPERATORS}))
 }
