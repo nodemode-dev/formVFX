@@ -130,6 +130,19 @@ fn src_index(c: &FxCtx, a: &Aux, x: usize, y: usize) -> Option<usize> {
     (sx >= 0.0 && sy >= 0.0 && (sx as usize) < a.w && (sy as usize) < a.h).then(|| sy as usize * a.w + sx as usize)
 }
 
+pub const MOTION: &[&str] = &["motion", "Motion", "vel", "velocity", "Vector", "forward"];
+
+pub fn motion_planes(c: &FxCtx, w: usize, h: usize) -> Option<(Vec<f32>, Vec<f32>)> {
+    let a = c.host?.aux()?;
+    let pick = |comp: &str, alt: &str| MOTION.iter().find_map(|m| a.plane(&format!("{m}.{comp}")).or_else(|| a.plane(&format!("{m}.{alt}"))));
+    let (x, y) = (pick("X", "R")?, pick("Y", "G")?);
+    let sx = w as f32 / a.w.max(1) as f32;
+    let sy = h as f32 / a.h.max(1) as f32;
+    let mx = sampled(c, &a, x, w, h, 0.0).into_iter().map(|v| v * sx).collect();
+    let my = sampled(c, &a, y, w, h, 0.0).into_iter().map(|v| v * sy).collect();
+    Some((mx, my))
+}
+
 fn sampled(c: &FxCtx, a: &Aux, plane: &[f32], w: usize, h: usize, missing: f32) -> Vec<f32> {
     let mut out = vec![missing; w * h];
     out.par_chunks_mut(w).enumerate().for_each(|(y, row)| {

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.74.0
+
+### Added
+
+- FBX import, through FormShot's model reader: meshes, node transforms, materials and base colour textures.
+- Mesh recipes (Layer > Mesh Recipe, `mesh.setGraph`): Catmull-Clark or bilinear subdivision, transform, copies on points or a grid, added primitives or models, texture coordinates projected from the camera, and smooth normals, on any model or primitive layer. Recipes carry them.
+- Render passes (Composition > Save Frame As > Render Passes, `render.aov`): float EXR with depth, normals, motion, object ID and coverage, and Cryptomatte by layer name, for one frame or a range. Layer > Show Pass (`layer.aov`) and `comp.aovList` read them back; Vector Blur uses a motion pass when the footage has one.
+- Live Link `frame.exr` with a `pass` list.
+
+### Changed
+
+- The engine now builds FormShot's `fsh-io` and `fsh-scene` from a pinned revision of its repository, fetched with the system git.
+
+See `docs/THREE_D.md`.
+
 ## 0.73.0
 
 ### Added

@@ -78,6 +78,16 @@ async def frame(project: str | None = None, comp: str | None = None, time: float
     return Response(png, media_type="image/png", headers={"cache-control": "no-store", "x-width": str(w), "x-height": str(h)})
 
 
+@router.get("/frame.exr")
+async def frame_exr(project: str | None = None, comp: str | None = None, time: float = 0.0, scale: float = Query(1.0, gt=0, le=4), passes: str | None = Query(None, alias="pass"), projectId: str | None = None, compName: str | None = None, link_path: str | None = Query(None, alias="link")) -> Response:
+    wanted = [p.strip() for p in passes.split(",") if p.strip()] if passes else None
+    try:
+        data = await link.frame_exr(project, comp, time, wanted, scale, projectId or None, compName or None, link_path)
+    except RpcError as exc:
+        raise _fail(exc) from None
+    return Response(data, media_type="image/x-exr", headers={"cache-control": "no-store"})
+
+
 @router.get("/audio")
 async def audio(project: str | None = None, comp: str | None = None, start: float = 0.0, seconds: float = Query(2.0, gt=0, le=600), rate: int = 48000, projectId: str | None = None, compName: str | None = None, link_path: str | None = Query(None, alias="link"), variant: str | None = None) -> Response:
     try:

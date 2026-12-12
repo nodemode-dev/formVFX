@@ -243,6 +243,32 @@ async def frame(project: str | None, comp: Any, time: float, max_side: int, tran
     return w, h, png
 
 
+async def frame_exr(project: str | None, comp: Any, time: float, passes: list[str] | None, scale: float, uid: str | None = None, comp_name: str | None = None, hint: str | None = None) -> bytes:
+    import tempfile
+
+    fd, tmp = tempfile.mkstemp(suffix=".exr", prefix="fvxlink_")
+    os.close(fd)
+    try:
+        call, _, _path, _how = await _engine(project, uid, hint)
+        params = {"time": time, "scale": scale, "output": tmp, **(await _comp_params(call, comp, comp_name))}
+        if passes:
+            params["aovs"] = passes
+        await call(lambda e: e.execute("render.aov", json.dumps(params)))
+        _note("frame", project, comp, "ok", "exr")
+        return Path(tmp).read_bytes()
+    except ValueError as exc:
+        _note("frame", project, comp, "error", str(exc))
+        raise RpcError(str(exc)) from None
+    except RpcError as exc:
+        _note("frame", project, comp, "error", str(exc))
+        raise
+    finally:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+
+
 async def audio(project: str | None, comp: Any, start: float, seconds: float, rate: int, uid: str | None = None, comp_name: str | None = None, hint: str | None = None) -> bytes:
     try:
         call, _, _path, _how = await _engine(project, uid, hint)

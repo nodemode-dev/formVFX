@@ -460,6 +460,10 @@ fn apply_to(e: &mut Engine, p: &Json, r: &Json, label: &str) -> Res {
             }
         }
         let mut row = json!({"layer": lid, "recipe": uid, "nodes": keys});
+        if let Some(m) = r.get("mesh").filter(|m| m.as_array().is_some_and(|a| !a.is_empty())) {
+            super::passes::set_mesh_graph(e, &json!({"comp": cid, "layer": lid, "nodes": m}))?;
+            row["mesh"] = json!(m.as_array().map(Vec::len));
+        }
         if let Some(a) = r.get("anchor").filter(|a| a.is_object()) {
             let mut q = a.clone();
             q["layers"] = json!([lid]);
@@ -562,6 +566,9 @@ fn capture_from(e: &Engine, cid: u64, lid: u64, p: &Json) -> Result<Json, String
             o.remove("designSize");
         }
         out["anchor"] = j;
+    }
+    if let Some(m) = crate::render::meshgraph::graph_of(l) {
+        out["mesh"] = json!(m);
     }
     Ok(out)
 }

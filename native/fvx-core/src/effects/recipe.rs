@@ -105,12 +105,37 @@ fn clear(_: &FxCtx, img: &mut Img) {
     img.px.iter_mut().for_each(|v| *v = 0.0);
 }
 
+struct Motion<'a>(&'a (dyn Fn(f32, f32) -> [f32; 2] + Sync));
+
+impl Motion<'_> {
+    fn at(&self, x: f32, y: f32) -> [f32; 2] {
+        (self.0)(x, y)
+    }
+}
+
 fn vector_blur(c: &FxCtx, img: &mut Img) {
-    let fd = 1.0 / c.fps.max(1.0);
-    let Some(next) = c.frame(fd).filter(|f| f.w == img.w && f.h == img.h) else { return };
     let a = std::sync::Arc::new(img.clone());
-    let b = std::sync::Arc::new(next);
-    let flow = crate::render::vision::flow_cached(&a, &b);
+    let pass = super::auxfx::motion_planes(c, img.w, img.h);
+    let flow = match &pass {
+        Some(_) => None,
+        None => {
+            let fd = 1.0 / c.fps.max(1.0);
+            let Some(next) = c.frame(fd).filter(|f| f.w == img.w && f.h == img.h) else { return };
+            Some(crate::render::vision::flow_cached(&a, &std::sync::Arc::new(next)))
+        }
+    };
+    let (iw, ih) = (img.w, img.h);
+    let motion = |x: f32, y: f32| -> [f32; 2] {
+        match (&pass, &flow) {
+            (Some((mx, my)), _) => {
+                let i = (y as usize).min(ih.saturating_sub(1)) * iw + (x as usize).min(iw.saturating_sub(1));
+                [mx[i], my[i]]
+            }
+            (None, Some(f)) => f.at(x, y),
+            _ => [0.0, 0.0],
+        }
+    };
+    let flow = Motion(&motion);
     match c.e("output") {
         1 | 2 => {
             let colour = c.e("output") == 2;
@@ -534,8 +559,10 @@ pub fn validate(r: &Json) -> Vec<String> {
         probs.push("`nodes` must be a list of {key, effect, params?}".into());
         return probs;
     };
-    if nodes.is_empty() && !r.get("anchor").is_some_and(Json::is_object) {
-        probs.push("`nodes` is empty (a recipe needs nodes, or an anchor to apply on its own)".into());
+    let mesh = r.get("mesh").and_then(Json::as_array).cloned().unwrap_or_default();
+    probs.extend(crate::render::meshgraph::validate(&mesh));
+    if nodes.is_empty() && !r.get("anchor").is_some_and(Json::is_object) && mesh.is_empty() {
+        probs.push("`nodes` is empty (a recipe needs nodes, or an anchor or mesh nodes to apply on their own)".into());
     }
     let mut keys = HashSet::new();
     for (i, n) in nodes.iter().enumerate() {

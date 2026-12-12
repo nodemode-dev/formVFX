@@ -1261,3 +1261,102 @@ pub fn has_effect(l: &Layer, id: &str) -> bool {
 pub fn used_mattes(comp: &Comp) -> HashSet<u64> {
     comp.layers.iter().filter_map(|l| l.track_matte.map(|m| m.layer)).collect()
 }
+
+type PassFrag = (u32, super::three::DepthFrag, Option<(Mat3, Mat3)>);
+
+impl Renderer<'_> {
+    pub fn passes(&self, id: u64, t: f64) -> Option<super::passes::Passes> {
+        let comp = self.project.comp(id)?;
+        let s = self.opts.scale;
+        let (w, h) = self.comp_size(comp, s);
+        let ev = Eval::new(self.project, id, comp, t);
+        let ev2 = ev.at(t + comp.frame_duration());
+        let cam = self.camera_for(&ev, comp, 0);
+        let cam2 = self.camera_for(&ev2, comp, 0);
+        let zoom = cam.as_ref().map(|c| c.zoom * s).unwrap_or(1.0);
+        let mut out = super::passes::Passes::new(w, h, zoom);
+        let scene = cam.as_ref().and_then(|c| self.build_scene(&ev, comp, c, 0));
+        let any_solo = comp.layers.iter().any(|l| l.switches.solo && self.renders(l, 0));
+        let advanced = comp.advanced_3d() && cam.is_some();
+        let mut run: Vec<PassFrag> = vec![];
+        let screen = |l: &Layer, e: &Eval, c: Option<&Camera>| -> Mat3 {
+            match c {
+                Some(c) if l.is_3d() => Mat3::scale(s, s) * e.layer_to_screen(l, c),
+                _ => Mat3::scale(s, s) * e.layer_to_comp(l),
+            }
+        };
+        let motion_of = |mats: &Option<(Mat3, Mat3)>, x: usize, y: usize| -> Option<[f32; 2]> {
+            let (a, b) = mats.as_ref()?;
+            let (px, py) = (x as f64 + 0.5, y as f64 + 0.5);
+            let lp = a.inverse()?.apply(px, py);
+            let q = b.apply(lp[0], lp[1]);
+            Some([(q[0] - px) as f32, (q[1] - py) as f32])
+        };
+        let flush = |run: &mut Vec<PassFrag>, out: &mut super::passes::Passes| {
+            if run.is_empty() {
+                return;
+            }
+            let w = out.w;
+            out.px.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
+                let mut stack: Vec<(f32, u32, f32, Option<[f32; 2]>)> = vec![];
+                for (x, p) in row.iter_mut().enumerate() {
+                    stack.clear();
+                    for (obj, (tile, d, op, _), mats) in run.iter() {
+                        let (tx, ty) = (x as i64 - tile.x0, y as i64 - tile.y0);
+                        if tx < 0 || ty < 0 || tx >= tile.img.w as i64 || ty >= tile.img.h as i64 {
+                            continue;
+                        }
+                        let i = ty as usize * tile.img.w + tx as usize;
+                        let a = tile.img.px[i * 4 + 3] * op;
+                        if a > 1e-5 {
+                            stack.push((d[i], *obj, a, motion_of(mats, x, y)));
+                        }
+                    }
+                    stack.sort_by(|a, b| b.0.total_cmp(&a.0));
+                    for (z, obj, a, m) in &stack {
+                        super::passes::Passes::cover(p, *obj, *a, Some(*z), *m);
+                    }
+                }
+            });
+            run.clear();
+        };
+        for l in self.order(&ev, comp, cam.as_ref()) {
+            if !l.switches.video || !l.is_active_at(t) || !self.renders(l, 0) || (any_solo && !l.switches.solo) || super::three::shadow_only(&ev, l) || l.switches.adjustment {
+                continue;
+            }
+            let obj = out.object(l.id, &l.name);
+            if advanced
+                && l.is_3d()
+                && let Some(c) = cam.as_ref()
+            {
+                if let Some(f) = self.depth_fragment(&ev, l, s, c, scene.as_ref(), 0) {
+                    let mats = (!super::mesh::as_mesh(&ev, l)).then(|| (screen(l, &ev, Some(c)), screen(l, &ev2, cam2.as_ref())));
+                    run.push((obj, f, mats));
+                }
+                continue;
+            }
+            flush(&mut run, &mut out);
+            let Some(tile) = self.layer_tile(&ev, l, s, cam.as_ref(), 0, scene.as_ref()) else { continue };
+            let op = ev.opacity(l) as f32;
+            let mats = (!l.is_model()).then(|| (screen(l, &ev, cam.as_ref()), screen(l, &ev2, cam2.as_ref())));
+            let tw = tile.img.w;
+            let (x0, y0) = (tile.x0, tile.y0);
+            out.px.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
+                let ty = y as i64 - y0;
+                if ty < 0 || ty >= tile.img.h as i64 {
+                    return;
+                }
+                for (x, p) in row.iter_mut().enumerate() {
+                    let tx = x as i64 - x0;
+                    if tx < 0 || tx >= tw as i64 {
+                        continue;
+                    }
+                    let a = tile.img.px[(ty as usize * tw + tx as usize) * 4 + 3] * op;
+                    super::passes::Passes::cover(p, obj, a, None, motion_of(&mats, x, y));
+                }
+            });
+        }
+        flush(&mut run, &mut out);
+        Some(out)
+    }
+}

@@ -660,3 +660,8 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - The Composition Flowchart opens the Recipe Editor on a double-click of a recipe's effect node (it opens the composition, selects the layer, then shows the panel); the engine already marked recipe effects in the flowchart data.
 - `recipe.thumbnail`, `proc.valueKinds` and `proc.binding` were added to the backend's read set, so the thumbnails also load in a window that does not hold the window key (they were refused with "Only the formvfx window can do this" before).
 - Verified in a headless browser against a headless engine: the ten-node recipe's graph with four shader ports and the bound markers, the Procedural section with Rings and Tint Amount, and the Recipes list with 22 thumbnails. The flowchart double-click was not exercised in the browser. Not verified under CPU and network throttling.
+
+## Render Passes form (0.74.0)
+
+- Kind: feature. Logged: v0.74.0 · 2026-12-12. Refers to `src/app/ctx.ts` (`FORM_FIRST`).
+- `render.aov` opens its command form first, since it needs an output path; the Layer menu's Mesh Recipe and Show Pass entries and Composition > Save Frame As > Render Passes come from the engine's menu table, so no panel code changed.

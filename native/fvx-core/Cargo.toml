@@ -1,6 +1,6 @@
 [package]
 name = "fvx-core"
-version = "0.73.0"
+version = "0.74.0"
 edition = "2024"
 rust-version = "1.95"
 license = "Apache-2.0"
@@ -36,6 +36,8 @@ miniz_oxide = "0.8"
 fancy-regex = "0.14"
 wasmi = "1.1.0"
 libloading = "0.8.9"
+fsh-io = { git = "https://github.com/nodemode-dev/formshot", rev = "64a3ea5ac72a24debc639577175be59295db2ee6" }
+fsh-scene = { git = "https://github.com/nodemode-dev/formshot", rev = "64a3ea5ac72a24debc639577175be59295db2ee6" }
 
 [profile.dev]
 opt-level = 1

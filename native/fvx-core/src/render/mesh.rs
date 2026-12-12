@@ -229,7 +229,88 @@ fn mat_override(ev: &Eval, l: &Layer, m: &Material, force: bool) -> MatEval {
     }
 }
 
+fn model_local(model: &Model) -> Vec<Tri> {
+    let m = model.to_layer();
+    let nm = m.inverse().map(|i| i.transpose()).unwrap_or(m);
+    let mut tris = Vec::with_capacity(model.triangles());
+    for mesh in &model.meshes {
+        for t in mesh.idx.chunks_exact(3) {
+            let (a, b, c) = (t[0] as usize, t[1] as usize, t[2] as usize);
+            if a >= mesh.pos.len() || b >= mesh.pos.len() || c >= mesh.pos.len() {
+                continue;
+            }
+            let p = |i: usize| m.apply([mesh.pos[i][0] as f64, mesh.pos[i][1] as f64, mesh.pos[i][2] as f64]);
+            let n = |i: usize| {
+                let n = mesh.nrm.get(i).copied().unwrap_or([0.0, 0.0, 1.0]);
+                let o = nm.apply_dir([n[0] as f64, n[1] as f64, n[2] as f64]);
+                let k = (o[0] * o[0] + o[1] * o[1] + o[2] * o[2]).sqrt().max(1e-12);
+                [(o[0] / k) as f32, (o[1] / k) as f32, (o[2] / k) as f32]
+            };
+            let uv = |i: usize| mesh.uv.get(i).copied().unwrap_or([0.0; 2]);
+            tris.push(Tri { v: [p(a), p(b), p(c)], n: [n(a), n(b), n(c)], uv: [uv(a), uv(b), uv(c)], mat: mesh.material as u16 });
+        }
+    }
+    tris
+}
+
+type LocalMesh<'a> = Box<dyn FnOnce() -> Vec<Tri> + 'a>;
+
+fn graph_mesh(ev: &Eval, l: &Layer, media: &Media, nodes: &[serde_json::Value]) -> Option<LayerMesh> {
+    let world = ev.world_matrix(l);
+    let plain = Material { base: [1.0; 4], metallic: 0.0, roughness: 0.5, ..Material::default() };
+    let (source_key, local, mut mats): (String, LocalMesh, Vec<MatEval>) = match model_item(ev, l) {
+        Some(f) => {
+            let model: Arc<Model> = media.models.get(&f.path)?;
+            let mats = model.materials.iter().map(|mt| mat_override(ev, l, mt, false)).collect();
+            (f.path.clone(), Box::new(move || model_local(&model)), mats)
+        }
+        None => {
+            let tris = primitive_of(ev, l).unwrap_or_default();
+            (format!("prim{}:{:?}:{:?}", tris.len(), tris.first().map(|t| t.v), tris.last().map(|t| t.v)), Box::new(move || tris), vec![mat_override(ev, l, &plain, true)])
+        }
+    };
+    let cam = ev.camera();
+    let (cw, ch) = (ev.comp.width as f64, ev.comp.height as f64);
+    let project = move |p: [f64; 3]| -> Option<[f32; 2]> { cam.project(cw, ch, world.apply(p)).map(|s| [(s[0] / cw) as f32, (s[1] / ch) as f32]) };
+    let projects = nodes.iter().any(|n| n.get("op").and_then(|o| o.as_str()) == Some("cameraProject"));
+    let key = format!("{source_key}|{}|{}", serde_json::to_string(nodes).unwrap_or_default(), if projects { format!("{:?}{:?}", world.0, ev.camera().view.0) } else { String::new() });
+    let lookup = |n: &serde_json::Value| -> Option<Vec<Tri>> {
+        let v = n.get("item")?;
+        let item = ev.project.items.iter().find(|i| match v {
+            serde_json::Value::Number(x) => x.as_u64() == Some(i.id),
+            serde_json::Value::String(s) => i.name == *s || s.parse::<u64>().ok() == Some(i.id),
+            _ => false,
+        })?;
+        let ItemKind::Footage(f) = &item.kind else { return None };
+        media.models.get(&f.path).map(|m| model_local(&m))
+    };
+    let cx = super::meshgraph::Ctx { model: &lookup, project_uv: Some(&project) };
+    let local_tris = super::meshgraph::cached(key, || super::meshgraph::run(nodes, local(), &cx));
+    let top = local_tris.iter().map(|t| t.mat as usize + 1).max().unwrap_or(1);
+    while mats.len() < top {
+        mats.push(mat_override(ev, l, &plain, true));
+    }
+    let nm = world.inverse().map(|i| i.transpose()).unwrap_or(world);
+    let tris = local_tris
+        .iter()
+        .map(|t| {
+            let n = t.n.map(|n| {
+                let o = nm.apply_dir([n[0] as f64, n[1] as f64, n[2] as f64]);
+                let k = (o[0] * o[0] + o[1] * o[1] + o[2] * o[2]).sqrt().max(1e-12);
+                [(o[0] / k) as f32, (o[1] / k) as f32, (o[2] / k) as f32]
+            });
+            Tri { v: t.v.map(|v| world.apply(v)), n, uv: t.uv, mat: t.mat }
+        })
+        .collect();
+    Some(LayerMesh { tris, mats })
+}
+
 pub fn layer_mesh(ev: &Eval, l: &Layer, media: &Media) -> Option<LayerMesh> {
+    if let Some(nodes) = super::meshgraph::graph_of(l)
+        && (l.is_model() || l.props.sub("geometry").is_some())
+    {
+        return graph_mesh(ev, l, media, &nodes);
+    }
     let world = ev.world_matrix(l);
     if let Some(f) = model_item(ev, l) {
         let model: Arc<Model> = media.models.get(&f.path)?;
