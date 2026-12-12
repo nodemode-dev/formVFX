@@ -2,11 +2,11 @@
 
 Generated from the formvfx engine by `./formvfx agents sync`; do not edit by hand.
 
-312 effects in 22 categories. Apply with `apply_effect {layer, effect, params}` (the id or the name) or `execute effect.apply {effect, layers}`. Each parameter is listed as `id` = default (control). After applying, the parameter's property path is `effects/#N/[id]` where N is the effect's position on the layer (1 = top); `get_layer` shows the exact paths. GPU marks effects that render on the GPU when it is available; every effect also renders on the CPU.
+314 effects in 22 categories. Apply with `apply_effect {layer, effect, params}` (the id or the name) or `execute effect.apply {effect, layers}`. Each parameter is listed as `id` = default (control). After applying, the parameter's property path is `effects/#N/[id]` where N is the effect's position on the layer (1 = top); `get_layer` shows the exact paths. GPU marks effects that render on the GPU when it is available; every effect also renders on the CPU.
 
 ## Contents
 
-`3D Channel` (8) `Audio` (13) `Blur & Sharpen` (16) `Channel` (14) `Color Correction` (39) `Distort` (38) `Expression Controls` (9) `Immersive Video` (12) `Keying` (11) `Matte` (5) `Noise & Grain` (14) `Obsolete` (10) `Paint` (1) `Perspective` (10) `Procedural` (26) `Recipe Nodes` (6) `Simulation` (18) `Stylize` (26) `Text` (2) `Time` (8) `Transition` (17) `Utility` (9)
+`3D Channel` (8) `Audio` (13) `Blur & Sharpen` (16) `Channel` (14) `Color Correction` (39) `Distort` (38) `Expression Controls` (9) `Immersive Video` (12) `Keying` (11) `Matte` (5) `Noise & Grain` (14) `Obsolete` (10) `Paint` (1) `Perspective` (10) `Procedural` (26) `Recipe Nodes` (8) `Simulation` (18) `Stylize` (26) `Text` (2) `Time` (8) `Transition` (17) `Utility` (9)
 
 ## 3D Channel
 
@@ -512,8 +512,12 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
   `amountX` = 20 (slider -200..200); `amountY` = 20 (slider -200..200); `wrap` = false (checkbox)
 - **GLSL Shader** `fx.recipe.shader`
   `code` = "void mainImage(out vec4 fragColor, in vec2 fragCoord) {\n  vec2 uv = fragCoord / iResolution.xy;\n  vec3 c = 0.5 + 0.5 * cos(iTime + uv.xyx + vec3(0.0, 2.0, 4.0));\n  fragColor = vec4(c * color.rgb, 1.0);\n}\n" (plain); `p1` = 0.5 (slider 0..1); `p2` = 0.5 (slider 0..1); `p3` = 0.5 (slider 0..1); `p4` = 0.5 (slider 0..1); `color` = [1, 1, 1, 1] (color)
+- **Layer Input** `fx.recipe.layer`
+  `layer` = null (layer); `source` = 0 (menu Effects and Masks|Source); `fit` = 0 (menu Center|Stretch to Fit)
 - **Matte From Input** `fx.recipe.matte`
   `channel` = 0 (menu Alpha|Luminance); `invert` = false (checkbox)
+- **Solid Colour** `fx.recipe.solid`
+  `color` = [0, 0, 0, 1] (color); `opacity` = 100 (slider 0..100)
 - **Transform Image** `fx.recipe.transform`
   `offset` = [0, 0] (plain); `scale` = 100 (slider 0..400); `rotation` = 0 (slider -180..180); `tile` = false (checkbox)
 - **Transparent** `fx.recipe.clear`

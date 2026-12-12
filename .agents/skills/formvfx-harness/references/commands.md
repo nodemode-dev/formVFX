@@ -1521,7 +1521,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 ## proc
 
 - `proc.nodeKinds` Recipe Node Kinds
-  `{search?, category?} -> nodes: [{id, name, category, takesSecondInput, params}] · every effect is a node; Recipe Nodes add Transparent, Blend Inputs, Matte From Input, Displace By Input, Transform Image and GLSL Shader`
+  `{search?, category?} -> nodes: [{id, name, category, takesSecondInput, params}] · every effect is a node; Recipe Nodes add Solid Colour, Transparent, Layer Input, Blend Inputs, Matte From Input, Displace By Input, Transform Image and GLSL Shader`
 - `proc.graph` Recipe Graph
   `{layer?, recipe?: uid|name} -> {uid, name, nodes: [{uid, name, effect, enabled, takesSecondInput, params (current values)}], links: [{from, to, input}], output, exposed}`
 - `proc.add` Add Recipe Node
@@ -1547,7 +1547,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
   `{recipe: name|.fvxrecipe path|object} -> name, description, tags, node count, params: [{name, type, default, min?, max?, options?}] · what recipe.apply's `params` accepts`
 - `recipe.validate` Validate Recipe
   `{recipe: object|name} -> {ok, problems: [every problem at once: unknown effects or parameters, wrong value types, links to missing nodes, input 1 on a node that takes one image, loops, shader compile errors with lines]} · changes nothing`
-- `recipe.apply` Apply Recipe
+- `recipe.apply` Apply Recipe · Effect
   `{recipe: name (recipe.list)|.fvxrecipe path, layer?|layers?, params?: {exposed name: value}, first?: bool (put it before the layer's other effects), replaceEffects?: bool} · one undo step; the recipe becomes one group in Effect Controls with its nodes inside, every node parameter keyframable`
 - `recipe.build` Build Recipe
   `{recipe: {name?, description?, nodes: [{key, effect: id|name, name?, params?: {param: value}}], links?: [{from: key, to: key, input?: 0|1}], output?: key, exposed?: [{node: key, param, name?}]}, layer?|layers?, params?, first?, replaceEffects?} · checks the whole graph first and applies nothing unless all of it is valid (every problem is returned at once); one undo step. A node's input 0 is the image it changes (the layer when unlinked); input 1 is the second image of Blend Inputs, Matte From Input, Displace By Input and GLSL Shader. Values: numbers, true/false, [x, y], #rrggbb or [r, g, b], option names`

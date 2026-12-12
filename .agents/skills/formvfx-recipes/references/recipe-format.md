@@ -26,14 +26,16 @@ The same JSON shape is what `recipe_build` takes as `recipe`, what `recipe_valid
 
 | Effect id | Name | Inputs | Parameters |
 | --- | --- | --- | --- |
-| `fx.recipe.clear` | Transparent | none used | none: starts a picture from nothing |
+| `fx.recipe.solid` | Solid Colour | none used | `color` (default black), `opacity`: an opaque start for a drawn picture |
+| `fx.recipe.clear` | Transparent | none used | none: a clear start, for drawings that leave the rest transparent |
+| `fx.recipe.layer` | Layer Input | none used | `layer` (a layer id from `get_comp`), `source` (Effects and Masks, or Source), `fit` (Center or Stretch to Fit) |
 | `fx.recipe.blend` | Blend Inputs | 0 under, 1 over | `mode` (Normal, Add, Multiply, Screen, Overlay, Difference, Subtract, Lighten, Darken, Behind), `opacity` (percent), `swap` |
 | `fx.recipe.matte` | Matte From Input | 0 kept, 1 matte | `channel` (Alpha or Luminance), `invert` |
 | `fx.recipe.displace` | Displace By Input | 0 moved, 1 map | `amountX`, `amountY` (pixels at full brightness), `wrap` |
 | `fx.recipe.transform` | Transform Image | 0 | `offset` [x, y], `scale` (percent), `rotation` (degrees), `tile` |
 | `fx.recipe.shader` | GLSL Shader | 0 and 1 as `iChannel0`, `iChannel1` | `code`, `p1` to `p4`, `color` |
 
-Every other effect is a one-input node with its own parameters (`list_effects` with `detail`, or `proc.nodeKinds`). The Procedural category holds the effects that draw a picture (gradients, fractal noise, cells, checkerboards, lightning); put a Transparent node before them when the recipe should ignore the layer.
+Every other effect is a one-input node with its own parameters (`list_effects` with `detail`, or `proc.nodeKinds`). The Procedural category holds the effects that draw a picture (gradients, fractal noise, cells, checkerboards, lightning); put a Solid Colour node before them when the recipe should ignore the layer. Most of them, and Fractal Noise, draw only where the picture they receive is opaque, so after a Transparent node they draw nothing; use Transparent only for drawings such as lightning that make their own alpha.
 
 ## What validation reports
 
@@ -47,7 +49,7 @@ Every other effect is a one-input node with its own parameters (`list_effects` w
   "description": "The layer appears through soft, drifting smoke; keyframe Reveal from -100 to 100.",
   "tags": ["reveal"],
   "nodes": [
-    {"key": "noise_base", "effect": "fx.recipe.clear"},
+    {"key": "noise_base", "effect": "fx.recipe.solid"},
     {"key": "noise", "effect": "Fractal Noise", "params": {"Scale": 260, "Contrast": 160}},
     {"key": "cut", "effect": "fx.recipe.matte", "params": {"channel": "Luminance"}}
   ],

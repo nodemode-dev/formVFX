@@ -1,7 +1,7 @@
 [
   {"schema": 1, "name": "Soft Gradient Background", "description": "A two-colour gradient that replaces the layer, for title cards and backdrops.", "tags": ["background", "gradient"],
    "nodes": [
-     {"key": "clear", "effect": "fx.recipe.clear"},
+     {"key": "clear", "effect": "fx.recipe.solid"},
      {"key": "ramp", "effect": "fx.generate.gradientRamp", "name": "Gradient", "params": {"startColor": "#1b2a4a", "endColor": "#0a0d14"}}
    ],
    "links": [{"from": "clear", "to": "ramp"}], "output": "ramp",
@@ -9,7 +9,7 @@
 
   {"schema": 1, "name": "Energy Field", "description": "Glowing fractal noise in two colours that replaces the layer. Keyframe Evolution to animate it.", "tags": ["background", "noise", "glow"],
    "nodes": [
-     {"key": "clear", "effect": "fx.recipe.clear"},
+     {"key": "clear", "effect": "fx.recipe.solid"},
      {"key": "noise", "effect": "fx.noise.fractalNoise", "name": "Noise", "params": {"contrast": 180, "scale": 220}},
      {"key": "tint", "effect": "fx.color.tint", "name": "Colours", "params": {"black": "#05060f", "white": "#38c8ff"}},
      {"key": "glow", "effect": "fx.stylize.glow", "name": "Glow", "params": {"radius": 40, "intensity": 1.2}}
@@ -19,7 +19,7 @@
 
   {"schema": 1, "name": "Cloudy Sky", "description": "Soft blue and white clouds that replace the layer.", "tags": ["background", "noise"],
    "nodes": [
-     {"key": "clear", "effect": "fx.recipe.clear"},
+     {"key": "clear", "effect": "fx.recipe.solid"},
      {"key": "noise", "effect": "fx.noise.fractalNoise", "name": "Clouds", "params": {"contrast": 90, "brightness": 8, "scale": 420, "complexity": 7}},
      {"key": "tint", "effect": "fx.color.tint", "name": "Sky Colours", "params": {"black": "#3a78c8", "white": "#f4f8ff"}}
    ],
@@ -28,7 +28,7 @@
 
   {"schema": 1, "name": "Cell Texture", "description": "An organic cell pattern in two colours that replaces the layer.", "tags": ["background", "texture"],
    "nodes": [
-     {"key": "clear", "effect": "fx.recipe.clear"},
+     {"key": "clear", "effect": "fx.recipe.solid"},
      {"key": "cells", "effect": "fx.generate.cellPattern", "name": "Cells", "params": {"size": 60}},
      {"key": "tint", "effect": "fx.color.tint", "name": "Colours", "params": {"black": "#101820", "white": "#7fe3c4"}}
    ],
@@ -125,7 +125,7 @@
 
   {"schema": 1, "name": "Noise Displace", "description": "The layer pushed around by fractal noise made inside the recipe, with no second layer.", "tags": ["distort", "noise"],
    "nodes": [
-     {"key": "clear", "effect": "fx.recipe.clear"},
+     {"key": "clear", "effect": "fx.recipe.solid"},
      {"key": "noise", "effect": "fx.noise.fractalNoise", "name": "Map", "params": {"scale": 300}},
      {"key": "displace", "effect": "fx.recipe.displace", "name": "Displace", "params": {"amountX": 30, "amountY": 30}}
    ],
@@ -134,7 +134,7 @@
 
   {"schema": 1, "name": "Noise Reveal", "description": "The layer seen only where fractal noise is bright; keyframe Threshold to dissolve it in or out.", "tags": ["transition", "noise"],
    "nodes": [
-     {"key": "clear", "effect": "fx.recipe.clear"},
+     {"key": "clear", "effect": "fx.recipe.solid"},
      {"key": "noise", "effect": "fx.noise.fractalNoise", "name": "Map", "params": {"contrast": 300, "scale": 160}},
      {"key": "level", "effect": "fx.color.brightnessContrast", "name": "Threshold"},
      {"key": "matte", "effect": "fx.recipe.matte", "name": "Reveal", "params": {"channel": "Luminance"}}
@@ -168,7 +168,7 @@
   {"schema": 1, "name": "Mosaic Tiles", "description": "The layer as large tiles, with a grid laid over it.", "tags": ["stylize", "pattern"],
    "nodes": [
      {"key": "mosaic", "effect": "fx.stylize.mosaic", "name": "Mosaic", "params": {"horizontal": 24, "vertical": 14}},
-     {"key": "grid", "effect": "fx.generate.grid", "name": "Grid", "params": {"color": "#000000"}}
+     {"key": "grid", "effect": "fx.generate.grid", "name": "Grid", "params": {"color": "#000000", "mode": "Normal"}}
    ],
    "links": [{"from": "mosaic", "to": "grid"}], "output": "grid",
    "exposed": [{"node": "mosaic", "param": "horizontal", "name": "Columns"}, {"node": "mosaic", "param": "vertical", "name": "Rows"}]}

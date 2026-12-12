@@ -10,7 +10,7 @@ Send the whole graph in one `recipe_build` call. It is checked completely before
 ## Think in pictures, then in nodes
 
 1. Name the pictures the look needs: the layer itself, anything drawn from nothing (noise, a gradient, cells, a shader), and the steps that combine them.
-2. Each drawn picture starts from a Transparent node (`fx.recipe.clear`) followed by a Procedural effect, so it ignores the layer.
+2. Each drawn picture starts from a Solid Colour node (`fx.recipe.solid`) followed by a Procedural effect, so it ignores the layer. Not Transparent: most Procedural effects draw only where their input is opaque, so after Transparent they draw nothing. A picture from another layer comes in through a Layer Input node (`fx.recipe.layer` with the layer's id), with no precomposition.
 3. Combine with the two-input nodes: Blend Inputs for over, add, screen and the rest; Matte From Input to cut one picture by another; Displace By Input to push one picture by another's brightness.
 4. Finish with ordinary one-input effects (colour, blur, glow) chained after.
 5. Expose the two to five settings someone would change, named in plain words.
@@ -40,7 +40,7 @@ When any node needs a second picture, write every link yourself; an explicit `li
   "name": "Liquid Wobble",
   "description": "The layer pushed around by slow, soft noise.",
   "nodes": [
-    {"key": "blank", "effect": "fx.recipe.clear"},
+    {"key": "blank", "effect": "fx.recipe.solid"},
     {"key": "noise", "effect": "Fractal Noise", "name": "Wobble Noise", "params": {"Scale": 380}},
     {"key": "push", "effect": "fx.recipe.displace", "name": "Wobble", "params": {"amountX": 25, "amountY": 25}}
   ],

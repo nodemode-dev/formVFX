@@ -23,11 +23,13 @@ A recipe is a small graph of effects that lives on a layer like one effect. Each
 
 ## Recipe nodes
 
-Any effect is a node. These five exist only for recipes:
+Any effect is a node. These exist only for recipes:
 
 | Node | What it does |
 | --- | --- |
-| Transparent | A transparent picture, to start a recipe that draws from nothing. |
+| Solid Colour | An opaque colour (black by default), to start a picture drawn from nothing. Most Procedural effects draw only where the picture they receive is opaque, so start noise, gradients and cells from this node. |
+| Transparent | A transparent picture, for drawings that should leave the rest clear, such as a lightning bolt over footage. |
+| Layer Input | Another layer of the composition (with its effects and masks, or its source alone), so a recipe can use a second layer as a map or a picture without a precomposition. |
 | Blend Inputs | Puts input 1 over input 0 with a blend mode (Normal, Add, Multiply, Screen, Overlay, Difference, Subtract, Lighten, Darken, Behind), an opacity and Swap Inputs. |
 | Matte From Input | Keeps input 0 where input 1 is opaque (Alpha) or bright (Luminance), with Invert. |
 | Displace By Input | Pushes input 0's pixels by input 1's brightness, horizontally and vertically, optionally wrapping around. |

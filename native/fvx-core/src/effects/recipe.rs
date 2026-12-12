@@ -31,6 +31,22 @@ pub fn specs() -> Vec<EffectSpec> {
     vec![
         EffectSpec { id: "fx.recipe.clear", name: "Transparent", category: CAT, params: vec![], render: clear, pad: super::no_pad },
         EffectSpec {
+            id: "fx.recipe.solid",
+            name: "Solid Colour",
+            category: CAT,
+            params: vec![super::color("color", "Colour", [0.0, 0.0, 0.0]), pct("opacity", "Opacity", 100.0)],
+            render: solid,
+            pad: super::no_pad,
+        },
+        EffectSpec {
+            id: "fx.recipe.layer",
+            name: "Layer Input",
+            category: CAT,
+            params: vec![super::layer_param("layer", "Layer"), popup("source", "Use", 0, &["Effects and Masks", "Source"]), popup("fit", "If Sizes Differ", 0, &["Center", "Stretch to Fit"])],
+            render: layer_input,
+            pad: super::no_pad,
+        },
+        EffectSpec {
             id: "fx.recipe.blend",
             name: "Blend Inputs",
             category: CAT,
@@ -67,6 +83,20 @@ pub fn specs() -> Vec<EffectSpec> {
 
 fn clear(_: &FxCtx, img: &mut Img) {
     img.px.iter_mut().for_each(|v| *v = 0.0);
+}
+
+fn solid(c: &FxCtx, img: &mut Img) {
+    let k = (c.f("opacity") / 100.0).clamp(0.0, 1.0) as f32;
+    let col = c.c("color");
+    let px = [col[0] * k, col[1] * k, col[2] * k, k];
+    img.px.par_chunks_mut(4).for_each(|p| p.copy_from_slice(&px));
+}
+
+fn layer_input(c: &FxCtx, img: &mut Img) {
+    match c.other_fit("layer", c.e("source") == 0, img.w, img.h, c.e("fit")) {
+        Some(o) => *img = o,
+        None => img.px.iter_mut().for_each(|v| *v = 0.0),
+    }
 }
 
 fn fit(src: &Img, w: usize, h: usize) -> Img {
@@ -374,6 +404,8 @@ pub fn coerce(current: &Value, ui: &Ui, v: &Json) -> Result<Value, String> {
             }
         }
         Value::Str(_) => Value::Str(v.as_str().ok_or("text")?.to_string()),
+        Value::Layer(_) if v.is_null() => Value::Layer(None),
+        Value::Layer(_) => Value::Layer(Some(v.as_u64().ok_or("a layer id (get_comp lists them) or null")?)),
         other => return Err(format!("a {} value, which recipes cannot set", other.kind_name())),
     })
 }
@@ -387,6 +419,7 @@ pub fn value_json(v: &Value) -> Json {
         Value::Vec3(a) => json!(a),
         Value::Color(c) => json!(c),
         Value::Str(s) => json!(s),
+        Value::Layer(l) => json!(l),
         _ => Json::Null,
     }
 }

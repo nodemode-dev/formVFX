@@ -2,7 +2,7 @@
 
 These ship inside formvfx. `recipe_list` shows them with the person's own library recipes (source `library`), which take precedence when a name repeats. Settings are the exposed names `recipe_apply` takes in `params`; colours take `"#rrggbb"` or `[r, g, b, a]` from 0 to 1; a choice takes its option text or its index. Ranges are the slider ranges; most numbers accept values past them.
 
-"Replaces the layer" means the recipe starts from a Transparent node and draws its own picture, so it suits a solid or a procedural layer. The others change the layer they sit on.
+"Replaces the layer" means the recipe starts from a Solid Colour or Transparent node and draws its own picture, so it suits a solid or a procedural layer. The others change the layer they sit on.
 
 ## Backgrounds and textures (replace the layer)
 
