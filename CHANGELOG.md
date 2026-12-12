@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.70.0
+
+### Added
+
+- 3D model layers read STL (ASCII and binary), PLY (ASCII and binary, with vertex colours) and 3MF (with its base colour), beside glTF and OBJ. STL and 3MF are turned from Z-up to Y-up on import. Opening an FBX says it is not supported yet.
+
 ## 0.69.0
 
 ### Added

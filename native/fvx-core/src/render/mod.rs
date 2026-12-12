@@ -32,6 +32,7 @@ pub mod rifx;
 pub mod roto;
 pub mod sam;
 pub mod sam2;
+pub mod meshio;
 pub mod model3d;
 pub mod shapeops;
 pub mod shapes;

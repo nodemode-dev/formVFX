@@ -162,6 +162,18 @@ pub fn load(path: &str) -> Result<Model, String> {
     if lower.ends_with(".obj") {
         return Ok(obj(&String::from_utf8_lossy(&data), &base).finish());
     }
+    if lower.ends_with(".stl") {
+        return Ok(super::meshio::z_up_to_y_up(super::meshio::stl(&data)?).finish());
+    }
+    if lower.ends_with(".ply") {
+        return Ok(super::meshio::ply(&data)?.finish());
+    }
+    if lower.ends_with(".3mf") {
+        return Ok(super::meshio::z_up_to_y_up(super::meshio::three_mf(&data)?).finish());
+    }
+    if lower.ends_with(".fbx") {
+        return Err("FBX is not supported yet; export the model as glTF (.glb) or OBJ".into());
+    }
     if data.len() >= 12 && &data[0..4] == b"glTF" {
         let (json, bin) = glb_chunks(&data)?;
         return Ok(gltf(&json, bin, &base)?.finish());
