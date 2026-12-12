@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.67.0
+
+### Added
+
+- OpenFX plug-ins that render with OpenGL work on Linux, macOS and Windows: formvfx opens an offscreen OpenGL context from the system's own libraries and hosts the OpenFX OpenGL render suite. Preferences, Plug-ins, OpenGL Plug-ins chooses when it is used: only when a plug-in needs it (the default), whenever a plug-in offers it, or never.
+- Check Plug-ins (Window > Extensions, `effect.plugins.check` and `effect.plugins.checkStatus`, `./formvfx plugins check [PLUGIN]`): renders every OpenFX plug-in in its own process at three sizes and with each parameter moved once, and reports what works, what fails and why, and which parameters change the picture. It runs in the background and a plug-in that crashes or hangs cannot stop formvfx.
+- OpenFX plug-ins installed at more than one version show once, at the newest; an effect remembers the major version it was made with and keeps using it, so a new major version of a plug-in does not change older projects. `effect.plugins.list` lists every installed version and what each plug-in last rendered with.
+- The Extensions panel lists OpenFX plug-ins with their versions.
+- Load Time Limit and Check Time Limit in Preferences, Plug-ins.
+
+### Fixed
+
+- Drag and drop works in the Windows desktop app again: footage into the Timeline and viewer, effects onto layers, and files from the file manager.
+- OpenFX bundles are loaded and described in a separate process with a time limit before they load in formvfx, so a bundle that hangs or crashes while loading no longer stops formvfx from starting; it is listed with the reason.
+- Plug-ins built on the OpenFX support library, such as a large set of image, text and distortion effects, loaded none of their effects (status 4); formvfx now sets the standard parameter properties they read. Shader-based plug-ins that needed a host property formvfx did not set load too.
+- A plug-in that crashes on its test render holds back only itself, not every other effect in its bundle.
+- Reasons for plug-ins that failed inside a bundle that otherwise loaded were lost; `effect.plugins.list` shows them again.
+- A Linux plug-in built for a newer system C library says which version it needs and which the computer has.
+
 ## 0.66.0
 
 ### Added
