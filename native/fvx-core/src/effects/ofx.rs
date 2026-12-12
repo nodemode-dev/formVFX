@@ -2379,6 +2379,9 @@ unsafe fn describe(path: &str, raw: &RawPlugin, ident: &str) -> Result<Arc<Plugi
         return Err(format!("describe failed ({s})"));
     }
     let contexts = desc.props.get_s("OfxImageEffectPropSupportedContexts");
+    if contexts.iter().any(|c| c == "OfxImageEffectContextReader" || c == "OfxImageEffectContextWriter") {
+        return Err("a file reader or writer (its reader or writer context), which formvfx does not run as an effect; formvfx imports and renders files itself".into());
+    }
     let context = ["OfxImageEffectContextFilter", "OfxImageEffectContextGeneral", "OfxImageEffectContextGenerator"]
         .into_iter()
         .find(|c| contexts.iter().any(|x| x == c))
