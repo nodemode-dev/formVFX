@@ -622,3 +622,17 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - Kind: feature. Logged: v0.66.0 · 2026-12-11. Refers to `src/panels/timeline.ts` (`EASING_PRESETS`, `tracksMenu`), `src/panels/agents.ts`.
 - The keyframe context menu gains More Interpolation (Continuous Bezier, Catmull-Rom, Cubic Spline, Horizontal, Broken Tangents, all `keys.interpolation`) and Easing Presets (ten kinds, each In, Out, In and Out, then No Preset; `keys.easingPreset`). Both are submenus of the shared popup, built when the menu opens, so nothing in the Timeline re-renders; the engine's `changed` event redraws the canvas as for any key edit.
 - The Agents panel's account row gains Set up Antigravity and Set up Grok; the row already wraps, and the buttons sit in the static markup, so the panel keeps its height from the first paint.
+
+## Drag and drop in the Windows desktop app (0.67.0)
+
+- Kind: fix. Logged: v0.67.0 · 2026-12-11. Refers to `src-tauri/src/main.rs` (the main window's `WebviewWindowBuilder`).
+- Report: on Windows 10 nothing could be dragged inside the desktop app. A footage item dragged from the Project panel and an effect dragged from Effects & Presets both showed the not-allowed cursor over the viewer and the Timeline. The browser and the other systems were fine.
+- Cause: Tauri's own drag and drop handler is on by default. On Windows it replaces WebView2's, so the page never gets HTML5 drag events. Tauri's documentation says disabling it is required for HTML5 drag and drop on Windows.
+- Fix: the main window is built with `disable_drag_drop_handler()`. Every drag in the interface already uses HTML5 events, including files dropped from the file manager into the Project panel (`dataTransfer.files`). Nothing listens for Tauri's drag-drop events, so nothing is lost on any system.
+- Checked: the shell compiles for Windows (`x86_64-pc-windows-gnu`). It has not been run on Windows.
+
+## Extensions panel: OpenFX plug-ins and Check Plug-ins (0.67.0)
+
+- Kind: feature. Logged: v0.67.0 · 2026-12-11. Refers to `src/panels/extensions.ts` (`checkPlugins`, `checkWords`, `loadNative`, `renderNative`), `src/styles/vfx.css` (`.fx-extp-check`).
+- Also extending FormVFX now lists OpenFX plug-ins from `effect.plugins.list`'s `ofx` rows (name, OpenFX and its version, older installed versions in brackets, bundle path), beside the WebAssembly plug-ins and HTML panels it listed before.
+- Check Plug-ins sits in the section's own bar, in the static markup. It starts `effect.plugins.check`, then polls `effect.plugins.checkStatus` every second: the count goes into the status text beside the button, and each checked plug-in's row swaps its path for a one-line verdict (works, how many parameters change the picture, the slowest render; or the reason it failed), with the path kept in the tooltip. Rows are patched by key through `patchList`, so a verdict changes one text node; the status text shrinks with an ellipsis rather than wrapping the bar, so nothing moves when it fills in. The button is disabled while a check runs.
