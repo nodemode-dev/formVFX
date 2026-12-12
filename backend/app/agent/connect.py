@@ -30,18 +30,20 @@ def launch() -> str:
 
 def _copy_skill(to: Path, dry: bool, said: list) -> None:
     src = config.skills_source()
-    skill = src / SKILL if src else None
-    if not skill or not skill.is_dir():
-        said.append("  the formvfx-harness skill was not found in this build")
-        return
-    if to.exists() and _files(to) == _files(skill):
-        said.append(f"  skill already at {to}")
-        return
-    said.append(f"  skill -> {to}")
-    if not dry:
-        shutil.rmtree(to, ignore_errors=True)
-        to.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(skill, to)
+    for name in workspace.SKILLS:
+        skill = src / name if src else None
+        dest = to.parent / name
+        if not skill or not skill.is_dir():
+            said.append(f"  the {name} skill was not found in this build")
+            continue
+        if dest.exists() and _files(dest) == _files(skill):
+            said.append(f"  skill already at {dest}")
+            continue
+        said.append(f"  skill -> {dest}")
+        if not dry:
+            shutil.rmtree(dest, ignore_errors=True)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(skill, dest)
 
 
 def install_claude(home: Path, dry: bool, said: list) -> None:

@@ -2,11 +2,11 @@
 
 Generated from the formvfx engine by `./formvfx agents sync`; do not edit by hand.
 
-709 commands in 62 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
+729 commands in 64 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
 
 ## Contents
 
-`file` (59) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (28) `layer` (115) `prop` (17) `keys` (36) `anim` (8) `time` (13) `markers` (5) `effect` (20) `mask` (17) `path` (7) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (6) `track` (22) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (4) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `physics` (1) `rig` (2)
+`file` (59) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (28) `layer` (116) `prop` (17) `keys` (36) `anim` (8) `time` (13) `markers` (5) `effect` (20) `mask` (17) `path` (7) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (6) `track` (22) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (4) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `physics` (1) `proc` (9) `recipe` (10) `rig` (2)
 
 ## file
 
@@ -363,6 +363,8 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
   `{layers?, enabled: bool}`
 - `layer.revealExpressionErrors` Reveal Expression Errors
   `{comp?}`
+- `layer.newProcedural` Procedural Layer · Layer > New
+  `{name?, recipe?: name|object (default: an empty recipe that starts transparent), params?, comp?} -> {layer} · a layer whose picture is made by its recipe`
 - `layer.newContentAwareFill` Selection-Aware-Fill Layer · Layer > New
   `{layer?, method?: object|surface|edgeBlend, range?: workArea|entire, alphaExpansion? (px), lightingCorrection?: none|subtle|moderate|strong, referenceLayer?, referenceTime? (s), outputDir?, wait?: bool}`
 - `layer.mask.featherFalloff` Mask Feather Falloff
@@ -1515,6 +1517,50 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 
 - `physics.bake` Bake Physics · Animation > Physics
   `{layers? (default the selection)|layer?, gravity? (px/s2; default 980), bounce?: 0..1 (default 0.6), friction? (default 0.2), floor? (comp y px; default the comp height), walls?: bool (default true), start? (s; default the work area start), end? (s; default the work area end), shape?: auto|circle|box} -> {frames, start, end, bodies} · bakes position (and rotation of circles) keyframes at the frame rate as one undo step; boxes collide with each other as boxes and with circles as circles of equal area`
+
+## proc
+
+- `proc.nodeKinds` Recipe Node Kinds
+  `{search?, category?} -> nodes: [{id, name, category, takesSecondInput, params}] · every effect is a node; Recipe Nodes add Transparent, Blend Inputs, Matte From Input, Displace By Input, Transform Image and GLSL Shader`
+- `proc.graph` Recipe Graph
+  `{layer?, recipe?: uid|name} -> {uid, name, nodes: [{uid, name, effect, enabled, takesSecondInput, params (current values)}], links: [{from, to, input}], output, exposed}`
+- `proc.add` Add Recipe Node
+  `{layer?, recipe?, effect: id|name, name?, params?, from?: node uid|name (link its output into this node's input 0), output?: bool (default true: make it the recipe's output)} -> {node}`
+- `proc.remove` Remove Recipe Node
+  `{layer?, recipe?, node} · links through it are joined around it`
+- `proc.connect` Connect Recipe Nodes
+  `{layer?, recipe?, from: node, to: node, input?: 0|1} · replaces what fed that input; refuses loops`
+- `proc.disconnect` Disconnect Recipe Nodes
+  `{layer?, recipe?, to: node, input?: 0|1} · an unlinked input 0 takes the layer`
+- `proc.set` Set Recipe
+  `{layer?, recipe?, node?, params?: {param: value}, enabled?: bool, exposed?: {name: value}, output?: node, description?} · node parameters are also ordinary effect properties (prop.set, keyframes, expressions)`
+- `proc.expose` Expose Recipe Parameter
+  `{layer?, recipe?, node, param, name?, remove?: bool} · exposed parameters are what recipe.apply and recipe.describe use`
+- `proc.preview` Preview Recipe Node
+  `{layer?, recipe?, node?: uid|name (default: the recipe's output), time?, maxSide? (default 320)} -> {width, height, png (base64), shaderError} · the layer alone with that node as the output, without changing the project`
+
+## recipe
+
+- `recipe.list` Recipes
+  `{search?, tag?} -> recipes: one line each (name, description, tags, source built-in|library, exposed parameter names), inProject: recipe groups on layers, folder · cheap: read this before building anything by hand`
+- `recipe.describe` Describe Recipe
+  `{recipe: name|.fvxrecipe path|object} -> name, description, tags, node count, params: [{name, type, default, min?, max?, options?}] · what recipe.apply's `params` accepts`
+- `recipe.validate` Validate Recipe
+  `{recipe: object|name} -> {ok, problems: [every problem at once: unknown effects or parameters, wrong value types, links to missing nodes, input 1 on a node that takes one image, loops, shader compile errors with lines]} · changes nothing`
+- `recipe.apply` Apply Recipe
+  `{recipe: name (recipe.list)|.fvxrecipe path, layer?|layers?, params?: {exposed name: value}, first?: bool (put it before the layer's other effects), replaceEffects?: bool} · one undo step; the recipe becomes one group in Effect Controls with its nodes inside, every node parameter keyframable`
+- `recipe.build` Build Recipe
+  `{recipe: {name?, description?, nodes: [{key, effect: id|name, name?, params?: {param: value}}], links?: [{from: key, to: key, input?: 0|1}], output?: key, exposed?: [{node: key, param, name?}]}, layer?|layers?, params?, first?, replaceEffects?} · checks the whole graph first and applies nothing unless all of it is valid (every problem is returned at once); one undo step. A node's input 0 is the image it changes (the layer when unlinked); input 1 is the second image of Blend Inputs, Matte From Input, Displace By Input and GLSL Shader. Values: numbers, true/false, [x, y], #rrggbb or [r, g, b], option names`
+- `recipe.save` Save Recipe
+  `{layer?, recipe?: uid|name (the layer's recipe; without one, the layer's whole effect stack in order), name?, description?, tags?, overwrite?: bool} -> {path, recipe} · writes ~/.formvfx/recipes/[name].fvxrecipe`
+- `recipe.fromSelection` Effects to Recipe · Effect
+  `{layer?, effects?: [uids] (default: all the layer's effects), name?, save?: bool} -> {recipe, graph} · moves those effects, in order, into one recipe group (one undo step)`
+- `recipe.export` Export Recipe
+  `{path, recipe?: name|uid, layer?} -> {path} · a library recipe by name, or a layer's recipe or effect stack, as a .fvxrecipe file`
+- `recipe.import` Import Recipe
+  `{path: .fvxrecipe, name?, overwrite?} -> {path, recipe} · checks it, then copies it into the recipe library`
+- `recipe.diff` Compare Recipes
+  `{a: name|object, b: name|object} -> {same, changes: [{node, change: added|removed|effect|params, from?, to?}, links, exposed]}`
 
 ## rig
 

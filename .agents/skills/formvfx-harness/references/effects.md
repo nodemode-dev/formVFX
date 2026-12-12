@@ -2,11 +2,11 @@
 
 Generated from the formvfx engine by `./formvfx agents sync`; do not edit by hand.
 
-306 effects in 21 categories. Apply with `apply_effect {layer, effect, params}` (the id or the name) or `execute effect.apply {effect, layers}`. Each parameter is listed as `id` = default (control). After applying, the parameter's property path is `effects/#N/[id]` where N is the effect's position on the layer (1 = top); `get_layer` shows the exact paths. GPU marks effects that render on the GPU when it is available; every effect also renders on the CPU.
+312 effects in 22 categories. Apply with `apply_effect {layer, effect, params}` (the id or the name) or `execute effect.apply {effect, layers}`. Each parameter is listed as `id` = default (control). After applying, the parameter's property path is `effects/#N/[id]` where N is the effect's position on the layer (1 = top); `get_layer` shows the exact paths. GPU marks effects that render on the GPU when it is available; every effect also renders on the CPU.
 
 ## Contents
 
-`3D Channel` (8) `Audio` (13) `Blur & Sharpen` (16) `Channel` (14) `Color Correction` (39) `Distort` (38) `Expression Controls` (9) `Generate` (26) `Immersive Video` (12) `Keying` (11) `Matte` (5) `Noise & Grain` (14) `Obsolete` (10) `Paint` (1) `Perspective` (10) `Simulation` (18) `Stylize` (26) `Text` (2) `Time` (8) `Transition` (17) `Utility` (9)
+`3D Channel` (8) `Audio` (13) `Blur & Sharpen` (16) `Channel` (14) `Color Correction` (39) `Distort` (38) `Expression Controls` (9) `Immersive Video` (12) `Keying` (11) `Matte` (5) `Noise & Grain` (14) `Obsolete` (10) `Paint` (1) `Perspective` (10) `Procedural` (26) `Recipe Nodes` (6) `Simulation` (18) `Stylize` (26) `Text` (2) `Time` (8) `Transition` (17) `Utility` (9)
 
 ## 3D Channel
 
@@ -303,61 +303,6 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - **Stereo 3D Controls** `fx.control.stereo3d`
   `view` = 0 (menu Anaglyph Red Cyan|Stereo Pair (Side by Side)|Left Eye|Right Eye|Balanced Red Cyan); `sceneDepth` = 3.5 (slider 0..10); `convergence` = true (checkbox); `convergenceOffset` = 0 (slider -2000..2000); `swap` = false (checkbox)
 
-## Generate
-
-- **4-Color Gradient** `fx.generate.fourColor`
-  `p1` = {"relative": [0.1, 0.1]} (point); `c1` = [1, 1, 0, 1] (color); `p2` = {"relative": [0.9, 0.1]} (point); `c2` = [0, 1, 0, 1] (color); `p3` = {"relative": [0.1, 0.9]} (point); `c3` = [1, 0, 1, 1] (color); `p4` = {"relative": [0.9, 0.9]} (point); `c4` = [0, 0, 1, 1] (color); `blend` = 100 (slider 1..1000); `opacity` = 100 (slider 0..100); `mode` = 0 (menu None|Normal|Add|Multiply|Screen|Overlay|Soft Light|Hard Light)
-- **Advanced Lightning** `fx.generate.advancedLightning`
-  `type` = 0 (menu Direction|Strike|Breaking|Bouncy|Omni|Anywhere|Vertical|Two-Way Strike); `origin` = {"relative": [0.2, 0.2]} (point); `direction` = {"relative": [0.8, 0.8]} (point); `conductivity` = 10 (slider 0..100); `coreRadius` = 2 (slider 0..10); `coreOpacity` = 75 (slider 0..100); `coreColor` = [1, 1, 1, 1] (color); `glowRadius` = 30 (slider 0..100); `glowOpacity` = 50 (slider 0..100); `glowColor` = [0.25, 0.25, 1, 1] (color); `turbulence` = 1 (slider 0..10); `forking` = 25 (slider 0..100); `decay` = 0.3 (slider 0..1); `composite` = false (checkbox)
-- **Audio Spectrum** `fx.generate.audioSpectrum`
-  `audioLayer` = null (layer); `start` = {"relative": [0.1, 0.5]} (point); `end` = {"relative": [0.9, 0.5]} (point); `path` = 0 (mask); `startFrequency` = 20 (slider 1..10000); `endFrequency` = 1000 (slider 1..22000); `bands` = 64 (slider 1..4096); `maxHeight` = 400 (slider 0..2000); `duration` = 90 (slider 1..3000); `thickness` = 3 (slider 0..20); `softness` = 50 (slider 0..100); `inside` = [1, 1, 1, 1] (color); `outside` = [0.3, 0.6, 1, 1] (color); `display` = 0 (menu Digital|Analog lines|Analog dots); `side` = 2 (menu Side A|Side B|Side A & B); `composite` = false (checkbox)
-- **Audio Waveform** `fx.generate.audioWaveform`
-  `audioLayer` = null (layer); `start` = {"relative": [0.1, 0.5]} (point); `end` = {"relative": [0.9, 0.5]} (point); `path` = 0 (mask); `samples` = 200 (slider 2..2000); `maxHeight` = 100 (slider 0..500); `duration` = 200 (slider 1..10000); `thickness` = 2 (slider 0..20); `softness` = 10 (slider 0..100); `inside` = [1, 1, 1, 1] (color); `outside` = [0.3, 0.6, 1, 1] (color); `display` = 1 (menu Digital|Analog lines|Analog dots); `composite` = false (checkbox)
-- **Beam** `fx.generate.beam`
-  `start` = {"relative": [0.2, 0.5]} (point); `end` = {"relative": [0.8, 0.5]} (point); `length` = 30 (slider 0..100); `time` = 0 (slider 0..100); `startThickness` = 8 (slider 0..100); `endThickness` = 8 (slider 0..100); `softness` = 50 (slider 0..100); `inside` = [1, 1, 1, 1] (color); `outside` = [1, 0, 0, 1] (color); `composite` = true (checkbox)
-- **CC Glue Gun** `fx.generate.ccGlueGun`
-  `brushPosition` = {"relative": [0.5, 0.5]} (point); `strokeWidth` = 30 (slider 0..100); `density` = 100 (slider 0..100); `timeSpan` = 1 (slider 0..30); `reflection` = 50 (slider 0..100); `color` = [0.8, 0.9, 1, 1] (color); `lightDirection` = -45 (angle)
-- **CC Light Burst 2.5** `fx.generate.ccLightBurst`
-  `center` = {"relative": [0.5, 0.5]} (point); `intensity` = 100 (slider 0..500); `rayLength` = 50 (slider 0..200); `burst` = 0 (menu Straight|Fade|Center); `halfStar` = false (checkbox); `setColor` = false (checkbox); `color` = [1, 1, 1, 1] (color)
-- **CC Light Rays** `fx.generate.ccLightRays`
-  `intensity` = 100 (slider 0..500); `center` = {"relative": [0.5, 0.5]} (point); `radius` = 40 (slider 0..200); `warpSoftness` = 50 (slider 0..100); `shape` = 0 (menu Round|Square); `colorFromSource` = true (checkbox); `allowBrightening` = true (checkbox); `color` = [1, 1, 1, 1] (color); `mode` = 0 (menu Add|Lighten|Screen|None)
-- **CC Light Sweep** `fx.generate.ccLightSweep`
-  `center` = {"relative": [0.5, 0.5]} (point); `direction` = -30 (angle); `shape` = 1 (menu Linear|Smooth|Sharp); `width` = 50 (slider 0..300); `intensity` = 50 (slider 0..200); `edgeIntensity` = 100 (slider 0..200); `edgeThickness` = 1 (slider 0..10); `color` = [1, 1, 1, 1] (color); `reception` = 0 (menu Add|Composite|Cutout)
-- **CC Threads** `fx.generate.ccThreads`
-  `width` = 20 (slider 1..100); `height` = 20 (slider 1..100); `overlaps` = 2 (slider 1..10); `direction` = 0 (angle); `center` = {"relative": [0.5, 0.5]} (point); `coverage` = 80 (slider 0..100); `shadowing` = 50 (slider 0..100); `texture` = 20 (slider 0..100)
-- **Cell Pattern** `fx.generate.cellPattern`
-  `pattern` = 0 (menu Bubbles|Crystals|Plates|Static Plates|Crystallized|Pillow|Mixed Crystals|Tubular); `invert` = false (checkbox); `contrast` = 100 (slider 0..10000); `overflow` = 1 (menu Clip|Soft Clamp|Wrap Back); `disperse` = 1 (slider 0..1.5); `size` = 60 (slider 10..200); `offset` = {"relative": [0.5, 0.5]} (point); `evolution` = 0 (angle); `seed` = 0 (slider 0..10000)
-- **Checkerboard** `fx.generate.checkerboard`
-  `anchor` = {"relative": [0.0, 0.0]} (point); `size` = [64, 64] (pixels); `color` = [1, 1, 1, 1] (color); `opacity` = 100 (slider 0..100); `mode` = 0 (menu None|Normal|Add|Multiply|Screen|Overlay|Soft Light|Hard Light)
-- **Circle** `fx.generate.circle`
-  `center` = {"relative": [0.5, 0.5]} (point); `radius` = 75 (slider 0..1000); `edge` = 0 (menu None|Thickness|Edge Radius); `thickness` = 10 (slider 0..200); `featherOuter` = 0 (slider 0..200); `featherInner` = 0 (slider 0..200); `invert` = false (checkbox); `color` = [1, 1, 1, 1] (color); `opacity` = 100 (slider 0..100); `mode` = 1 (menu None|Normal|Add|Multiply|Screen|Overlay|Soft Light|Hard Light)
-- **Ellipse** `fx.generate.ellipse`
-  `center` = {"relative": [0.5, 0.5]} (point); `width` = 200 (slider 0..1000); `height` = 200 (slider 0..1000); `thickness` = 4 (slider 0..100); `softness` = 50 (slider 0..100); `inside` = [1, 1, 1, 1] (color); `outside` = [0, 0, 1, 1] (color); `composite` = false (checkbox)
-- **Eyedropper Fill** `fx.generate.eyedropperFill`
-  `samplePoint` = {"relative": [0.5, 0.5]} (point); `sampleRadius` = 0 (slider 0..50); `average` = 0 (menu Skip Empty|All|All Premultiplied|Including Alpha); `maintainAlpha` = true (checkbox); `blend` = 0 (slider 0..100)
-- **Fill** `fx.generate.fill`
-  `color` = [1, 0, 0, 1] (color); `invert` = false (checkbox); `opacity` = 100 (slider 0..100)
-- **Fractal** `fx.generate.fractalSet`
-  `set` = 0 (menu Mandelbrot|Mandelbrot Inverse|Julia|Julia Inverse); `x` = -0.75 (slider -2..2); `y` = 0 (slider -2..2); `magnification` = 0 (slider -5..30); `escape` = 100 (slider 1..1024); `juliaX` = -0.8 (slider -2..2); `juliaY` = 0.156 (slider -2..2); `palette` = 1 (menu Lightness Gradient|Hue|Rainbow); `cycleSteps` = 30 (slider 1..1000); `cycleOffset` = 0 (angle); `transparency` = false (checkbox)
-- **Gradient Ramp** `fx.generate.gradientRamp`
-  `start` = {"relative": [0.5, 0.0]} (point); `startColor` = [0, 0, 0, 1] (color); `end` = {"relative": [0.5, 1.0]} (point); `endColor` = [1, 1, 1, 1] (color); `shape` = 0 (menu Linear Ramp|Radial Ramp); `scatter` = 0 (slider 0..100); `blend` = 0 (slider 0..100)
-- **Grid** `fx.generate.grid`
-  `anchor` = {"relative": [0.0, 0.0]} (point); `size` = [64, 64] (pixels); `border` = 2 (slider 0..50); `invert` = false (checkbox); `color` = [1, 1, 1, 1] (color); `opacity` = 100 (slider 0..100); `mode` = 0 (menu None|Normal|Add|Multiply|Screen|Overlay|Soft Light|Hard Light)
-- **Lens Flare** `fx.generate.lensFlare`
-  `center` = {"relative": [0.3, 0.3]} (point); `brightness` = 100 (slider 0..300); `lens` = 0 (menu 50-300mm Zoom|35mm Prime|105mm Prime); `blend` = 0 (slider 0..100)
-- **Paint Bucket** `fx.generate.paintBucket`
-  `fillPoint` = {"relative": [0.5, 0.5]} (point); `selector` = 0 (menu Color & Alpha|Straight Color|Transparency|Opacity|Alpha Channel); `tolerance` = 10 (slider 0..100); `viewThreshold` = false (checkbox); `stroke` = 0 (menu Antialias|Feather|Spread|Choke|Stroke); `strokeWidth` = 3 (slider 0..30); `invert` = false (checkbox); `color` = [1, 0, 0, 1] (color); `opacity` = 100 (slider 0..100); `mode` = 0 (menu Normal|Add|Multiply|Screen|Behind|Fill Only)
-- **Radio Waves** `fx.generate.radioWaves`
-  `producer` = {"relative": [0.5, 0.5]} (point); `waveType` = 0 (menu Polygon|Mask); `sides` = 64 (slider 3..64); `star` = false (checkbox); `starDepth` = 50 (slider 0..100); `mask` = 0 (mask); `frequency` = 1 (slider 0..30); `expansion` = 5 (slider 0..50); `orientation` = 0 (angle); `spin` = 0 (angle); `velocity` = 0 (slider -50..50); `direction` = 90 (angle); `lifespan` = 10 (slider 0..100); `color` = [1, 1, 1, 1] (color); `startOpacity` = 100 (slider 0..100); `endOpacity` = 0 (slider 0..100); `startWidth` = 5 (slider 0..50); `endWidth` = 5 (slider 0..50); `fadeIn` = 0 (slider 0..10); `fadeOut` = 0 (slider 0..10)
-- **Scribble** `fx.generate.scribble`
-  `mask` = 0 (mask); `fill` = 0 (menu Inside|Centered Edge|Inside Edge|Outside Edge); `edgeWidth` = 10 (slider 0..100); `color` = [1, 0, 0, 1] (color); `opacity` = 100 (slider 0..100); `angle` = 45 (angle); `strokeWidth` = 3 (slider 0.1..20); `spacing` = 6 (slider 1..30); `curviness` = 50 (slider 0..100); `spacingVariation` = 25 (slider 0..100); `start` = 0 (slider 0..100); `end` = 100 (slider 0..100); `wiggle` = 1 (menu Static|Jumpy|Smooth); `wigglesPerSecond` = 5 (slider 0..30); `composite` = 1 (menu On Original Image|On Transparent|Reveal Original Image)
-- **Stroke** `fx.generate.stroke`
-  `path` = 0 (mask); `allMasks` = false (checkbox); `color` = [1, 1, 1, 1] (color); `brushSize` = 2 (slider 0..50); `hardness` = 75 (slider 0..100); `opacity` = 100 (slider 0..100); `start` = 0 (slider 0..100); `end` = 100 (slider 0..100); `style` = 0 (menu On Original Image|On Transparent|Reveal Original Image)
-- **Vegas** `fx.generate.vegas`
-  `strokeFrom` = 0 (menu Image Contours|Mask/Path); `path` = 0 (mask); `threshold` = 50 (slider 0..100); `segments` = 32 (slider 1..1000); `length` = 0.5 (slider 0..1); `rotation` = 0 (angle); `mode` = 1 (menu Transparent|Over|Under|Stencil); `color` = [1, 1, 1, 1] (color); `width` = 2 (slider 0..20); `hardness` = 0.5 (slider 0..1); `opacity` = 100 (slider 0..100)
-- **Write-on** `fx.generate.writeOn`
-  `brushPosition` = {"relative": [0.5, 0.5]} (point); `color` = [1, 1, 1, 1] (color); `brushSize` = 10 (slider 0..100); `hardness` = 75 (slider 0..100); `opacity` = 100 (slider 0..100); `strokeLength` = 0 (slider 0..600); `spacing` = 0.01 (slider 0.001..1); `style` = 0 (menu On Original Image|On Transparent|Reveal Original Image)
-
 ## Immersive Video
 
 - **VR Blur** `fx.vr.blur`
@@ -503,6 +448,75 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
   `color` = [0, 0, 0, 1] (color); `opacity` = 50 (slider 0..100); `direction` = 135 (angle); `distance` = 5 (slider 0..120); `softness` = 0 (slider 0..250); `shadowOnly` = false (checkbox)
 - **Radial Shadow** `fx.perspective.radialShadow`
   `color` = [0, 0, 0, 1] (color); `opacity` = 50 (slider 0..100); `lightSource` = {"relative": [0.3, 0.2]} (point); `distance` = 10 (slider 1..100); `softness` = 0 (slider 0..100); `render` = 0 (menu Regular|Glass Edge); `shadowOnly` = false (checkbox)
+
+## Procedural
+
+- **4-Color Gradient** `fx.generate.fourColor`
+  `p1` = {"relative": [0.1, 0.1]} (point); `c1` = [1, 1, 0, 1] (color); `p2` = {"relative": [0.9, 0.1]} (point); `c2` = [0, 1, 0, 1] (color); `p3` = {"relative": [0.1, 0.9]} (point); `c3` = [1, 0, 1, 1] (color); `p4` = {"relative": [0.9, 0.9]} (point); `c4` = [0, 0, 1, 1] (color); `blend` = 100 (slider 1..1000); `opacity` = 100 (slider 0..100); `mode` = 0 (menu None|Normal|Add|Multiply|Screen|Overlay|Soft Light|Hard Light)
+- **Advanced Lightning** `fx.generate.advancedLightning`
+  `type` = 0 (menu Direction|Strike|Breaking|Bouncy|Omni|Anywhere|Vertical|Two-Way Strike); `origin` = {"relative": [0.2, 0.2]} (point); `direction` = {"relative": [0.8, 0.8]} (point); `conductivity` = 10 (slider 0..100); `coreRadius` = 2 (slider 0..10); `coreOpacity` = 75 (slider 0..100); `coreColor` = [1, 1, 1, 1] (color); `glowRadius` = 30 (slider 0..100); `glowOpacity` = 50 (slider 0..100); `glowColor` = [0.25, 0.25, 1, 1] (color); `turbulence` = 1 (slider 0..10); `forking` = 25 (slider 0..100); `decay` = 0.3 (slider 0..1); `composite` = false (checkbox)
+- **Audio Spectrum** `fx.generate.audioSpectrum`
+  `audioLayer` = null (layer); `start` = {"relative": [0.1, 0.5]} (point); `end` = {"relative": [0.9, 0.5]} (point); `path` = 0 (mask); `startFrequency` = 20 (slider 1..10000); `endFrequency` = 1000 (slider 1..22000); `bands` = 64 (slider 1..4096); `maxHeight` = 400 (slider 0..2000); `duration` = 90 (slider 1..3000); `thickness` = 3 (slider 0..20); `softness` = 50 (slider 0..100); `inside` = [1, 1, 1, 1] (color); `outside` = [0.3, 0.6, 1, 1] (color); `display` = 0 (menu Digital|Analog lines|Analog dots); `side` = 2 (menu Side A|Side B|Side A & B); `composite` = false (checkbox)
+- **Audio Waveform** `fx.generate.audioWaveform`
+  `audioLayer` = null (layer); `start` = {"relative": [0.1, 0.5]} (point); `end` = {"relative": [0.9, 0.5]} (point); `path` = 0 (mask); `samples` = 200 (slider 2..2000); `maxHeight` = 100 (slider 0..500); `duration` = 200 (slider 1..10000); `thickness` = 2 (slider 0..20); `softness` = 10 (slider 0..100); `inside` = [1, 1, 1, 1] (color); `outside` = [0.3, 0.6, 1, 1] (color); `display` = 1 (menu Digital|Analog lines|Analog dots); `composite` = false (checkbox)
+- **Beam** `fx.generate.beam`
+  `start` = {"relative": [0.2, 0.5]} (point); `end` = {"relative": [0.8, 0.5]} (point); `length` = 30 (slider 0..100); `time` = 0 (slider 0..100); `startThickness` = 8 (slider 0..100); `endThickness` = 8 (slider 0..100); `softness` = 50 (slider 0..100); `inside` = [1, 1, 1, 1] (color); `outside` = [1, 0, 0, 1] (color); `composite` = true (checkbox)
+- **CC Glue Gun** `fx.generate.ccGlueGun`
+  `brushPosition` = {"relative": [0.5, 0.5]} (point); `strokeWidth` = 30 (slider 0..100); `density` = 100 (slider 0..100); `timeSpan` = 1 (slider 0..30); `reflection` = 50 (slider 0..100); `color` = [0.8, 0.9, 1, 1] (color); `lightDirection` = -45 (angle)
+- **CC Light Burst 2.5** `fx.generate.ccLightBurst`
+  `center` = {"relative": [0.5, 0.5]} (point); `intensity` = 100 (slider 0..500); `rayLength` = 50 (slider 0..200); `burst` = 0 (menu Straight|Fade|Center); `halfStar` = false (checkbox); `setColor` = false (checkbox); `color` = [1, 1, 1, 1] (color)
+- **CC Light Rays** `fx.generate.ccLightRays`
+  `intensity` = 100 (slider 0..500); `center` = {"relative": [0.5, 0.5]} (point); `radius` = 40 (slider 0..200); `warpSoftness` = 50 (slider 0..100); `shape` = 0 (menu Round|Square); `colorFromSource` = true (checkbox); `allowBrightening` = true (checkbox); `color` = [1, 1, 1, 1] (color); `mode` = 0 (menu Add|Lighten|Screen|None)
+- **CC Light Sweep** `fx.generate.ccLightSweep`
+  `center` = {"relative": [0.5, 0.5]} (point); `direction` = -30 (angle); `shape` = 1 (menu Linear|Smooth|Sharp); `width` = 50 (slider 0..300); `intensity` = 50 (slider 0..200); `edgeIntensity` = 100 (slider 0..200); `edgeThickness` = 1 (slider 0..10); `color` = [1, 1, 1, 1] (color); `reception` = 0 (menu Add|Composite|Cutout)
+- **CC Threads** `fx.generate.ccThreads`
+  `width` = 20 (slider 1..100); `height` = 20 (slider 1..100); `overlaps` = 2 (slider 1..10); `direction` = 0 (angle); `center` = {"relative": [0.5, 0.5]} (point); `coverage` = 80 (slider 0..100); `shadowing` = 50 (slider 0..100); `texture` = 20 (slider 0..100)
+- **Cell Pattern** `fx.generate.cellPattern`
+  `pattern` = 0 (menu Bubbles|Crystals|Plates|Static Plates|Crystallized|Pillow|Mixed Crystals|Tubular); `invert` = false (checkbox); `contrast` = 100 (slider 0..10000); `overflow` = 1 (menu Clip|Soft Clamp|Wrap Back); `disperse` = 1 (slider 0..1.5); `size` = 60 (slider 10..200); `offset` = {"relative": [0.5, 0.5]} (point); `evolution` = 0 (angle); `seed` = 0 (slider 0..10000)
+- **Checkerboard** `fx.generate.checkerboard`
+  `anchor` = {"relative": [0.0, 0.0]} (point); `size` = [64, 64] (pixels); `color` = [1, 1, 1, 1] (color); `opacity` = 100 (slider 0..100); `mode` = 0 (menu None|Normal|Add|Multiply|Screen|Overlay|Soft Light|Hard Light)
+- **Circle** `fx.generate.circle`
+  `center` = {"relative": [0.5, 0.5]} (point); `radius` = 75 (slider 0..1000); `edge` = 0 (menu None|Thickness|Edge Radius); `thickness` = 10 (slider 0..200); `featherOuter` = 0 (slider 0..200); `featherInner` = 0 (slider 0..200); `invert` = false (checkbox); `color` = [1, 1, 1, 1] (color); `opacity` = 100 (slider 0..100); `mode` = 1 (menu None|Normal|Add|Multiply|Screen|Overlay|Soft Light|Hard Light)
+- **Ellipse** `fx.generate.ellipse`
+  `center` = {"relative": [0.5, 0.5]} (point); `width` = 200 (slider 0..1000); `height` = 200 (slider 0..1000); `thickness` = 4 (slider 0..100); `softness` = 50 (slider 0..100); `inside` = [1, 1, 1, 1] (color); `outside` = [0, 0, 1, 1] (color); `composite` = false (checkbox)
+- **Eyedropper Fill** `fx.generate.eyedropperFill`
+  `samplePoint` = {"relative": [0.5, 0.5]} (point); `sampleRadius` = 0 (slider 0..50); `average` = 0 (menu Skip Empty|All|All Premultiplied|Including Alpha); `maintainAlpha` = true (checkbox); `blend` = 0 (slider 0..100)
+- **Fill** `fx.generate.fill`
+  `color` = [1, 0, 0, 1] (color); `invert` = false (checkbox); `opacity` = 100 (slider 0..100)
+- **Fractal** `fx.generate.fractalSet`
+  `set` = 0 (menu Mandelbrot|Mandelbrot Inverse|Julia|Julia Inverse); `x` = -0.75 (slider -2..2); `y` = 0 (slider -2..2); `magnification` = 0 (slider -5..30); `escape` = 100 (slider 1..1024); `juliaX` = -0.8 (slider -2..2); `juliaY` = 0.156 (slider -2..2); `palette` = 1 (menu Lightness Gradient|Hue|Rainbow); `cycleSteps` = 30 (slider 1..1000); `cycleOffset` = 0 (angle); `transparency` = false (checkbox)
+- **Gradient Ramp** `fx.generate.gradientRamp`
+  `start` = {"relative": [0.5, 0.0]} (point); `startColor` = [0, 0, 0, 1] (color); `end` = {"relative": [0.5, 1.0]} (point); `endColor` = [1, 1, 1, 1] (color); `shape` = 0 (menu Linear Ramp|Radial Ramp); `scatter` = 0 (slider 0..100); `blend` = 0 (slider 0..100)
+- **Grid** `fx.generate.grid`
+  `anchor` = {"relative": [0.0, 0.0]} (point); `size` = [64, 64] (pixels); `border` = 2 (slider 0..50); `invert` = false (checkbox); `color` = [1, 1, 1, 1] (color); `opacity` = 100 (slider 0..100); `mode` = 0 (menu None|Normal|Add|Multiply|Screen|Overlay|Soft Light|Hard Light)
+- **Lens Flare** `fx.generate.lensFlare`
+  `center` = {"relative": [0.3, 0.3]} (point); `brightness` = 100 (slider 0..300); `lens` = 0 (menu 50-300mm Zoom|35mm Prime|105mm Prime); `blend` = 0 (slider 0..100)
+- **Paint Bucket** `fx.generate.paintBucket`
+  `fillPoint` = {"relative": [0.5, 0.5]} (point); `selector` = 0 (menu Color & Alpha|Straight Color|Transparency|Opacity|Alpha Channel); `tolerance` = 10 (slider 0..100); `viewThreshold` = false (checkbox); `stroke` = 0 (menu Antialias|Feather|Spread|Choke|Stroke); `strokeWidth` = 3 (slider 0..30); `invert` = false (checkbox); `color` = [1, 0, 0, 1] (color); `opacity` = 100 (slider 0..100); `mode` = 0 (menu Normal|Add|Multiply|Screen|Behind|Fill Only)
+- **Radio Waves** `fx.generate.radioWaves`
+  `producer` = {"relative": [0.5, 0.5]} (point); `waveType` = 0 (menu Polygon|Mask); `sides` = 64 (slider 3..64); `star` = false (checkbox); `starDepth` = 50 (slider 0..100); `mask` = 0 (mask); `frequency` = 1 (slider 0..30); `expansion` = 5 (slider 0..50); `orientation` = 0 (angle); `spin` = 0 (angle); `velocity` = 0 (slider -50..50); `direction` = 90 (angle); `lifespan` = 10 (slider 0..100); `color` = [1, 1, 1, 1] (color); `startOpacity` = 100 (slider 0..100); `endOpacity` = 0 (slider 0..100); `startWidth` = 5 (slider 0..50); `endWidth` = 5 (slider 0..50); `fadeIn` = 0 (slider 0..10); `fadeOut` = 0 (slider 0..10)
+- **Scribble** `fx.generate.scribble`
+  `mask` = 0 (mask); `fill` = 0 (menu Inside|Centered Edge|Inside Edge|Outside Edge); `edgeWidth` = 10 (slider 0..100); `color` = [1, 0, 0, 1] (color); `opacity` = 100 (slider 0..100); `angle` = 45 (angle); `strokeWidth` = 3 (slider 0.1..20); `spacing` = 6 (slider 1..30); `curviness` = 50 (slider 0..100); `spacingVariation` = 25 (slider 0..100); `start` = 0 (slider 0..100); `end` = 100 (slider 0..100); `wiggle` = 1 (menu Static|Jumpy|Smooth); `wigglesPerSecond` = 5 (slider 0..30); `composite` = 1 (menu On Original Image|On Transparent|Reveal Original Image)
+- **Stroke** `fx.generate.stroke`
+  `path` = 0 (mask); `allMasks` = false (checkbox); `color` = [1, 1, 1, 1] (color); `brushSize` = 2 (slider 0..50); `hardness` = 75 (slider 0..100); `opacity` = 100 (slider 0..100); `start` = 0 (slider 0..100); `end` = 100 (slider 0..100); `style` = 0 (menu On Original Image|On Transparent|Reveal Original Image)
+- **Vegas** `fx.generate.vegas`
+  `strokeFrom` = 0 (menu Image Contours|Mask/Path); `path` = 0 (mask); `threshold` = 50 (slider 0..100); `segments` = 32 (slider 1..1000); `length` = 0.5 (slider 0..1); `rotation` = 0 (angle); `mode` = 1 (menu Transparent|Over|Under|Stencil); `color` = [1, 1, 1, 1] (color); `width` = 2 (slider 0..20); `hardness` = 0.5 (slider 0..1); `opacity` = 100 (slider 0..100)
+- **Write-on** `fx.generate.writeOn`
+  `brushPosition` = {"relative": [0.5, 0.5]} (point); `color` = [1, 1, 1, 1] (color); `brushSize` = 10 (slider 0..100); `hardness` = 75 (slider 0..100); `opacity` = 100 (slider 0..100); `strokeLength` = 0 (slider 0..600); `spacing` = 0.01 (slider 0.001..1); `style` = 0 (menu On Original Image|On Transparent|Reveal Original Image)
+
+## Recipe Nodes
+
+- **Blend Inputs** `fx.recipe.blend`
+  `mode` = 0 (menu Normal|Add|Multiply|Screen|Overlay|Difference|Subtract|Lighten|Darken|Behind); `opacity` = 100 (slider 0..100); `swap` = false (checkbox)
+- **Displace By Input** `fx.recipe.displace`
+  `amountX` = 20 (slider -200..200); `amountY` = 20 (slider -200..200); `wrap` = false (checkbox)
+- **GLSL Shader** `fx.recipe.shader`
+  `code` = "void mainImage(out vec4 fragColor, in vec2 fragCoord) {\n  vec2 uv = fragCoord / iResolution.xy;\n  vec3 c = 0.5 + 0.5 * cos(iTime + uv.xyx + vec3(0.0, 2.0, 4.0));\n  fragColor = vec4(c * color.rgb, 1.0);\n}\n" (plain); `p1` = 0.5 (slider 0..1); `p2` = 0.5 (slider 0..1); `p3` = 0.5 (slider 0..1); `p4` = 0.5 (slider 0..1); `color` = [1, 1, 1, 1] (color)
+- **Matte From Input** `fx.recipe.matte`
+  `channel` = 0 (menu Alpha|Luminance); `invert` = false (checkbox)
+- **Transform Image** `fx.recipe.transform`
+  `offset` = [0, 0] (plain); `scale` = 100 (slider 0..400); `rotation` = 0 (slider -180..180); `tile` = false (checkbox)
+- **Transparent** `fx.recipe.clear`
 
 ## Simulation
 

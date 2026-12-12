@@ -18,7 +18,7 @@ _QUERY_IDS = {
     "project.summary", "project.usage", "prop.get", "puppet.info", "renderQueue.formats", "renderQueue.list",
     "renderQueue.templates", "shortcuts.conflicts", "shortcuts.list", "text.animatorProperties", "text.presets",
     "track.status", "warp.status", "text.fonts", "text.fontFeatures", "view.get3D",
-    "essential.list", "essential.templates", "effect.plugins.list", "effect.plugins.check", "effect.plugins.checkStatus", "face.models", "file.scripts.list", "scriptui.list",
+    "essential.list", "essential.templates", "effect.plugins.list", "effect.plugins.check", "effect.plugins.checkStatus", "recipe.list", "recipe.describe", "recipe.validate", "recipe.diff", "proc.graph", "proc.nodeKinds", "proc.preview", "face.models", "file.scripts.list", "scriptui.list",
 }
 _READ_RPC = {"command.list", "command.describe", "ui.state", "ui.overlays", "ui.graph", "ui.flowchart", "text.library", "roto.objectPreview", "menu.bar", "menu.titles", "effects.catalog", "frame.png", "engine.info", "activity.list", "project.json", "link.info", "render.status", "formext.list"}
 ASK_SECONDS = 180

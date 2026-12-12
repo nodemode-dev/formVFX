@@ -27,6 +27,8 @@ ROOT = Path(__file__).resolve().parent.parent
 BACKEND = ROOT / "backend"
 SKILL = ROOT / ".claude" / "skills" / "formvfx-harness"
 MIRROR = ROOT / ".agents" / "skills" / "formvfx-harness"
+RECIPES = ROOT / ".claude" / "skills" / "formvfx-recipes"
+RECIPES_MIRROR = ROOT / ".agents" / "skills" / "formvfx-recipes"
 GENERATED = ("commands.md", "effects.md", "property-paths.md", "tools.md")
 SKILLS = ROOT / ".claude" / "skills"
 MANIFEST = ROOT / "agents" / "manifest.json"
@@ -319,11 +321,12 @@ def sync(check: bool, manifest_only: bool = False) -> int:
             if not check:
                 ref.parent.mkdir(parents=True, exist_ok=True)
                 ref.write_text(text, encoding="utf-8")
-    if not MIRROR.exists() or _files(MIRROR) != _files(SKILL):
-        drift.append(str(MIRROR.relative_to(ROOT)))
-        if not check:
-            shutil.rmtree(MIRROR, ignore_errors=True)
-            shutil.copytree(SKILL, MIRROR)
+    for src, dst in ((SKILL, MIRROR), (RECIPES, RECIPES_MIRROR)):
+        if not dst.exists() or _files(dst) != _files(src):
+            drift.append(str(dst.relative_to(ROOT)))
+            if not check:
+                shutil.rmtree(dst, ignore_errors=True)
+                shutil.copytree(src, dst)
     if check:
         print("agents: in step" if not drift else "agents: drifted: " + ", ".join(drift) + " (run ./formvfx agents sync)")
         return 1 if drift else 0
