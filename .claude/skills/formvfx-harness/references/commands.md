@@ -302,7 +302,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `layer.lightSettings` Light Settings · Layer > Light
   `{layer?, name?, kind?, color?, intensity?, coneAngle?, coneFeather?, falloff?, radius?, falloffDistance?, castsShadows?, shadowDarkness?, shadowDiffusion?, source?, environmentRotation?, position?, poi?}`
 - `layer.newModel` 3D Model Layer
-  `{item?: id or name of a 3D model footage item, path?: a .gltf, .glb or .obj file to import, name?, time? (s), index? (1-based stack position), position? ([x, y] comp px)}`
+  `{item?: id or name of a 3D model footage item, path?: a .gltf, .glb, .obj, .stl, .ply or .3mf file to import, name?, time? (s), index? (1-based stack position), position? ([x, y] comp px)}`
 - `layer.new3dPrimitive` 3D Primitive · Layer > New
   `{kind: cube|sphere|plane|torus|cone|cylinder, name?, width?, height?, depth?, radius?, tubeRadius?, segments?, rings?, position? [x,y,z], baseColor?, metallic? (0..1 or %), roughness? (0..1 or %), emissive?, castsShadows?: off|on|only, acceptsShadows?: off|on|only, acceptsLights?}`
 - `layer.newPrimitive` New 3D Primitive

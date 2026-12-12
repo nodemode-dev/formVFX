@@ -165,7 +165,7 @@ pub fn new_model(e: &mut Engine, p: &Json) -> Res {
         let r = super::file::import(e, &json!({"paths": [path]}))?;
         r.get("items").and_then(Json::as_array).and_then(|a| a.first()).and_then(Json::as_u64).ok_or_else(|| format!("could not import {path}"))?
     } else {
-        let v = p.get("item").ok_or("pass `item` (a 3D model footage item) or `path` (.gltf, .glb or .obj)")?;
+        let v = p.get("item").ok_or("pass `item` (a 3D model footage item) or `path` (.gltf, .glb, .obj, .stl, .ply or .3mf)")?;
         match v {
             Json::Number(n) => n.as_u64().unwrap_or(0),
             Json::String(s) => e.project.items.iter().find(|i| i.name == *s).map(|i| i.id).ok_or_else(|| format!("no item \"{s}\""))?,
@@ -174,7 +174,7 @@ pub fn new_model(e: &mut Engine, p: &Json) -> Res {
     };
     match e.project.item(item).map(|i| &i.kind) {
         Some(ItemKind::Footage(f)) if f.kind == crate::model::FootageKind::Model => {}
-        _ => return Err("that item is not a 3D model (.gltf, .glb or .obj)".into()),
+        _ => return Err("that item is not a 3D model (.gltf, .glb, .obj, .stl, .ply or .3mf)".into()),
     }
     let time = pf(p, "time").unwrap_or(0.0);
     let mut l = footage_layer(e, cid, item, time, super::vec2_param(p, "position"), None)?;

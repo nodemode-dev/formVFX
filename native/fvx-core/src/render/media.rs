@@ -13,7 +13,7 @@ use crate::model::{AlphaMode, Footage, FootageKind};
 pub const VIDEO_EXT: [&str; 12] = ["mp4", "mov", "m4v", "mkv", "webm", "avi", "mxf", "mpg", "mpeg", "wmv", "flv", "ts"];
 pub const AUDIO_EXT: [&str; 10] = ["wav", "aif", "aiff", "mp3", "aac", "m4a", "flac", "ogg", "opus", "wma"];
 pub const IMAGE_EXT: [&str; 12] = ["png", "jpg", "jpeg", "gif", "webp", "tif", "tiff", "bmp", "tga", "exr", "psd", "psb"];
-pub const MODEL_EXT: [&str; 3] = ["gltf", "glb", "obj"];
+pub const MODEL_EXT: [&str; 6] = ["gltf", "glb", "obj", "stl", "ply", "3mf"];
 
 pub fn is_media(path: &str) -> bool {
     let e = ext(path);
