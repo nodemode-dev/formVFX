@@ -274,7 +274,8 @@ fn main() {
                             .background_color(reveal::BACKGROUND)
                             .inner_size(width, height)
                             .min_inner_size(MIN_LOGICAL.0, MIN_LOGICAL.1)
-                            .center();
+                            .center()
+                            .disable_drag_drop_handler();
                         let origin = format!("http://127.0.0.1:{found}");
                         let builder = match &key {
                             Some(value) => builder.initialization_script(format!(

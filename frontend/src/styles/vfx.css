@@ -833,6 +833,7 @@
 .fx-extp-native.is-empty::after { content: "No HTML panels or effect plug-ins installed."; color: var(--text-muted); }
 .fx-extnative { display: flex; align-items: center; gap: var(--space-1); min-height: var(--ctl-md); }
 .fx-extnative-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-extp-check { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .fx-extdock { display: flex; width: 100%; height: 100%; background: var(--bg-secondary); }
 .fx-extdock .formext-frame { flex: 1; width: 100%; height: 100%; border: 0; background: var(--bg-secondary); }
 .fx-extdialog { --fx-extdialog-h: 420px; display: flex; height: var(--fx-extdialog-h); margin: calc(-1 * var(--space-3)); }

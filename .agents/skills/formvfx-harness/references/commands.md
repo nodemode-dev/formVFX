@@ -2,11 +2,11 @@
 
 Generated from the formvfx engine by `./formvfx agents sync`; do not edit by hand.
 
-707 commands in 62 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
+709 commands in 62 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
 
 ## Contents
 
-`file` (59) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (28) `layer` (115) `prop` (17) `keys` (36) `anim` (8) `time` (13) `markers` (5) `effect` (18) `mask` (17) `path` (7) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (6) `track` (22) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (4) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `physics` (1) `rig` (2)
+`file` (59) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (28) `layer` (115) `prop` (17) `keys` (36) `anim` (8) `time` (13) `markers` (5) `effect` (20) `mask` (17) `path` (7) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (6) `track` (22) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (4) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `physics` (1) `rig` (2)
 
 ## file
 
@@ -664,6 +664,10 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
   `{effect: id|name (e.g. Gaussian Blur), layers?}`
 - `effect.plugins.list` Effect Plug-ins
   `{} -> loaded WebAssembly plug-ins (id, name, category, vendor, version, path, params), OpenFX plug-ins (`ofx`: id, name, identifier, context, path, params), the OpenFX folders searched, plug-in messages, load errors and the Plug-ins folder`
+- `effect.plugins.check` Check Plug-ins
+  `{plugin? (an OpenFX effect id, identifier or name; all loaded OpenFX plug-ins when left out, every installed version), sizes?: [[w, h]] (default 320x180, 1920x1080 and 640x360 at half render scale), sweep?: bool (default true: moves each parameter once and renders again), stop?: bool (stops a running check)} -> {started, total} · starts the check in the background and returns at once; effect.plugins.checkStatus reports it. Each plug-in runs in a separate formvfx process with a time limit (plugins.ofxCheckSeconds, default 120 s), so a plug-in that crashes or hangs is reported and cannot stop formvfx; use it before relying on a plug-in`
+- `effect.plugins.checkStatus` Plug-in Check Status
+  `{} -> {running, total, done, failed, plugins: one row per plug-in checked so far: id, plugin, identifier, version, context, error?, renders (size, scale, ms, error, finite, black, changedInput, meanDifference), sweep (param, changedFromDefault, error)}`
 - `effect.plugins.load` Load Plug-in
   `{path (.wasm or .wat, or an OpenFX .ofx.bundle or the .ofx inside one), install?: bool (copy it into the Plug-ins folder so it loads at every start)} · a WebAssembly effect plug-in (ABI in docs/PLUGINS.md), sandboxed, or an OpenFX image effect (filter, general or generator context), which runs native code in the engine; its effects appear in the Effect menu and Effects & Presets`
 - `effect.plugins.reload` Reload Plug-ins

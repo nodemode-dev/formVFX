@@ -19,7 +19,7 @@ if /i "%CMD%"=="desktop" (
   goto :eof
 )
 if /i "%CMD%"=="doctor" ( call setup\doctor.bat & goto :eof )
-for %%C in (exec batch commands describe state frame render extensions extension) do if /i "%CMD%"=="%%C" ( call :py setup\fx.py %* & goto :eof )
+for %%C in (exec batch commands describe state frame render extensions extension plugins) do if /i "%CMD%"=="%%C" ( call :py setup\fx.py %* & goto :eof )
 if /i "%CMD%"=="mcp" ( call :py setup\mcp_stdio.py %2 %3 %4 %5 %6 %7 %8 %9 & goto :eof )
 if /i "%CMD%"=="agents" ( call :py setup\agents.py %2 %3 %4 %5 %6 %7 %8 %9 & goto :eof )
 if /i "%CMD%"=="counts" ( call :py setup\line_counts.py %2 %3 %4 %5 %6 %7 %8 %9 & goto :eof )
@@ -38,5 +38,6 @@ echo   boot ^| install [--dev] ^| install-native [--dev] ^| install-desktop ^| b
 echo   build ^| serve ^| freeze ^| desktop dev ^| desktop build [TAURI ARGS] ^| doctor
 echo   desktop build runs the interface build, the freeze and tauri build; build_app.bat also installs first
 echo   exec ID [JSON] ^| batch JSON ^| commands [FILTER] ^| describe ID ^| state ^| frame OUT.png ^| render
+echo   plugins check [PLUGIN] [--no-sweep]
 echo   mcp ^| agents install^|sync^|status ^| counts ^| presets ^| clean [--all] ^| help
 exit /b 0

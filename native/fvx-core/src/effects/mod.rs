@@ -26,6 +26,7 @@ pub mod stylize2;
 pub mod noise2;
 pub mod ocio;
 pub mod ofx;
+pub mod ofxgl;
 pub mod paint;
 pub mod plugin;
 pub mod puppet;

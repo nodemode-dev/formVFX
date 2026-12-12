@@ -156,6 +156,8 @@ pub struct Plugin {
     pub category: String,
     pub identifier: String,
     pub version: String,
+    pub major: u32,
+    pub minor: u32,
     pub path: String,
     pub context: String,
     pub depth: &'static str,
@@ -165,6 +167,7 @@ pub struct Plugin {
     unsafe_render: Option<Mutex<()>>,
     pool: Mutex<Vec<Pooled>>,
     rendered: std::sync::atomic::AtomicBool,
+    pub rendered_with: std::sync::atomic::AtomicU8,
     overlay: Option<Entry>,
     sessions: Mutex<HashMap<u64, Session>>,
     probe: Mutex<Option<Result<(), String>>>,
@@ -456,12 +459,30 @@ fn failures() -> &'static RwLock<Vec<(String, String)>> {
     F.get_or_init(Default::default)
 }
 
+fn newest(reg: &[Arc<Plugin>]) -> Vec<Arc<Plugin>> {
+    let mut out: Vec<Arc<Plugin>> = vec![];
+    for p in reg {
+        match out.iter_mut().find(|x| x.id == p.id) {
+            Some(x) if (p.major, p.minor) > (x.major, x.minor) => *x = p.clone(),
+            Some(_) => {}
+            None => out.push(p.clone()),
+        }
+    }
+    out
+}
+
 pub fn specs() -> Vec<&'static EffectSpec> {
-    registry().read().iter().map(|p| p.spec).collect()
+    newest(&registry().read()).iter().map(|p| p.spec).collect()
 }
 
 pub fn loaded() -> Vec<Arc<Plugin>> {
-    registry().read().clone()
+    newest(&registry().read())
+}
+
+pub fn versions(id: &str) -> Vec<String> {
+    let mut v: Vec<(u32, u32)> = registry().read().iter().filter(|p| p.id == id).map(|p| (p.major, p.minor)).collect();
+    v.sort();
+    v.into_iter().map(|(a, b)| format!("{a}.{b}")).collect()
 }
 
 pub fn errors() -> Vec<(String, String)> {
@@ -469,7 +490,28 @@ pub fn errors() -> Vec<(String, String)> {
 }
 
 pub fn find(id: &str) -> Option<Arc<Plugin>> {
-    registry().read().iter().find(|p| p.id == id).cloned()
+    let (id, major) = match id.rsplit_once('@') {
+        Some((i, m)) => (i, m.parse::<u32>().ok()),
+        None => (id, None),
+    };
+    let reg = registry().read();
+    let pick = |ok: &dyn Fn(&Plugin) -> bool| reg.iter().filter(|p| p.id == id && ok(p)).max_by_key(|p| (p.major, p.minor)).cloned();
+    match major {
+        Some(m) => pick(&|p| p.major == m),
+        None => pick(&|_| true),
+    }
+}
+
+fn wanted(value: &str) -> Result<Arc<Plugin>, Option<String>> {
+    if let Some(p) = find(value) {
+        return Ok(p);
+    }
+    let Some((id, m)) = value.rsplit_once('@') else { return Err(None) };
+    let have = versions(id);
+    if have.is_empty() {
+        return Err(None);
+    }
+    Err(Some(format!("this effect was made with version {m} of the plug-in, which is not installed (installed: {}); install version {m} to render it as it was made", have.join(", "))))
 }
 
 fn leak(s: &str) -> &'static str {
@@ -578,7 +620,7 @@ unsafe extern "C" fn get_ptr(h: *mut Props, k: *const c_char, i: c_int, out: *mu
             _ => ERR_BAD_INDEX,
         },
         Some(_) => ERR_VALUE,
-        None => ERR_UNKNOWN,
+        None => unknown_prop(k),
     }
 }
 
@@ -595,7 +637,7 @@ unsafe extern "C" fn get_str(h: *mut Props, k: *const c_char, i: c_int, out: *mu
             _ => ERR_BAD_INDEX,
         },
         Some(_) => ERR_VALUE,
-        None => ERR_UNKNOWN,
+        None => unknown_prop(k),
     }
 }
 
@@ -607,7 +649,7 @@ unsafe extern "C" fn get_dbl(h: *mut Props, k: *const c_char, i: c_int, out: *mu
         Some(Pv::Dbl(v)) => v.get(i.max(0) as usize).copied(),
         Some(Pv::Int(v)) => v.get(i.max(0) as usize).map(|x| *x as f64),
         Some(_) => return ERR_VALUE,
-        None => return ERR_UNKNOWN,
+        None => return unknown_prop(k),
     };
     match v {
         Some(x) if !out.is_null() => {
@@ -626,7 +668,7 @@ unsafe extern "C" fn get_int(h: *mut Props, k: *const c_char, i: c_int, out: *mu
         Some(Pv::Int(v)) => v.get(i.max(0) as usize).copied(),
         Some(Pv::Dbl(v)) => v.get(i.max(0) as usize).map(|x| *x as c_int),
         Some(_) => return ERR_VALUE,
-        None => return ERR_UNKNOWN,
+        None => return unknown_prop(k),
     };
     match v {
         Some(x) if !out.is_null() => {
@@ -691,7 +733,7 @@ unsafe extern "C" fn prop_dim(h: *mut Props, k: *const c_char, out: *mut c_int) 
         Some(Pv::Str(v)) => v.len(),
         Some(Pv::Dbl(v)) => v.len(),
         Some(Pv::Int(v)) => v.len(),
-        None => return ERR_UNKNOWN,
+        None => return unknown_prop(k),
     };
     if !out.is_null() {
         unsafe { *out = n as c_int };
@@ -884,6 +926,127 @@ unsafe extern "C" fn image_lock(p: *mut c_void, out: *mut *mut c_void) -> Status
 
 unsafe extern "C" fn image_unlock(_p: *mut c_void) -> Status {
     OK
+}
+
+struct GlRender {
+    src: Vec<f32>,
+    w: usize,
+    h: usize,
+    fbo: c_uint,
+    tex: c_uint,
+    made: Vec<c_uint>,
+}
+
+thread_local! {
+    static GLR: std::cell::RefCell<Option<GlRender>> = const { std::cell::RefCell::new(None) };
+}
+
+#[repr(C)]
+struct GlSuite {
+    f: [usize; 3],
+}
+
+fn gl_suite() -> &'static GlSuite {
+    static S: OnceLock<GlSuite> = OnceLock::new();
+    S.get_or_init(|| GlSuite { f: [fp(gl_load_texture as *const ()), fp(gl_free_texture as *const ()), fp(gl_flush as *const ())] })
+}
+
+unsafe extern "C" fn gl_load_texture(c: *mut Clip, _t: f64, _format: *const c_char, _region: *const RectD, out: *mut *mut Props) -> Status {
+    let c = guard!(unsafe { c.as_ref() });
+    let made = GLR.with(|g| {
+        let mut g = g.borrow_mut();
+        let r = g.as_mut()?;
+        let (w, h) = (r.w, r.h);
+        if c.name == "Output" {
+            let _ = super::ofxgl::with(|gl, _| gl.rebind(r.fbo, w, h));
+            return Some((r.tex, w, h));
+        }
+        if c.name != "Source" {
+            return None;
+        }
+        let t = super::ofxgl::with(|gl, _| gl.upload(w, h, &r.src)).ok()?;
+        r.made.push(t);
+        Some((t, w, h))
+    });
+    let Some((tex, w, h)) = made else { return FAILED };
+    let p = Box::new(c.props.clone());
+    p.s("OfxPropType", "OfxTypeImage");
+    p.i("OfxImageEffectPropOpenGLTextureIndex", &[tex as c_int]);
+    p.i("OfxImageEffectPropOpenGLTextureTarget", &[super::ofxgl::TEXTURE_2D as c_int]);
+    p.s("OfxImageEffectPropPixelDepth", "OfxBitDepthFloat");
+    p.s("OfxImageEffectPropComponents", "OfxImageComponentRGBA");
+    p.i("OfxImagePropRowBytes", &[(w * 16) as c_int]);
+    p.i("OfxImagePropBounds", &[0, 0, w as c_int, h as c_int]);
+    p.i("OfxImagePropRegionOfDefinition", &[0, 0, w as c_int, h as c_int]);
+    p.s("OfxImagePropField", "OfxFieldNone");
+    p.s("OfxImagePropUniqueIdentifier", &format!("{}:gl{tex}", c.name));
+    if !out.is_null() {
+        unsafe { *out = Box::into_raw(p) };
+    }
+    OK
+}
+
+unsafe extern "C" fn gl_free_texture(p: *mut Props) -> Status {
+    if p.is_null() {
+        return ERR_BAD_HANDLE;
+    }
+    let props = unsafe { Box::from_raw(p) };
+    let tex = props.get_i("OfxImageEffectPropOpenGLTextureIndex").first().copied().unwrap_or(0) as c_uint;
+    GLR.with(|g| {
+        if let Some(r) = g.borrow_mut().as_mut()
+            && tex != r.tex
+            && let Some(i) = r.made.iter().position(|x| *x == tex)
+        {
+            r.made.remove(i);
+            let _ = super::ofxgl::with(|gl, _| gl.delete(tex));
+        }
+    });
+    OK
+}
+
+unsafe extern "C" fn gl_flush() -> Status {
+    REPLY_DEFAULT
+}
+
+fn wants_gl(plug: &Plugin) -> bool {
+    let p = &plug.desc.props;
+    let gl = p.get_s("OfxImageEffectPropOpenGLRenderSupported").into_iter().next().unwrap_or_default();
+    if gl != "true" && gl != "needed" {
+        return false;
+    }
+    let cpu = p.get_s("OfxImageEffectPropCPURenderSupported").into_iter().next().unwrap_or_default();
+    let mode = crate::render::diskcache::load_prefs().get("plugins.ofxOpenGL").and_then(|v| v.as_str().map(str::to_string)).unwrap_or_else(|| "auto".into());
+    let want = match mode.as_str() {
+        "off" => false,
+        "prefer" => gl == "needed" || gl == "true",
+        _ => gl == "needed" || (gl == "true" && cpu == "false"),
+    };
+    want && super::ofxgl::available()
+}
+
+fn gl_attached() -> &'static Mutex<std::collections::HashSet<(usize, u64)>> {
+    static A: OnceLock<Mutex<std::collections::HashSet<(usize, u64)>>> = OnceLock::new();
+    A.get_or_init(Default::default)
+}
+
+fn gl_render(plug: &Plugin, handle: *const c_void, ra: &Props, src: &[f32], w: usize, h: usize) -> Result<(Status, Vec<f32>), String> {
+    super::ofxgl::with(|gl, ctx| {
+        if gl_attached().lock().insert((handle as usize, ctx)) {
+            call(plug.main, "OfxActionOpenGLContextAttached", handle, None, None);
+        }
+        let (fbo, tex) = gl.target(w, h).ok_or("OpenGL could not make a render target of this size")?;
+        GLR.with(|g| *g.borrow_mut() = Some(GlRender { src: src.to_vec(), w, h, fbo, tex, made: vec![] }));
+        ra.i("OfxImageEffectPropOpenGLEnabled", &[1]);
+        ra.i("OfxImageEffectPropOpenGLTextureIndex", &[tex as c_int]);
+        ra.i("OfxImageEffectPropOpenGLTextureTarget", &[super::ofxgl::TEXTURE_2D as c_int]);
+        let s = call(plug.main, "OfxImageEffectActionRender", handle, Some(ra), None);
+        for t in GLR.with(|g| g.borrow_mut().take().map(|r| r.made).unwrap_or_default()) {
+            gl.delete(t);
+        }
+        let mut out = vec![0f32; w * h * 4];
+        gl.finish_target(fbo, tex, w, h, &mut out);
+        Ok((s, out))
+    })?
 }
 
 #[repr(C)]
@@ -1152,6 +1315,13 @@ fn new_param(kind: &str, name: &str) -> Box<Param> {
     props.s("OfxParamPropScriptName", name);
     props.s("OfxParamPropParent", "");
     props.p("OfxParamPropDataPtr", 0);
+    props.p("OfxParamPropInteractV1", 0);
+    props.d("OfxParamPropInteractSize", &[0.0, 0.0]);
+    props.d("OfxParamPropInteractSizeAspect", &[1.0]);
+    props.i("OfxParamPropInteractMinimumSize", &[10, 10]);
+    props.i("OfxParamPropInteractPreferedSize", &[10, 10]);
+    props.i("OfxParamPropHasHostOverlayHandle", &[0]);
+    props.i("OfxParamPropUseHostOverlayHandle", &[0]);
     let n = dims(kind);
     if n > 0 {
         if is_int(kind) {
@@ -1178,11 +1348,22 @@ fn new_param(kind: &str, name: &str) -> Box<Param> {
         props.s("OfxParamPropStringMode", "OfxParamStringIsSingleLine");
         props.i("OfxParamPropStringFilePathExists", &[1]);
     }
-    if kind == "OfxParamTypeChoice" {
+    if kind == "OfxParamTypeChoice" || kind == "OfxParamTypeStrChoice" {
         props.set("OfxParamPropChoiceOption", Pv::Str(vec![]));
+        props.set("OfxParamPropChoiceLabelOption", Pv::Str(vec![]));
+        props.set("OfxParamPropChoiceOrder", Pv::Int(vec![]));
+    }
+    if kind == "OfxParamTypeStrChoice" {
+        props.set("OfxParamPropChoiceEnum", Pv::Str(vec![]));
     }
     if kind == "OfxParamTypeGroup" {
         props.i("OfxParamPropGroupOpen", &[1]);
+    }
+    if kind == "OfxParamTypePage" {
+        props.set("OfxParamPropPageChild", Pv::Str(vec![]));
+    }
+    if kind == "OfxParamTypeCustom" {
+        props.p("OfxParamPropCustomInterpCallbackV1", 0);
     }
     Box::new(Param { name: name.to_string(), kind: kind.to_string(), props, val: Mutex::new(vec![0.0; n.max(1)]), text: Mutex::new(CString::default()) })
 }
@@ -1494,7 +1675,7 @@ fn host_props() -> *mut Props {
         p.i("OfxParamHostPropMaxParameters", &[-1]);
         p.i("OfxParamHostPropMaxPages", &[0]);
         p.i("OfxParamHostPropPageRowColumnCount", &[0, 0]);
-        p.s("OfxImageEffectPropOpenGLRenderSupported", "false");
+        p.s("OfxImageEffectPropOpenGLRenderSupported", if super::ofxgl::available() { "true" } else { "false" });
         p.s("OfxImageEffectPropCudaRenderSupported", "false");
         p.s("OfxImageEffectPropMetalRenderSupported", "false");
         p.s("OfxImageEffectPropOpenCLRenderSupported", "false");
@@ -1515,6 +1696,7 @@ unsafe extern "C" fn fetch_suite(_host: *mut Props, name: *const c_char, version
         ("OfxMessageSuite", 1) | ("OfxMessageSuite", 2) => message_suite() as *const MessageSuite as *const c_void,
         ("OfxInteractSuite", 1) => interact_suite() as *const InteractSuite as *const c_void,
         ("OfxDrawSuite", 1) => draw_suite() as *const DrawSuite as *const c_void,
+        ("OfxImageEffectOpenGLRenderSuite", 1) if super::ofxgl::available() => gl_suite() as *const GlSuite as *const c_void,
         _ => {
             let mut m = missed_suites().lock();
             let s = format!("{name} {version}");
@@ -1531,6 +1713,19 @@ fn missed_suites() -> &'static Mutex<Vec<String>> {
     M.get_or_init(Default::default)
 }
 
+fn missed_props() -> &'static Mutex<Vec<String>> {
+    static M: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
+    M.get_or_init(Default::default)
+}
+
+fn unknown_prop(k: &str) -> Status {
+    let mut m = missed_props().lock();
+    if m.len() < 16 && !m.iter().any(|x| x == k) {
+        m.push(k.to_string());
+    }
+    ERR_UNKNOWN
+}
+
 fn missing_feature(desc: &Effect) -> String {
     let gl = desc.props.get_s("OfxImageEffectPropOpenGLRenderSupported").into_iter().next().unwrap_or_default();
     let gpu: Vec<&str> = [("OfxImageEffectPropCudaRenderSupported", "CUDA"), ("OfxImageEffectPropOpenCLRenderSupported", "OpenCL"), ("OfxImageEffectPropMetalRenderSupported", "Metal")]
@@ -1539,15 +1734,23 @@ fn missing_feature(desc: &Effect) -> String {
         .map(|x| x.1)
         .collect();
     let suites = missed_suites().lock().clone();
+    let props = missed_props().lock().clone();
     let mut why = vec![];
     if gl == "true" || gl == "needed" {
-        why.push("it renders with OpenGL (the OpenFX OpenGL render suite), which formvfx does not host yet".to_string());
+        why.push(if super::ofxgl::available() {
+            "it renders with OpenGL (the OpenFX OpenGL render suite) and refused formvfx's OpenGL context".to_string()
+        } else {
+            "it renders with OpenGL (the OpenFX OpenGL render suite), and formvfx could not open an offscreen OpenGL context on this computer (a graphics driver with EGL on Linux, or OpenGL on macOS and Windows, is needed)".to_string()
+        });
     }
     if !gpu.is_empty() {
         why.push(format!("it offers {} rendering", gpu.join(", ")));
     }
     if !suites.is_empty() {
         why.push(format!("it asked for {}", suites.join(", ")));
+    }
+    if !props.is_empty() {
+        why.push(format!("it read properties formvfx does not set: {}", props.join(", ")));
     }
     if why.is_empty() {
         "the plug-in reports a host feature or property formvfx does not offer".into()
@@ -1668,6 +1871,18 @@ unsafe fn open_with_deps(bin: &Path, _bundle: &Path) -> Result<libloading::Libra
 }
 
 #[cfg(not(windows))]
+fn too_new(msg: &str) -> Option<String> {
+    let at = msg.find("version `GLIBC")?;
+    let want: String = msg[at + 9..].chars().take_while(|c| *c != '\'' && *c != '`').collect();
+    let have = unsafe { libloading::Library::new("libc.so.6") }.ok().and_then(|l| {
+        let f = unsafe { l.get::<unsafe extern "C" fn() -> *const c_char>(b"gnu_get_libc_version\0") }.ok()?;
+        unsafe { key(f()) }.map(str::to_string)
+    });
+    let have = have.map(|v| format!("GLIBC_{v}")).unwrap_or_else(|| "an older one".into());
+    Some(format!("was built for a newer Linux: it needs the system C library {want}, and this computer has {have}. The plug-in's maker can build it for older systems; formvfx cannot load it until then"))
+}
+
+#[cfg(not(windows))]
 unsafe fn open_with_deps(bin: &Path, bundle: &Path) -> Result<libloading::Library, String> {
     let mut folders: Option<Vec<PathBuf>> = None;
     let mut pending = vec![bin.to_path_buf()];
@@ -1683,6 +1898,9 @@ unsafe fn open_with_deps(bin: &Path, bundle: &Path) -> Result<libloading::Librar
             }
             Err(e) => {
                 let msg = e.to_string();
+                if let Some(why) = too_new(&msg) {
+                    return Err(why);
+                }
                 let Some(name) = missing_lib(&msg) else { return Err(msg) };
                 if asked.contains(&name) || asked.len() > 64 {
                     return Err(msg);
@@ -1746,7 +1964,8 @@ pub fn recover() {
 }
 
 pub fn forgive(path: &str) {
-    let list: Vec<String> = crashed().into_iter().filter(|x| x != path).collect();
+    let one = format!("{path}#");
+    let list: Vec<String> = crashed().into_iter().filter(|x| x != path && !x.starts_with(&one)).collect();
     let _ = std::fs::write(super::plugin::folder().join(".ofx-crashed"), list.join("\n"));
 }
 
@@ -1765,9 +1984,12 @@ fn bundles(dir: &Path, out: &mut Vec<PathBuf>, depth: u32) {
 }
 
 pub fn load_folder(dir: &Path) -> (usize, Vec<String>) {
+    let _one_scan = scan_lock().lock();
     let mut found = vec![];
     bundles(dir, &mut found, 0);
     let skip = crashed();
+    let paths: Vec<String> = found.iter().map(|b| b.to_string_lossy().to_string()).filter(|p| !skip.contains(p)).collect();
+    let vetted = vet(&paths, false);
     let (mut n, mut errs) = (0, vec![]);
     for b in found {
         let path = b.to_string_lossy().to_string();
@@ -1778,7 +2000,13 @@ pub fn load_folder(dir: &Path) -> (usize, Vec<String>) {
             errs.push(msg);
             continue;
         }
-        match load(&path) {
+        if let Some(Err(e)) = vetted.get(&path) {
+            failures().write().retain(|x| x.0 != path);
+            failures().write().push((path, e.clone()));
+            errs.push(e.clone());
+            continue;
+        }
+        match load_guarded(&path) {
             Ok(v) => n += v.len(),
             Err(e) => errs.push(e),
         }
@@ -1792,16 +2020,190 @@ pub fn load(path: &str) -> Result<Vec<Arc<Plugin>>, String> {
         let _ = std::fs::create_dir_all(super::plugin::folder());
         let _ = std::fs::write(marker(), path);
     }
+    failures().write().retain(|x| x.0 != path);
     let r = unsafe { load_inner(path) };
     if !probing {
         let _ = std::fs::remove_file(marker());
     }
-    let mut f = failures().write();
-    f.retain(|x| x.0 != path);
     if let Err(e) = &r {
-        f.push((path.to_string(), e.clone()));
+        failures().write().push((path.to_string(), e.clone()));
     }
     r
+}
+
+fn scan_lock() -> &'static Mutex<()> {
+    static L: OnceLock<Mutex<()>> = OnceLock::new();
+    L.get_or_init(Default::default)
+}
+
+fn pref_secs(key: &str, default: u64) -> u64 {
+    crate::render::diskcache::load_prefs().get(key).and_then(|v| v.as_f64()).filter(|v| *v >= 1.0).map(|v| v as u64).unwrap_or(default)
+}
+
+fn described_list() -> PathBuf {
+    super::plugin::folder().join(".ofx-described")
+}
+
+fn bundle_stamp(path: &str) -> String {
+    let bin = binary_of(Path::new(path));
+    let meta = bin.as_ref().and_then(|b| std::fs::metadata(b).ok());
+    let stamp = meta.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
+    let libs = crate::render::diskcache::load_prefs().get("plugins.ofxLibraryFolders").and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
+    format!("{}\t{}\t{}\t{}\t{}", env!("CARGO_PKG_VERSION"), path, meta.map(|m| m.len()).unwrap_or(0), stamp, libs.replace('\t', " "))
+}
+
+enum ChildEnd {
+    Done(std::process::ExitStatus, String),
+    TimedOut,
+    NoChild,
+}
+
+fn run_child(cmd: &[String], args: &[String], secs: u64) -> ChildEnd {
+    let Some(exe) = cmd.first() else { return ChildEnd::NoChild };
+    let mut c = std::process::Command::new(exe);
+    c.args(&cmd[1..]).args(args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000);
+    let Ok(mut child) = c.spawn() else { return ChildEnd::NoChild };
+    let (tx, rx) = std::sync::mpsc::channel();
+    if let Some(mut so) = child.stdout.take() {
+        std::thread::spawn(move || {
+            use std::io::Read;
+            let mut s = String::new();
+            let _ = so.read_to_string(&mut s);
+            let _ = tx.send(s);
+        });
+    }
+    let start = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(s)) => return ChildEnd::Done(s, rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or_default()),
+            Ok(None) if start.elapsed().as_secs() < secs => std::thread::sleep(std::time::Duration::from_millis(30)),
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return ChildEnd::TimedOut;
+            }
+            Err(_) => return ChildEnd::NoChild,
+        }
+    }
+}
+
+fn stopped_by(status: &std::process::ExitStatus) -> Option<String> {
+    #[cfg(unix)]
+    return std::os::unix::process::ExitStatusExt::signal(status).map(signal_name);
+    #[cfg(not(unix))]
+    return status.code().filter(|c| (*c as u32) >= 0xC000_0000).map(|c| format!("exception 0x{:08X}", c as u32));
+}
+
+fn child_command(flag: &str) -> Option<Vec<String>> {
+    let cmd = probe_command().lock().clone()?;
+    Some(cmd.into_iter().map(|a| if a == "--ofx-probe" { flag.to_string() } else { a }).collect())
+}
+
+pub fn describe_report(path: &str) -> String {
+    PROBING.store(true, std::sync::atomic::Ordering::Relaxed);
+    match load(path) {
+        Ok(v) => {
+            let partial = errors().into_iter().filter(|x| x.0 == path).map(|x| x.1).collect::<Vec<_>>();
+            serde_json::json!({"describe": true, "plugins": v.iter().map(|p| serde_json::json!({"identifier": p.identifier, "version": p.version, "name": p.name})).collect::<Vec<_>>(), "errors": partial}).to_string()
+        }
+        Err(e) => serde_json::json!({"describe": false, "error": e}).to_string(),
+    }
+}
+
+fn describe_child(path: &str) -> Option<Result<(), String>> {
+    let cmd = child_command("--ofx-describe")?;
+    let secs = pref_secs("plugins.ofxLoadSeconds", 30);
+    Some(match run_child(&cmd, &[path.to_string()], secs) {
+        ChildEnd::NoChild => return None,
+        ChildEnd::TimedOut => Err(format!("{path}: did not finish loading and describing its plug-ins within {secs} s in a separate process, so formvfx does not load it (Load Plug-in tries again; the limit is plugins.ofxLoadSeconds)")),
+        ChildEnd::Done(_, out) if out.contains("\"describe\":true") => Ok(()),
+        ChildEnd::Done(status, out) => match stopped_by(&status) {
+            Some(why) => Err(format!("{path}: stopped with {why} while loading in a separate process, so formvfx does not load it: inside formvfx it would stop the engine (Load Plug-in tries again)")),
+            None => Err(out.lines().rev().find_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()).and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_string))?),
+        },
+    })
+}
+
+fn cached_vet(stamp: &str) -> Option<Result<(), String>> {
+    let s = std::fs::read_to_string(described_list()).ok()?;
+    s.lines().find_map(|l| {
+        let (k, v) = l.rsplit_once('\u{1f}')?;
+        (k == stamp).then(|| if v == "ok" { Ok(()) } else { Err(v.to_string()) })
+    })
+}
+
+fn remember_vet(stamp: &str, r: &Result<(), String>) {
+    let path = stamp.split('\t').nth(1).unwrap_or("").to_string();
+    let mut lines: Vec<String> = std::fs::read_to_string(described_list())
+        .unwrap_or_default()
+        .lines()
+        .filter(|l| l.split('\t').nth(1) != Some(path.as_str()))
+        .map(str::to_string)
+        .collect();
+    let v = match r {
+        Ok(()) => "ok".to_string(),
+        Err(e) => e.replace(['\n', '\u{1f}'], " "),
+    };
+    lines.push(format!("{stamp}\u{1f}{v}"));
+    let _ = std::fs::create_dir_all(super::plugin::folder());
+    let _ = std::fs::write(described_list(), lines.join("\n") + "\n");
+}
+
+type Vetted = (String, String, Option<Result<(), String>>);
+
+pub fn vet(paths: &[String], fresh: bool) -> HashMap<String, Result<(), String>> {
+    let mut out = HashMap::new();
+    let mut todo = vec![];
+    for p in paths {
+        let stamp = bundle_stamp(p);
+        match (!fresh).then(|| cached_vet(&stamp)).flatten() {
+            Some(r) => {
+                out.insert(p.clone(), r);
+            }
+            None => todo.push((p.clone(), stamp)),
+        }
+    }
+    let width = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 4);
+    for chunk in todo.chunks(width) {
+        let results: Vec<Vetted> = std::thread::scope(|s| {
+            let hs: Vec<_> = chunk.iter().map(|(p, st)| s.spawn(move || (p.clone(), st.clone(), describe_child(p)))).collect();
+            hs.into_iter().filter_map(|h| h.join().ok()).collect()
+        });
+        for (p, stamp, r) in results {
+            if let Some(r) = r {
+                remember_vet(&stamp, &r);
+                out.insert(p, r);
+            }
+        }
+    }
+    out
+}
+
+pub fn load_guarded(path: &str) -> Result<Vec<Arc<Plugin>>, String> {
+    let secs = pref_secs("plugins.ofxLoadSeconds", 30);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let p = path.to_string();
+    let spawned = std::thread::Builder::new().name("ofx-load".into()).spawn(move || {
+        let _ = tx.send(load(&p));
+    });
+    if spawned.is_err() {
+        return load(path);
+    }
+    match rx.recv_timeout(std::time::Duration::from_secs(secs)) {
+        Ok(r) => r,
+        Err(_) => {
+            let mut list = crashed();
+            if !list.iter().any(|x| x == path) {
+                list.push(path.to_string());
+                let _ = std::fs::write(super::plugin::folder().join(".ofx-crashed"), list.join("\n"));
+            }
+            let msg = format!("{path}: did not finish loading within {secs} s, so formvfx carries on without it and skips it at the next start (Load Plug-in tries again)");
+            failures().write().push((path.to_string(), msg.clone()));
+            Err(msg)
+        }
+    }
 }
 
 fn call(main: Entry, action: &str, handle: *const c_void, inargs: Option<&Props>, outargs: Option<&Props>) -> Status {
@@ -1832,6 +2234,7 @@ fn new_effect(kind: &str) -> Box<Effect> {
     props.i("OfxImageEffectPropMultipleClipDepths", &[0]);
     props.i("OfxImageEffectPropSupportsMultipleClipPARs", &[0]);
     props.p("OfxPropInstanceData", 0);
+    props.set("OfxImageEffectPropClipPreferencesSlaveParam", Pv::Str(vec![]));
     let params = ParamSet { props: Props::default(), params: Mutex::new(vec![]) };
     params.props.set("OfxPluginPropParamPageOrder", Pv::Str(vec![]));
     Box::new(Effect { props, params, clips: Mutex::new(vec![]) })
@@ -1943,7 +2346,10 @@ unsafe fn load_inner(path: &str) -> Result<Vec<Arc<Plugin>>, String> {
     }
     let mut reg = registry().write();
     for p in &out {
-        reg.retain(|x| x.id != p.id);
+        if reg.iter().any(|x| x.id == p.id && x.major == p.major && x.minor > p.minor) {
+            continue;
+        }
+        reg.retain(|x| !(x.id == p.id && x.major == p.major));
         reg.push(p.clone());
     }
     if !errs.is_empty() {
@@ -1958,6 +2364,7 @@ unsafe fn describe(path: &str, raw: &RawPlugin, ident: &str) -> Result<Arc<Plugi
         unsafe { sh(host()) };
     }
     missed_suites().lock().clear();
+    missed_props().lock().clear();
     let s = call(main, "OfxActionLoad", std::ptr::null(), None, None);
     if !ok(s) {
         return Err(format!("load failed ({s})"));
@@ -1972,6 +2379,9 @@ unsafe fn describe(path: &str, raw: &RawPlugin, ident: &str) -> Result<Arc<Plugi
         return Err(format!("describe failed ({s})"));
     }
     let contexts = desc.props.get_s("OfxImageEffectPropSupportedContexts");
+    if contexts.iter().any(|c| c == "OfxImageEffectContextReader" || c == "OfxImageEffectContextWriter") {
+        return Err("a file reader or writer (its reader or writer context), which formvfx does not run as an effect; formvfx imports and renders files itself".into());
+    }
     let context = ["OfxImageEffectContextFilter", "OfxImageEffectContextGeneral", "OfxImageEffectContextGenerator"]
         .into_iter()
         .find(|c| contexts.iter().any(|x| x == c))
@@ -2002,7 +2412,7 @@ unsafe fn describe(path: &str, raw: &RawPlugin, ident: &str) -> Result<Arc<Plugi
     if taken(&name) {
         name = format!("{name} ({ident})");
     }
-    let mut params = vec![hidden("plugin", "Plug-in", &id)];
+    let mut params = vec![hidden("plugin", "Plug-in", &format!("{id}@{}", raw.major))];
     let mut map = vec![];
     for p in ctx.params.params.lock().iter() {
         let used: Vec<&str> = map.iter().map(|m: &ParamMap| m.id).collect();
@@ -2033,6 +2443,8 @@ unsafe fn describe(path: &str, raw: &RawPlugin, ident: &str) -> Result<Arc<Plugi
         category,
         identifier: ident.to_string(),
         version: format!("{}.{}", raw.major, raw.minor),
+        major: raw.major,
+        minor: raw.minor,
         path: path.to_string(),
         context: context.to_string(),
         depth,
@@ -2042,6 +2454,7 @@ unsafe fn describe(path: &str, raw: &RawPlugin, ident: &str) -> Result<Arc<Plugi
         unsafe_render: (safety == "OfxImageEffectRenderUnsafe" || single).then(|| Mutex::new(())),
         pool: Mutex::new(vec![]),
         rendered: std::sync::atomic::AtomicBool::new(false),
+        rendered_with: std::sync::atomic::AtomicU8::new(0),
         overlay,
         sessions: Mutex::new(HashMap::new()),
         probe: Mutex::new(None),
@@ -2279,7 +2692,7 @@ fn fingerprint(plug: &Plugin) -> String {
     let bin = binary_of(Path::new(&plug.path));
     let meta = bin.as_ref().and_then(|b| std::fs::metadata(b).ok());
     let stamp = meta.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
-    format!("{}\t{}\t{}\t{}\t{}", env!("CARGO_PKG_VERSION"), plug.path, plug.identifier, meta.map(|m| m.len()).unwrap_or(0), stamp)
+    format!("{}\t{}\t{}@{}\t{}\t{}", env!("CARGO_PKG_VERSION"), plug.path, plug.identifier, plug.major, meta.map(|m| m.len()).unwrap_or(0), stamp)
 }
 
 fn cleared(plug: &Plugin) -> Result<(), String> {
@@ -2308,14 +2721,21 @@ fn signal_name(n: i32) -> String {
     }
 }
 
+fn crash_key(plug: &Plugin) -> String {
+    format!("{}#{}@{}", plug.path, plug.identifier, plug.major)
+}
+
 fn probe_child(plug: &Plugin) -> Result<(), String> {
     let Some(cmd) = probe_command().lock().clone() else { return Ok(()) };
+    if crashed().contains(&crash_key(plug)) {
+        return Err(format!("{} stopped formvfx or its test render before, so formvfx does not run it; the rest of its bundle works, and Load Plug-in tries it again on purpose", plug.name));
+    }
     let key = fingerprint(plug);
     if std::fs::read_to_string(probed_list()).is_ok_and(|s| s.lines().any(|l| l == key)) {
         return Ok(());
     }
     let mut c = std::process::Command::new(&cmd[0]);
-    c.args(&cmd[1..]).arg(&plug.path).arg(&plug.identifier).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
+    c.args(&cmd[1..]).arg(&plug.path).arg(format!("{}@{}", plug.identifier, plug.major)).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000);
     let Ok(mut child) = c.spawn() else { return Ok(()) };
@@ -2351,12 +2771,13 @@ fn probe_child(plug: &Plugin) -> Result<(), String> {
     let crash = status.code().filter(|c| (*c as u32) >= 0xC000_0000).map(|c| format!("exception 0x{:08X}", c as u32));
     if let Some(why) = crash {
         let mut list = crashed();
-        if !list.contains(&plug.path) {
-            list.push(plug.path.clone());
+        let one = crash_key(plug);
+        if !list.contains(&one) {
+            list.push(one);
             let _ = std::fs::write(super::plugin::folder().join(".ofx-crashed"), list.join("\n"));
         }
         return Err(format!(
-            "{} stopped its test render with {why} in a separate process, so formvfx does not run it: inside the engine it would stop formvfx. The bundle is skipped at the next start too; Load Plug-in tries it again on purpose",
+            "{} stopped its test render with {why} in a separate process, so formvfx does not run it: inside the engine it would stop formvfx. Only this plug-in is held back, the rest of its bundle works; Load Plug-in tries it again on purpose",
             plug.name
         ));
     }
@@ -2379,7 +2800,11 @@ pub fn probe(path: &str, identifier: &str) -> String {
         Ok(v) => v,
         Err(e) => return serde_json::json!({"probe": false, "error": e}).to_string(),
     };
-    let Some(plug) = plugins.into_iter().find(|p| p.identifier == identifier) else {
+    let (ident, major) = match identifier.rsplit_once('@') {
+        Some((i, m)) => (i, m.parse::<u32>().ok()),
+        None => (identifier, None),
+    };
+    let Some(plug) = plugins.into_iter().filter(|p| p.identifier == ident && major.is_none_or(|m| p.major == m)).max_by_key(|p| (p.major, p.minor)) else {
         return serde_json::json!({"probe": false, "error": format!("{identifier} is not in {path}")}).to_string();
     };
     let (w, h) = (320usize, 180usize);
@@ -2407,6 +2832,190 @@ pub fn probe(path: &str, identifier: &str) -> String {
     serde_json::json!({"probe": true, "plugin": plug.name, "steps": steps}).to_string()
 }
 
+fn defaults(plug: &Plugin, w: usize, h: usize) -> HashMap<String, Value> {
+    let mut params = HashMap::new();
+    for ps in &plug.spec.params {
+        let v = match &ps.init {
+            Init::V(v) => v.clone(),
+            Init::RelPoint(fx, fy) => Value::Vec2([w as f64 * fx, h as f64 * fy]),
+            Init::Group => continue,
+        };
+        params.insert(ps.id.to_string(), v);
+    }
+    params
+}
+
+fn test_image(w: usize, h: usize) -> Img {
+    let mut img = Img::new(w, h);
+    for (i, px) in img.px.chunks_exact_mut(4).enumerate() {
+        let (x, y) = ((i % w) as f32 / w as f32, (i / w) as f32 / h as f32);
+        px.copy_from_slice(&[x, y, 1.0 - x, 1.0]);
+    }
+    img
+}
+
+fn check_render(plug: &Plugin, params: &HashMap<String, Value>, w: usize, h: usize, scale: f64) -> (serde_json::Value, Option<Img>) {
+    let ctx = FxCtx { p: params, t: 0.5, r: scale, origin: [0.0, 0.0], size: [w as f64, h as f64], fps: 30.0, host: None, cconv: None, settings: None };
+    let src = test_image(w, h);
+    let mut img = src.clone();
+    let t0 = std::time::Instant::now();
+    let r = run(plug, &ctx, &mut img);
+    let ms = t0.elapsed().as_millis() as u64;
+    let mut row = serde_json::json!({"size": [w, h], "scale": scale, "ms": ms});
+    match r {
+        Err(e) => {
+            row["error"] = e.into();
+            (row, None)
+        }
+        Ok(()) => {
+            let finite = img.px.iter().all(|v| v.is_finite());
+            let black = img.px.chunks_exact(4).all(|p| p[0] <= 0.0 && p[1] <= 0.0 && p[2] <= 0.0);
+            let diff = img.px.iter().zip(&src.px).map(|(a, b)| (a - b).abs() as f64).sum::<f64>() / img.px.len().max(1) as f64;
+            row["finite"] = finite.into();
+            row["black"] = black.into();
+            row["changedInput"] = (diff > 1e-3).into();
+            row["meanDifference"] = ((diff * 1e4).round() / 1e4).into();
+            (row, Some(img))
+        }
+    }
+}
+
+fn moved(ps: &ParamSpec, v: &Value) -> Option<Value> {
+    Some(match (v, &ps.ui) {
+        (Value::Num(x), Ui::Slider { slider_min, slider_max, .. }) => Value::Num(if (slider_max - x).abs() > 1e-9 { *slider_max } else { *slider_min }),
+        (Value::Num(x), _) => Value::Num(x + 1.0),
+        (Value::Bool(b), _) => Value::Bool(!b),
+        (Value::Enum(i), Ui::Popup { options }) if options.len() > 1 => Value::Enum((i + 1) % options.len() as u32),
+        (Value::Color(c), _) => Value::Color([1.0 - c[0], c[1], 1.0 - c[2], c[3]]),
+        (Value::Vec2(p), _) => Value::Vec2([p[0] * 0.5 + 10.0, p[1] * 0.5 + 10.0]),
+        _ => return None,
+    })
+}
+
+pub fn check_one(path: &str, identifier: &str, options: &str) -> String {
+    PROBING.store(true, std::sync::atomic::Ordering::Relaxed);
+    let opts: serde_json::Value = serde_json::from_str(options).unwrap_or_default();
+    let plugins = match load(path) {
+        Ok(v) => v,
+        Err(e) => return serde_json::json!({"check": false, "error": e}).to_string(),
+    };
+    let (ident, major) = match identifier.rsplit_once('@') {
+        Some((i, m)) => (i, m.parse::<u32>().ok()),
+        None => (identifier, None),
+    };
+    let Some(plug) = plugins.into_iter().filter(|p| p.identifier == ident && major.is_none_or(|m| p.major == m)).max_by_key(|p| (p.major, p.minor)) else {
+        return serde_json::json!({"check": false, "error": format!("{identifier} is not in {path}")}).to_string();
+    };
+    let sizes: Vec<(usize, usize, f64)> = opts
+        .get("sizes")
+        .and_then(|v| v.as_array())
+        .map(|a| a.iter().filter_map(|s| Some((s.get(0)?.as_u64()?.clamp(8, 8192) as usize, s.get(1)?.as_u64()?.clamp(8, 8192) as usize, 1.0))).collect())
+        .filter(|v: &Vec<_>| !v.is_empty())
+        .unwrap_or_else(|| vec![(320, 180, 1.0), (1920, 1080, 1.0), (640, 360, 0.5)]);
+    let mut renders = vec![];
+    let mut base: Option<Img> = None;
+    for (w, h, s) in &sizes {
+        let (row, img) = check_render(&plug, &defaults(&plug, *w, *h), *w, *h, *s);
+        if base.is_none() && img.is_some() && (*w, *h) == (sizes[0].0, sizes[0].1) {
+            base = img;
+        }
+        renders.push(row);
+    }
+    let mut sweep = vec![];
+    if opts.get("sweep").and_then(|v| v.as_bool()).unwrap_or(true) {
+        let (w, h, _) = sizes[0];
+        let start = defaults(&plug, w, h);
+        for ps in plug.spec.params.iter().filter(|p| p.id != "plugin" && !matches!(p.ui, Ui::Hidden)) {
+            let Some(v) = start.get(ps.id) else { continue };
+            let Some(nv) = moved(ps, v) else { continue };
+            let mut params = start.clone();
+            params.insert(ps.id.to_string(), nv);
+            let (mut row, img) = check_render(&plug, &params, w, h, 1.0);
+            if let (Some(a), Some(b)) = (&img, &base) {
+                let d = a.px.iter().zip(&b.px).map(|(x, y)| (x - y).abs() as f64).sum::<f64>() / a.px.len().max(1) as f64;
+                row["changedFromDefault"] = (d > 1e-4).into();
+            }
+            row["param"] = ps.name.into();
+            sweep.push(row);
+        }
+    }
+    serde_json::json!({"check": true, "id": plug.id, "plugin": plug.name, "identifier": plug.identifier, "version": plug.version, "context": plug.context, "renders": renders, "sweep": sweep}).to_string()
+}
+
+#[derive(Default)]
+struct CheckJob {
+    running: bool,
+    total: usize,
+    rows: Vec<serde_json::Value>,
+    stop: bool,
+}
+
+fn check_job() -> &'static Mutex<CheckJob> {
+    static J: OnceLock<Mutex<CheckJob>> = OnceLock::new();
+    J.get_or_init(Default::default)
+}
+
+fn row_failed(r: &serde_json::Value) -> bool {
+    r.get("error").is_some() || r["renders"].as_array().is_some_and(|a| a.iter().any(|x| x.get("error").is_some() || x["finite"] == false))
+}
+
+pub fn check_status() -> serde_json::Value {
+    let j = check_job().lock();
+    serde_json::json!({"running": j.running, "total": j.total, "done": j.rows.len(), "failed": j.rows.iter().filter(|r| row_failed(r)).count(), "plugins": j.rows})
+}
+
+pub fn check_stop() {
+    check_job().lock().stop = true;
+}
+
+pub fn check_start(only: Option<&str>, options: &serde_json::Value) -> Result<usize, String> {
+    let cmd = child_command("--ofx-check").ok_or("the plug-in check runs each plug-in in a separate formvfx process, and this engine was started without one (start formvfx normally)")?;
+    let mut targets: Vec<(String, String, String)> = registry().read().iter().filter(|p| only.is_none_or(|o| p.id == o || p.identifier == o || p.name == o)).map(|p| (p.path.clone(), format!("{}@{}", p.identifier, p.major), p.id.clone())).collect();
+    targets.sort();
+    targets.dedup();
+    if targets.is_empty() {
+        return Err(match only {
+            Some(o) => format!("no loaded OpenFX plug-in is called {o} (effect.plugins.list shows them)"),
+            None => "no OpenFX plug-ins are loaded".into(),
+        });
+    }
+    {
+        let mut j = check_job().lock();
+        if j.running {
+            return Err("a plug-in check is already running (effect.plugins.checkStatus shows it)".into());
+        }
+        *j = CheckJob { running: true, total: targets.len(), rows: vec![], stop: false };
+    }
+    let secs = pref_secs("plugins.ofxCheckSeconds", 120);
+    let opt = options.to_string();
+    let n = targets.len();
+    std::thread::Builder::new()
+        .name("ofx-check".into())
+        .spawn(move || {
+            for (path, ident, id) in targets {
+                if check_job().lock().stop {
+                    break;
+                }
+                let row = match run_child(&cmd, &[path.clone(), ident.clone(), opt.clone()], secs) {
+                    ChildEnd::NoChild => serde_json::json!({"id": id, "error": "could not start the check process"}),
+                    ChildEnd::TimedOut => serde_json::json!({"id": id, "error": format!("did not finish within {secs} s (plugins.ofxCheckSeconds)")}),
+                    ChildEnd::Done(status, text) => match text.lines().rev().find_map(|l| serde_json::from_str::<serde_json::Value>(l).ok().filter(|v| v.get("check").is_some())) {
+                        Some(mut v) if v["check"] == true => {
+                            v["id"] = id.clone().into();
+                            v
+                        }
+                        Some(v) => serde_json::json!({"id": id, "error": v.get("error").cloned().unwrap_or_else(|| "failed".into())}),
+                        None => serde_json::json!({"id": id, "error": stopped_by(&status).map(|w| format!("stopped with {w}")).unwrap_or_else(|| "gave no result".into())}),
+                    },
+                };
+                check_job().lock().rows.push(row);
+            }
+            check_job().lock().running = false;
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(n)
+}
+
 pub fn run(plug: &Plugin, c: &FxCtx, img: &mut Img) -> Result<(), String> {
     cleared(plug)?;
     let _serial = plug.unsafe_render.as_ref().map(|m| m.lock());
@@ -2416,11 +3025,14 @@ pub fn run(plug: &Plugin, c: &FxCtx, img: &mut Img) -> Result<(), String> {
     let live = live_for(plug, c, w, h);
     let first = !plug.rendered.load(std::sync::atomic::Ordering::Relaxed) && !PROBING.load(std::sync::atomic::Ordering::Relaxed);
     if first {
-        let _ = std::fs::write(render_marker(), &plug.path);
+        let _ = std::fs::write(render_marker(), crash_key(plug));
     }
     let prev = RENDER.with(|r| r.replace(Some(&live as *const Live as usize)));
     let r = c.r.max(1e-9);
     let frame = c.t * c.fps;
+    let use_gl = wants_gl(plug);
+    let src = if use_gl { img.px.clone() } else { vec![] };
+    let mut gl_out: Option<Vec<f32>> = None;
     let result = with_instance(plug, c, w, h, ptrs, &live, |handle| {
         let ia = Props::default();
         ia.d("OfxPropTime", &[frame]);
@@ -2444,6 +3056,7 @@ pub fn run(plug: &Plugin, c: &FxCtx, img: &mut Img) -> Result<(), String> {
         seq.d("OfxImageEffectPropRenderScale", &[r, r]);
         seq.i("OfxImageEffectPropSequentialRenderStatus", &[0]);
         seq.i("OfxImageEffectPropInteractiveRenderStatus", &[0]);
+        seq.i("OfxImageEffectPropOpenGLEnabled", &[use_gl as c_int]);
         call(plug.main, "OfxImageEffectActionBeginSequenceRender", handle, Some(&seq), None);
         let ra = Props::default();
         ra.d("OfxPropTime", &[frame]);
@@ -2453,10 +3066,36 @@ pub fn run(plug: &Plugin, c: &FxCtx, img: &mut Img) -> Result<(), String> {
         ra.i("OfxImageEffectPropSequentialRenderStatus", &[0]);
         ra.i("OfxImageEffectPropInteractiveRenderStatus", &[0]);
         ra.i("OfxImageEffectPropRenderQualityDraft", &[0]);
-        let s = call(plug.main, "OfxImageEffectActionRender", handle, Some(&ra), None);
+        let mut s = if use_gl {
+            match gl_render(plug, handle, &ra, &src, w, h) {
+                Ok((s, px)) => {
+                    if s == OK {
+                        gl_out = Some(px);
+                    }
+                    s
+                }
+                Err(e) => return Err(format!("OpenGL render could not start: {e}")),
+            }
+        } else {
+            call(plug.main, "OfxImageEffectActionRender", handle, Some(&ra), None)
+        };
+        let cpu_ok = plug.desc.props.get_s("OfxImageEffectPropOpenGLRenderSupported").first().is_some_and(|v| v == "true");
+        let mut with_gl = use_gl;
+        if use_gl && (s == 1001 || s == 1002) && cpu_ok {
+            ra.i("OfxImageEffectPropOpenGLEnabled", &[0]);
+            s = call(plug.main, "OfxImageEffectActionRender", handle, Some(&ra), None);
+            with_gl = false;
+            gl_out = None;
+        }
+        plug.rendered_with.store(if with_gl { 2 } else { 1 }, std::sync::atomic::Ordering::Relaxed);
+        seq.i("OfxImageEffectPropOpenGLEnabled", &[0]);
         call(plug.main, "OfxImageEffectActionEndSequenceRender", handle, Some(&seq), None);
         if s != OK {
-            return Err(format!("render failed ({s})"));
+            return Err(match s {
+                1001 => "OpenGL render ran out of GPU memory (1001)".into(),
+                1002 => "OpenGL render failed (1002)".into(),
+                s => format!("render failed ({s})"),
+            });
         }
         Ok(None)
     });
@@ -2472,13 +3111,16 @@ pub fn run(plug: &Plugin, c: &FxCtx, img: &mut Img) -> Result<(), String> {
                 img.px.copy_from_slice(&o.px);
             }
         }
-        None => bufs.read(&mut img.px),
+        None => match gl_out {
+            Some(px) if px.len() == img.px.len() => img.px.copy_from_slice(&px),
+            _ => bufs.read(&mut img.px),
+        },
     }
     Ok(())
 }
 
 fn pad(c: &FxCtx) -> f64 {
-    let Some(plug) = find(&c.s("plugin")) else { return 0.0 };
+    let Ok(plug) = wanted(&c.s("plugin")) else { return 0.0 };
     if cleared(&plug).is_err() {
         return 0.0;
     }
@@ -2578,7 +3220,19 @@ impl Bufs {
 }
 
 fn render(c: &FxCtx, img: &mut Img) {
-    let Some(plugin) = find(&c.s("plugin")) else { return };
+    let value = c.s("plugin");
+    let plugin = match wanted(&value) {
+        Ok(p) => p,
+        Err(Some(e)) => {
+            let id = value.rsplit_once('@').map(|x| x.0).unwrap_or(&value).to_string();
+            FAILED_RENDERS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let mut f = failures().write();
+            f.retain(|x| x.0 != id);
+            f.push((id, e));
+            return;
+        }
+        Err(None) => return,
+    };
     let r = run(&plugin, c, img);
     let mut f = failures().write();
     f.retain(|x| x.0 != plugin.id);

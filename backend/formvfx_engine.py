@@ -160,6 +160,16 @@ def main() -> int:
 
         print(native.module().ofx_probe(args[1], args[2]), flush=True)
         return 0
+    if args and args[0] == "--ofx-describe" and len(args) >= 2:
+        from app import native
+
+        print(native.module().ofx_describe(args[1]), flush=True)
+        return 0
+    if args and args[0] == "--ofx-check" and len(args) >= 3:
+        from app import native
+
+        print(native.module().ofx_check(args[1], args[2], args[3] if len(args) > 3 else "{}"), flush=True)
+        return 0
     try:
         return serve(headless="--headless" in args)
     except Exception:
