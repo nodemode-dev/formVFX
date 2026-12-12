@@ -221,7 +221,7 @@ pub fn settings(e: &mut Engine, p: &Json) -> Res {
         let dx = (nw as f64 - ow as f64) * ax;
         let dy = (nh as f64 - oh as f64) * ay;
         for l in c.layers.iter_mut() {
-            if l.parent.is_some() {
+            if l.parent.is_some() || l.frame_anchor.is_some() {
                 continue;
             }
             if let Some(pr) = l.props.sub_mut("transform").and_then(|t| t.get_mut("position")) {
@@ -278,6 +278,7 @@ pub fn info(e: &mut Engine, p: &Json) -> Res {
         "background": c.background, "displayStart": c.display_start, "time": e.time_of(id),
         "motionBlur": c.motion_blur, "layers": layers,
         "markers": c.markers.iter().map(|m| json!({"time": m.time, "comment": m.comment, "duration": m.duration})).collect::<Vec<_>>(),
+        "variants": c.variants.iter().map(|v| json!({"name": v.name, "width": v.width, "height": v.height})).collect::<Vec<_>>(),
     }))
 }
 

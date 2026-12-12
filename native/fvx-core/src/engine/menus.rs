@@ -86,7 +86,7 @@ fn tree(recent_paths: &[String], projects: &[String], footage: &[String], axes: 
         extensions.push(S);
     }
     extensions.push(I("extensions.install"));
-    let mut effect_menu = vec![I("effect.manage"), I("effect.applyLast"), I("effect.removeAll"), I("effect.plugins.load"), S];
+    let mut effect_menu = vec![I("effect.manage"), I("effect.applyLast"), I("effect.removeAll"), I("effect.plugins.load"), S, I("recipe.apply"), I("recipe.fromSelection"), S];
     let mut cats: Vec<&str> = effects::every().into_iter().filter(|e| effects::listed(e)).map(|e| e.category).collect();
     cats.sort();
     cats.dedup();
@@ -182,6 +182,8 @@ fn tree(recent_paths: &[String], projects: &[String], footage: &[String], axes: 
             vec![
                 I("comp.new"),
                 I("comp.settings"),
+                I("comp.aspectVariants"),
+                I("comp.renderVariants"),
                 I("comp.setPosterTime"),
                 S,
                 I("comp.trimToWorkArea"),
@@ -229,6 +231,7 @@ fn tree(recent_paths: &[String], projects: &[String], footage: &[String], axes: 
                         I("layer.newNull"),
                         I("layer.newShape"),
                         I("layer.newAdjustment"),
+                        I("layer.newProcedural"),
                         I("layer.newContentAwareFill"),
                         Sub("3D Primitive", crate::model::prop::PRIMITIVES.iter().map(|k| P("layer.new3dPrimitive", k, json!({"kind": k.to_ascii_lowercase()}))).collect()),
                     ],
@@ -345,6 +348,7 @@ fn tree(recent_paths: &[String], projects: &[String], footage: &[String], axes: 
                         P("layer.transform", "Fit to Comp Height", json!({"op": "fitHeight"})),
                         S,
                         I("layer.autoOrient"),
+                        I("layer.anchorToFrame"),
                     ],
                 ),
                 Sub("Arrange", vec![I("layer.bringToFront"), I("layer.bringForward"), I("layer.sendBackward"), I("layer.sendToBack")]),
@@ -423,6 +427,8 @@ fn tree(recent_paths: &[String], projects: &[String], footage: &[String], axes: 
                 I("track.motion"),
                 I("track.stabilize"),
                 I("track.mask"),
+                I("track.planar"),
+                I("track.extractMotionVectors"),
                 I("track.property"),
                 S,
                 Sub(

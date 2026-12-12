@@ -36,6 +36,7 @@ pub mod project;
 pub mod ptemplates;
 pub mod puppet;
 pub mod recipe;
+pub mod responsive;
 pub mod replace;
 pub mod rig;
 pub mod roto;

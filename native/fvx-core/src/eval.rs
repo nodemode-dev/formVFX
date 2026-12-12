@@ -138,8 +138,11 @@ impl<'a> Eval<'a> {
             LayerKind::Camera | LayerKind::Light => self.camera_like_local(layer),
             _ => {
                 let a = self.tr_v3(layer, "anchor", [0.0; 3]);
-                let p = self.position(layer);
-                let s = self.tr_v3(layer, "scale", [100.0; 3]);
+                let (p, s) = (self.position(layer), self.tr_v3(layer, "scale", [100.0; 3]));
+                let (p, s) = match &layer.frame_anchor {
+                    Some(fa) if layer.parent.is_none() => fa.resolve(p, s, self.comp.width as f64, self.comp.height as f64),
+                    _ => (p, s),
+                };
                 let mut rz = self.tr_f(layer, "rotation", 0.0);
                 let orient = if layer.auto_orient == crate::model::AutoOrient::AlongPath { self.path_direction(layer) } else { None };
                 if let Some(d) = orient

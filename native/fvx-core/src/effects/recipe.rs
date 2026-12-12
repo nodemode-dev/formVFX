@@ -31,6 +31,14 @@ pub fn specs() -> Vec<EffectSpec> {
     vec![
         EffectSpec { id: "fx.recipe.clear", name: "Transparent", category: CAT, params: vec![], render: clear, pad: super::no_pad },
         EffectSpec {
+            id: "fx.blur.vectorBlur",
+            name: "Vector Blur",
+            category: "Blur & Sharpen",
+            params: vec![popup("output", "Output", 0, &["Blurred", "Motion Vectors (pixels)", "Motion Vectors (colour)"]), pct("shutter", "Shutter (%)", 50.0), num("samples", "Samples", 8.0, 2.0, 64.0, 2.0, 32.0)],
+            render: vector_blur,
+            pad: super::no_pad,
+        },
+        EffectSpec {
             id: "fx.recipe.solid",
             name: "Solid Colour",
             category: CAT,
@@ -83,6 +91,48 @@ pub fn specs() -> Vec<EffectSpec> {
 
 fn clear(_: &FxCtx, img: &mut Img) {
     img.px.iter_mut().for_each(|v| *v = 0.0);
+}
+
+fn vector_blur(c: &FxCtx, img: &mut Img) {
+    let fd = 1.0 / c.fps.max(1.0);
+    let Some(next) = c.frame(fd).filter(|f| f.w == img.w && f.h == img.h) else { return };
+    let a = std::sync::Arc::new(img.clone());
+    let b = std::sync::Arc::new(next);
+    let flow = crate::render::vision::flow_cached(&a, &b);
+    match c.e("output") {
+        1 | 2 => {
+            let colour = c.e("output") == 2;
+            let w = img.w;
+            img.px.par_chunks_mut(w * 4).enumerate().for_each(|(y, row)| {
+                for x in 0..w {
+                    let f = flow.at(x as f32 + 0.5, y as f32 + 0.5);
+                    let px = if colour { [(0.5 + f[0] / 64.0).clamp(0.0, 1.0), (0.5 + f[1] / 64.0).clamp(0.0, 1.0), 0.5, 1.0] } else { [f[0], f[1], 0.0, 1.0] };
+                    row[x * 4..x * 4 + 4].copy_from_slice(&px);
+                }
+            });
+        }
+        _ => {
+            let shutter = (c.f("shutter") / 100.0).clamp(0.0, 2.0) as f32;
+            let n = (c.f("samples").round() as usize).clamp(2, 64);
+            let (w, k) = (img.w, 1.0 / n as f32);
+            let src = &*a;
+            img.px.par_chunks_mut(w * 4).enumerate().for_each(|(y, row)| {
+                for x in 0..w {
+                    let (cx, cy) = (x as f32 + 0.5, y as f32 + 0.5);
+                    let f = flow.at(cx, cy);
+                    let mut s = [0.0f32; 4];
+                    for i in 0..n {
+                        let t = shutter * (i as f32 / (n - 1) as f32 - 0.5);
+                        let q = src.sample((cx + t * f[0]) as f64, (cy + t * f[1]) as f64, true);
+                        for ch in 0..4 {
+                            s[ch] += q[ch];
+                        }
+                    }
+                    row[x * 4..x * 4 + 4].copy_from_slice(&s.map(|v| v * k));
+                }
+            });
+        }
+    }
 }
 
 fn solid(c: &FxCtx, img: &mut Img) {
