@@ -37,6 +37,7 @@ pub mod meshgraph;
 pub mod meshio;
 pub mod passes;
 pub mod pt;
+pub mod usdstage;
 pub mod model3d;
 pub mod shapeops;
 pub mod shapes;

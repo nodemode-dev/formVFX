@@ -139,7 +139,7 @@ pub fn render(job: Job) -> Result<Img, String> {
             ENVIRONMENT => {}
             PARALLEL => {
                 let e = 100.0 * PI * lum(l.color) as f64;
-                b.run("scene.add_light", json!({"name": format!("Light {}", l.id), "transform": light_trs(Vec3::new(0.0, 0.0, 0.0), conv_dir(l.dir))?, "light": {"shape": {"kind": "sun", "angular_diameter": 0.53}, "power": e, "unit": "lux", "colour": {"mode": "rgb", "rgb": [lin(l.color[0]), lin(l.color[1]), lin(l.color[2])]}, "shadows": l.shadows}}))?;
+                b.run("scene.add_light", json!({"name": format!("Light {}", l.id), "transform": light_trs(Vec3::new(0.0, 0.0, 0.0), conv_dir(l.dir))?, "light": {"shape": {"kind": "sun", "angular_diameter": 0.53f64.to_radians()}, "power": e, "unit": "lux", "colour": {"mode": "rgb", "rgb": [lin(l.color[0]), lin(l.color[1]), lin(l.color[2])]}, "shadows": l.shadows}}))?;
                 direct += 1;
             }
             kind => {
@@ -164,7 +164,7 @@ pub fn render(job: Job) -> Result<Img, String> {
         let inv = job.cam.view.inverse().unwrap_or(job.cam.view);
         let to_key = inv.apply_dir([0.0, -0.4, -1.0]);
         let e = 100.0 * PI * 0.85;
-        b.run("scene.add_light", json!({"name": "Key", "transform": light_trs(Vec3::new(0.0, 0.0, 0.0), conv_dir([-to_key[0], -to_key[1], -to_key[2]]))?, "light": {"shape": {"kind": "sun", "angular_diameter": 2.0}, "power": e, "unit": "lux", "colour": {"mode": "rgb", "rgb": [1.0, 1.0, 1.0]}, "shadows": true}}))?;
+        b.run("scene.add_light", json!({"name": "Key", "transform": light_trs(Vec3::new(0.0, 0.0, 0.0), conv_dir([-to_key[0], -to_key[1], -to_key[2]]))?, "light": {"shape": {"kind": "sun", "angular_diameter": 2.0f64.to_radians()}, "power": e, "unit": "lux", "colour": {"mode": "rgb", "rgb": [1.0, 1.0, 1.0]}, "shadows": true}}))?;
     }
     b.run("environment.set", json!({"values": {"source": {"kind": "uniform", "colour": ambient}, "background": "transparent", "brightness": 1.0}}))?;
     b.run("render.set_settings", json!({"values": {"width": job.w, "height": job.h, "samples": job.samples, "max_bounces": job.bounces, "seed": 1, "denoise": job.denoise}}))?;

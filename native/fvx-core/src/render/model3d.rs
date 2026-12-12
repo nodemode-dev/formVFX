@@ -174,6 +174,9 @@ pub fn load(path: &str) -> Result<Model, String> {
     if lower.ends_with(".fbx") {
         return Ok(super::fbx::load(path, &data)?.finish());
     }
+    if super::usdstage::EXT.iter().any(|e| lower.ends_with(&format!(".{e}"))) {
+        return Ok(super::usdstage::load(path, &super::usdstage::Opts::default())?.finish());
+    }
     if data.len() >= 12 && &data[0..4] == b"glTF" {
         let (json, bin) = glb_chunks(&data)?;
         return Ok(gltf(&json, bin, &base)?.finish());
@@ -707,6 +710,26 @@ impl ModelCache {
         }
         let m = Arc::new(load(path).ok()?);
         self.map.lock().insert(path.to_string(), (mtime, m.clone()));
+        Some(m)
+    }
+
+    pub fn get_stage(&self, path: &str, opts: &str) -> Option<Arc<Model>> {
+        if opts.trim().is_empty() {
+            return self.get(path);
+        }
+        let mtime = std::fs::metadata(path).and_then(|m| m.modified()).ok()?;
+        let key = format!("{path}\u{0}{opts}");
+        if let Some((t, m)) = self.map.lock().get(&key)
+            && *t == mtime
+        {
+            return Some(m.clone());
+        }
+        let base = self.get(path)?;
+        let mut m = super::usdstage::load(path, &super::usdstage::Opts::parse(opts)).ok()?.finish();
+        m.bounds = base.bounds;
+        m.fit = base.fit;
+        let m = Arc::new(m);
+        self.map.lock().insert(key, (mtime, m.clone()));
         Some(m)
     }
 

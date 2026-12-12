@@ -111,7 +111,7 @@ fn tree(recent_paths: &[String], projects: &[String], footage: &[String], axes: 
                 I("file.revert"),
                 I("templates.saveAs"),
                 S,
-                Sub("Import", vec![I("file.import"), I("file.importMultiple"), I("file.importPlaceholder"), I("file.importSolid"), I("file.importLottie"), I("file.importTimeline"), I("file.importVanishingPoint"), I("essential.importTemplate"), I("data.import")]),
+                Sub("Import", vec![I("file.import"), I("file.importMultiple"), I("file.importPlaceholder"), I("file.importSolid"), I("file.importLottie"), I("file.importTimeline"), I("file.importVanishingPoint"), I("essential.importTemplate"), I("data.import"), I("file.importUsd")]),
                 Sub("Import Recent Footage", import_recent),
                 Sub("Export", vec![I("file.exportLottie"), I("file.exportTimeline"), I("export.slicesFromGuides")]),
                 S,

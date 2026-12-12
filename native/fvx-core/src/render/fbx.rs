@@ -20,8 +20,12 @@ fn texture(raw: &fsh_io::RawScene, uri: &str, base: &Path) -> Option<Arc<Img>> {
 pub fn load(path: &str, data: &[u8]) -> Result<Model, String> {
     let p = Path::new(path);
     let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("model");
-    let base = p.parent().map(Path::to_path_buf).unwrap_or_default();
     let raw = fsh_io::read_fbx(data, name, &fsh_io::Siblings::of(p), &fsh_io::Watch::new()).map_err(|e| format!("{path}: {e}"))?;
+    from_raw(path, raw)
+}
+
+pub fn from_raw(path: &str, raw: fsh_io::RawScene) -> Result<Model, String> {
+    let base = Path::new(path).parent().map(Path::to_path_buf).unwrap_or_default();
     let materials: Vec<Material> = raw
         .materials
         .iter()
