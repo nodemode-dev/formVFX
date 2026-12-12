@@ -604,5 +604,41 @@ pub fn layout_with(doc: &TextDoc, mods: &Mods) -> Layout {
         infos.push(CharInfo { ch: *c, line: char_line.get(ci).copied().unwrap_or(0), word: w, space: sp && !nl, newline: nl });
     }
     let words = if any_word { word + 1 } else { 0 };
-    Layout { glyphs, ascent: ascent0, descent: descent0, leading: doc.leading.unwrap_or(base_size * 1.2), lines: line_info, chars: infos, words }
+    let mut out = Layout { glyphs, ascent: ascent0, descent: descent0, leading: doc.leading.unwrap_or(base_size * 1.2), lines: line_info, chars: infos, words };
+    if doc.vertical {
+        verticalize(&mut out, doc);
+    }
+    out
+}
+
+pub fn upright(c: char) -> bool {
+    matches!(c as u32,
+        0x1100..=0x11FF | 0x2E80..=0x303E | 0x3041..=0x33FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xA000..=0xA4CF | 0xA960..=0xA97F | 0xAC00..=0xD7FF
+        | 0xF900..=0xFAFF | 0xFE10..=0xFE1F | 0xFE30..=0xFE4F | 0xFF01..=0xFF60 | 0xFFE0..=0xFFE7 | 0x1F000..=0x1FAFF | 0x20000..=0x3FFFD
+        | 0x2460..=0x24FF | 0x2600..=0x27BF)
+}
+
+fn verticalize(l: &mut Layout, doc: &TextDoc) {
+    let step = l.leading;
+    let mut down = vec![0.0f64; l.lines.len().max(1)];
+    let order: Vec<usize> = (0..l.glyphs.len()).collect();
+    for i in order {
+        let g = &mut l.glyphs[i];
+        let col = -(g.line as f64) * step;
+        let y = down.get(g.line).copied().unwrap_or(0.0);
+        let back = Mat3::translate(-g.x, -g.baseline);
+        let (m, adv) = if upright(g.ch) {
+            (Mat3::translate(col - g.advance / 2.0, y + g.size * 0.88) * back, g.size + doc.tracking / 1000.0 * g.size)
+        } else {
+            (Mat3::translate(col - g.size * 0.35, y) * Mat3::rotate_deg(90.0) * back, g.advance)
+        };
+        g.paths = g.paths.iter().map(|p| p.transformed(&m)).collect();
+        g.place = m * g.place;
+        g.x = col;
+        g.baseline = y;
+        if let Some(d) = down.get_mut(g.line) {
+            *d += adv;
+        }
+    }
+    l.lines = l.lines.iter().enumerate().map(|(li, (_, _, _))| (-(li as f64) * step, 0.0, down.get(li).copied().unwrap_or(0.0))).collect();
 }

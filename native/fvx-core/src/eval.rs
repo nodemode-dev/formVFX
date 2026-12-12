@@ -139,7 +139,7 @@ impl<'a> Eval<'a> {
             _ => {
                 let a = self.tr_v3(layer, "anchor", [0.0; 3]);
                 let (p, s) = (self.position(layer), self.tr_v3(layer, "scale", [100.0; 3]));
-                let (p, s) = match &layer.frame_anchor {
+                let (p, s) = match self.comp.anchor_for(layer) {
                     Some(fa) if layer.parent.is_none() => fa.resolve(p, s, self.comp.width as f64, self.comp.height as f64),
                     _ => (p, s),
                 };

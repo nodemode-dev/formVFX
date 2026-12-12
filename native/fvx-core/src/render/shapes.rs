@@ -135,6 +135,12 @@ fn walk(c: &Ctx, contents: &Group, m: Mat3, opacity: f64) -> Out {
                     }));
                 }
             }
+            "meshFill" => {
+                let op_opacity = (c.f(item, "opacity", 100.0) / 100.0 * opacity) as f32;
+                let Some(b) = crate::model::path::bounds_of(&out.paths.iter().flat_map(|p| p.flatten(1.0)).collect::<Vec<_>>()) else { continue };
+                let colors: Vec<[f32; 4]> = (0..9).map(|i| c.c(item, &format!("color{i}"))).collect();
+                out.ops.push(DrawOp { paths: out.paths.clone(), paint: Paint::Mesh { rect: b, cols: 3, rows: 3, colors }, opacity: op_opacity, kind: OpKind::Fill { even_odd: false }, transform: Mat3::IDENTITY, surf: here.clone() });
+            }
             "fill" | "gradientFill" => {
                 let op_opacity = (c.f(item, "opacity", 100.0) / 100.0 * opacity) as f32;
                 let paint = if item.id == "fill" {
@@ -165,7 +171,33 @@ fn walk(c: &Ctx, contents: &Group, m: Mat3, opacity: f64) -> Out {
                     end_w: c.f(t, "endWidth", 100.0),
                     start_ease: c.f(t, "startEase", 0.0),
                     end_ease: c.f(t, "endEase", 0.0),
+                    profile: match c.v(t, "widthProfile") {
+                        Some(Value::Str(s)) => shapeops::parse_profile(&s),
+                        _ => vec![],
+                    },
                 });
+                let along = item.id == "gradientStroke" && c.e(item, "type") >= 2;
+                if along {
+                    let across = c.e(item, "type") == 3;
+                    let grad = c.v(item, "colors").and_then(|v| v.as_gradient().cloned()).unwrap_or_default();
+                    let width = c.f(item, "width", 2.0) * scale;
+                    let profile = taper.as_ref().map(|t| t.profile.clone()).unwrap_or_default();
+                    let half = |t: f64| width / 2.0 * shapeops::profile_at(&profile, t);
+                    const LEVELS: usize = 192;
+                    let mut buckets: Vec<Vec<BezPath>> = vec![vec![]; LEVELS];
+                    for p in &out.paths {
+                        for (t, s, quad) in shapeops::ribbon(p, &half, if across { 48 } else { 1 }) {
+                            let u = if across { s } else { t };
+                            buckets[((u * (LEVELS - 1) as f64).round() as usize).min(LEVELS - 1)].push(quad);
+                        }
+                    }
+                    for (k, quads) in buckets.into_iter().enumerate().filter(|(_, q)| !q.is_empty()) {
+                        let col = grad.sample(k as f64 / (LEVELS - 1) as f64);
+                        let paint = Paint::Solid([col[0] as f32, col[1] as f32, col[2] as f32, col[3] as f32]);
+                        out.ops.push(DrawOp { paths: quads, paint, opacity: op_opacity, kind: OpKind::Fill { even_odd: false }, transform: Mat3::IDENTITY, surf: here.clone() });
+                    }
+                    continue;
+                }
                 let wave = item.sub("wave").map(|w| shapeops::WaveSpec {
                     amount: c.f(w, "amount", 0.0),
                     cycles_units: c.e(w, "units") == 1,
@@ -173,9 +205,9 @@ fn walk(c: &Ctx, contents: &Group, m: Mat3, opacity: f64) -> Out {
                     cycles: c.f(w, "cycles", 10.0),
                     phase: c.f(w, "phase", 0.0),
                 });
-                let tapering = taper.as_ref().is_some_and(|t| (t.start_len > 0.0 && t.start_w < 100.0) || (t.end_len > 0.0 && t.end_w < 100.0)) || wave.as_ref().is_some_and(|w| w.amount > 0.0);
+                let tapering = taper.as_ref().is_some_and(|t| (t.start_len > 0.0 && t.start_w < 100.0) || (t.end_len > 0.0 && t.end_w < 100.0) || !t.profile.is_empty()) || wave.as_ref().is_some_and(|w| w.amount > 0.0);
                 if tapering {
-                    let t = taper.unwrap_or(shapeops::Taper { percent: false, start_len: 0.0, end_len: 0.0, start_w: 100.0, end_w: 100.0, start_ease: 0.0, end_ease: 0.0 });
+                    let t = taper.unwrap_or(shapeops::Taper { percent: false, start_len: 0.0, end_len: 0.0, start_w: 100.0, end_w: 100.0, start_ease: 0.0, end_ease: 0.0, profile: vec![] });
                     let w = wave.unwrap_or(shapeops::WaveSpec { amount: 0.0, cycles_units: false, wavelength: 20.0, cycles: 10.0, phase: 0.0 });
                     let width = c.f(item, "width", 2.0) * scale;
                     let polys: Vec<BezPath> = out.paths.iter().flat_map(|p| shapeops::tapered(p, width, c.e(item, "cap"), &t, &w)).collect();

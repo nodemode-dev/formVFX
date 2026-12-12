@@ -948,9 +948,9 @@ pub fn shape_transform(ids: &mut Ids) -> Group {
     ids.group("transform", "Transform", GroupKind::Plain, children)
 }
 
-pub const SHAPE_KINDS: [&str; 19] = ["group", "rect", "ellipse", "star", "path", "fill", "stroke", "gradientFill", "gradientStroke", "trim", "repeater", "roundCorners", "offsetPaths", "twist", "wiggle", "mergePaths", "puckerBloat", "zigZag", "wiggleTransform"];
+pub const SHAPE_KINDS: [&str; 20] = ["group", "rect", "ellipse", "star", "path", "fill", "stroke", "gradientFill", "gradientStroke", "meshFill", "trim", "repeater", "roundCorners", "offsetPaths", "twist", "wiggle", "mergePaths", "puckerBloat", "zigZag", "wiggleTransform"];
 
-pub const SHAPE_OPERATORS: [&str; 14] = ["fill", "stroke", "gradientFill", "gradientStroke", "trim", "repeater", "roundCorners", "offsetPaths", "twist", "wiggle", "mergePaths", "puckerBloat", "zigZag", "wiggleTransform"];
+pub const SHAPE_OPERATORS: [&str; 15] = ["fill", "stroke", "gradientFill", "gradientStroke", "meshFill", "trim", "repeater", "roundCorners", "offsetPaths", "twist", "wiggle", "mergePaths", "puckerBloat", "zigZag", "wiggleTransform"];
 
 pub const MERGE_MODES: [&str; 5] = ["Merge", "Add", "Subtract", "Intersect", "Exclude Intersections"];
 
@@ -1016,6 +1016,7 @@ pub fn stroke_taper(ids: &mut Ids) -> Group {
         p(ids.prop("endWidth", "End Width", Value::Num(100.0), Ui::slider(0.0, 100.0, 0.0, 100.0, 1))),
         p(ids.prop("startEase", "Start Ease", Value::Num(0.0), Ui::slider(0.0, 100.0, 0.0, 100.0, 1))),
         p(ids.prop("endEase", "End Ease", Value::Num(0.0), Ui::slider(0.0, 100.0, 0.0, 100.0, 1))),
+        p(ids.prop("widthProfile", "Width Profile", Value::Str(String::new()), Ui::Text)),
     ];
     ids.group("taper", "Taper", GroupKind::Plain, c)
 }
@@ -1106,8 +1107,9 @@ pub fn shape_item(ids: &mut Ids, kind: &str, name: Option<&str>) -> Option<Group
         }
         "gradientFill" | "gradientStroke" => {
             let stroke = kind == "gradientStroke";
+            let types: &[&str] = if stroke { &["Linear", "Radial", "Along Stroke", "Across Stroke"] } else { &["Linear", "Radial"] };
             let mut c = vec![
-                p(ids.prop("type", "Type", Value::Enum(0), Ui::popup(&["Linear", "Radial"]))),
+                p(ids.prop("type", "Type", Value::Enum(0), Ui::popup(types))),
                 p(ids.prop("start", "Start Point", Value::Vec2([0.0, 0.0]), Ui::Point)),
                 p(ids.prop("end", "End Point", Value::Vec2([100.0, 0.0]), Ui::Point)),
                 p(ids.prop("colors", "Colors", Value::Gradient(Gradient::default()), Ui::Gradient)),
@@ -1127,6 +1129,17 @@ pub fn shape_item(ids: &mut Ids, kind: &str, name: Option<&str>) -> Option<Group
                 c.insert(0, p(ids.prop("rule", "Fill Rule", Value::Enum(0), Ui::popup(&["Non-Zero Winding", "Even-Odd"]))));
             }
             grp(ids, kind, nm(if stroke { "Gradient Stroke 1" } else { "Gradient Fill 1" }), c)
+        }
+        "meshFill" => {
+            let names = ["Top Left", "Top", "Top Right", "Left", "Center", "Right", "Bottom Left", "Bottom", "Bottom Right"];
+            let defaults: [[f64; 4]; 9] = [
+                [0.95, 0.35, 0.45, 1.0], [0.98, 0.62, 0.35, 1.0], [0.98, 0.85, 0.40, 1.0],
+                [0.55, 0.30, 0.80, 1.0], [0.92, 0.92, 0.95, 1.0], [0.40, 0.85, 0.70, 1.0],
+                [0.20, 0.25, 0.70, 1.0], [0.25, 0.55, 0.90, 1.0], [0.30, 0.80, 0.95, 1.0],
+            ];
+            let mut c: Vec<Node> = names.iter().zip(defaults).enumerate().map(|(i, (n, d))| p(ids.prop(&format!("color{i}"), n, Value::Color(d), Ui::Color))).collect();
+            c.push(p(ids.prop("opacity", "Opacity", Value::Num(100.0), Ui::slider(0.0, 100.0, 0.0, 100.0, 0))));
+            grp(ids, "meshFill", nm("Mesh Gradient Fill 1"), c)
         }
         "trim" => {
             let c = vec![

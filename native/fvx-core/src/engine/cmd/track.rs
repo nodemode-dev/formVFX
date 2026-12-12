@@ -475,8 +475,12 @@ pub fn status(e: &mut Engine, p: &Json) -> Res {
     let trackers: Vec<Json> = l.props.sub("motionTrackers").map(|g| g.groups().map(|t| json!({"uid": t.uid, "name": t.name})).collect()).unwrap_or_default();
     let tracker = tracker_uid(e, cid, lid, p).ok().and_then(|u| l.props.find_group(u)).map(|g| {
         let opts: Json = serde_json::from_str(&str_of(g, "options")).unwrap_or_else(|_| default_options());
+        let threshold = pf(p, "confidenceThreshold").unwrap_or(40.0);
+        let conf: Vec<(f64, f64)> = g.groups().next().and_then(|pg| pg.get("confidence")).map(|pr| pr.keys.iter().map(|k| (l.comp_time(k.time), k.value.num())).collect()).unwrap_or_default();
         json!({
             "uid": g.uid, "name": g.name,
+            "confidence": conf.iter().map(|(t, c)| json!({"time": t, "confidence": c})).collect::<Vec<_>>(),
+            "lowConfidence": conf.iter().filter(|(_, c)| *c < threshold).map(|(t, _)| *t).collect::<Vec<_>>(),
             "points": g.groups().map(|pg| point_json(&ev, l, pg)).collect::<Vec<_>>(),
             "settings": {"kind": str_of(g, "kind"), "position": bool_of(g, "trackPosition"), "rotation": bool_of(g, "trackRotation"), "scale": bool_of(g, "trackScale"), "target": g.get("target").and_then(|t| t.value.layer()), "options": opts},
         })
@@ -797,6 +801,12 @@ fn model_of(method: &str) -> Model {
 }
 
 pub fn surface_track(ctx: &Ctx, src: &Source, times: &[f64], region: &[[f32; 2]], model: Model) -> Result<Vec<Option<H3>>, String> {
+    Ok(surface_track_scored(ctx, src, times, region, model)?.into_iter().map(|r| r.map(|x| x.0)).collect())
+}
+
+pub type Scored = Option<(H3, f64, usize)>;
+
+pub fn surface_track_scored(ctx: &Ctx, src: &Source, times: &[f64], region: &[[f32; 2]], model: Model) -> Result<Vec<Scored>, String> {
     let g0 = src.gray(times[0], 1, 0.0).ok_or("cannot read the layer's frames")?;
     let poly = region.to_vec();
     let mut feats = vision::corners(&g0, &|x, y| inside_poly(&poly, x, y), 300, 7.0);
@@ -807,7 +817,8 @@ pub fn surface_track(ctx: &Ctx, src: &Source, times: &[f64], region: &[[f32; 2]]
     let tpls: Vec<Vec<f32>> = ref_pts.iter().map(|p| vision::patch(&g0, *p, 5, 5)).collect();
     let mut prev_pyr = g0.pyramid(4);
     let mut h_cur: H3 = vision::IDENTITY;
-    let mut out: Vec<Option<H3>> = vec![Some(vision::IDENTITY)];
+    let total = ref_pts.len().max(1);
+    let mut out: Vec<Scored> = vec![Some((vision::IDENTITY, 100.0, ref_pts.len()))];
     let mut alive: Vec<bool> = vec![true; feats.len()];
     for (fi, t) in times.iter().enumerate().skip(1) {
         if ctx.stopped() {
@@ -843,8 +854,12 @@ pub fn surface_track(ctx: &Ctx, src: &Source, times: &[f64], region: &[[f32; 2]]
                 alive[i] = false;
             }
         }
+        let mut inliers = 0usize;
         h_cur = match vision::ransac(model, &rs, &rd, 1.5, 300) {
-            Some((h, _)) if rs.len() >= 8 => h,
+            Some((h, mask)) if rs.len() >= 8 => {
+                inliers = mask.iter().filter(|b| **b).count();
+                h
+            }
             _ => predicted,
         };
         feats = ref_pts.iter().map(|rp| {
@@ -856,7 +871,7 @@ pub fn surface_track(ctx: &Ctx, src: &Source, times: &[f64], region: &[[f32; 2]]
                 *a = feats[i][0] >= 0.0 && feats[i][1] >= 0.0 && (feats[i][0] as usize) < g.w && (feats[i][1] as usize) < g.h;
             }
         }
-        out.push(Some(h_cur));
+        out.push(Some((h_cur, (inliers as f64 / total as f64 * 100.0).min(100.0), inliers)));
         prev_pyr = pyr;
     }
     Ok(out)
@@ -1110,6 +1125,26 @@ pub fn planar(e: &mut Engine, p: &Json) -> Res {
     }
 }
 
+pub fn planar_analyze(e: &mut Engine, p: &Json) -> Res {
+    let mut q = p.clone();
+    if q.get("track").is_none_or(Json::is_null) {
+        q["track"] = json!("forward");
+    }
+    if let Some(o) = q.as_object_mut() {
+        o.remove("target");
+        o.remove("mode");
+    }
+    planar(e, &q)
+}
+
+pub fn planar_apply(e: &mut Engine, p: &Json) -> Res {
+    let mut q = p.clone();
+    if let Some(o) = q.as_object_mut() {
+        o.remove("track");
+    }
+    planar(e, &q)
+}
+
 fn planar_surface(p: &Json, path: &BezPath) -> Result<[[f64; 2]; 4], String> {
     if let Some(a) = p.get("surface").and_then(Json::as_array).filter(|a| a.len() == 4) {
         let v: Vec<[f64; 2]> = a.iter().filter_map(|q| Some([q.get(0)?.as_f64()?, q.get(1)?.as_f64()?])).collect();
@@ -1147,15 +1182,17 @@ fn planar_track(e: &mut Engine, p: &Json, cid: u64, lid: u64, dir: &str, target:
     let both = fwd.len() >= 2;
     let mut rows: PinRows = vec![];
     let mut held: Vec<f64> = vec![];
+    let mut scores: Vec<(f64, f64, usize)> = vec![];
     for (times, rev) in [(back, true), (fwd, false)] {
         if times.len() < 2 {
             continue;
         }
-        let hs = surface_track(&ctx, &src, &times, &poly, Model::Homography)?;
+        let hs = surface_track_scored(&ctx, &src, &times, &poly, Model::Homography)?;
         let mut last = None;
         for (i, h) in hs.iter().enumerate() {
             let lost = h.is_none();
-            let h = h.or(last);
+            let (conf, inl) = h.map(|x| (x.1, x.2)).unwrap_or((0.0, 0));
+            let h = h.map(|x| x.0).or(last);
             last = h;
             let Some(h) = h else { continue };
             if rev && i == 0 && both {
@@ -1164,26 +1201,93 @@ fn planar_track(e: &mut Engine, p: &Json, cid: u64, lid: u64, dir: &str, target:
             if lost {
                 held.push(times[i]);
             }
+            scores.push((times[i], conf, inl));
             let m = buf_h_to_layer(&src, &h);
             rows.push((times[i], corners.map(|q| m.apply(q[0], q[1]))));
         }
     }
     rows.sort_by(|a, b| a.0.total_cmp(&b.0));
     held.sort_by(f64::total_cmp);
+    scores.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let threshold = pf(p, "confidenceThreshold").unwrap_or(40.0);
+    let suggest: Vec<f64> = scores.iter().filter(|s| s.1 < threshold).map(|s| s.0).collect();
+    let mode = ps(p, "mode").unwrap_or("cornerPin").to_string();
+    if !matches!(mode.as_str(), "cornerPin" | "transform" | "stabilize") {
+        return Err(format!("mode `{mode}` is not one of cornerPin, transform, stabilize"));
+    }
+    let confidence: Vec<Json> = scores.iter().map(|s| json!({"time": s.0, "confidence": (s.1 * 10.0).round() / 10.0, "inliers": s.2})).collect();
     if rows.is_empty() {
         return Err(format!("nothing to track {} (move the reference time inside the layer)", if dir == "both" { "from the reference time" } else { dir }));
     }
     e.apply_step("Planar Track", move |e| {
-        let uid = planar_tracker(e, cid, lid, target, &rows, &held)?;
-        let name = match target {
-            Some(t) => pin_planar(e, cid, lid, t, &rows)?,
-            None => Json::Null,
-        };
-        Ok(json!({"frames": rows.len(), "applied": if target.is_some() { rows.len() } else { 0 }, "targetName": name, "tracker": uid, "held": held}))
+        let uid = planar_tracker(e, cid, lid, target, &rows, &scores)?;
+        let name = apply_planar(e, cid, lid, target, &rows, &mode)?;
+        Ok(json!({"frames": rows.len(), "applied": if target.is_some() || mode == "stabilize" { rows.len() } else { 0 }, "mode": mode, "targetName": name, "tracker": uid, "held": held, "suggestKeyframes": suggest, "confidence": confidence}))
     })
 }
 
-fn planar_tracker(e: &mut Engine, cid: u64, lid: u64, target: Option<u64>, rows: &PinRows, held: &[f64]) -> Result<u64, String> {
+fn apply_planar(e: &mut Engine, cid: u64, lid: u64, target: Option<u64>, rows: &PinRows, mode: &str) -> Result<Json, String> {
+    match (mode, target) {
+        ("cornerPin", Some(t)) => pin_planar(e, cid, lid, t, rows),
+        ("cornerPin", None) | ("transform", None) => Ok(Json::Null),
+        ("transform", Some(t)) => planar_transform(e, cid, lid, t, rows, false),
+        ("stabilize", _) => planar_transform(e, cid, lid, lid, rows, true),
+        _ => Ok(Json::Null),
+    }
+}
+
+fn planar_transform(e: &mut Engine, cid: u64, lid: u64, t: u64, rows: &PinRows, stabilize: bool) -> Result<Json, String> {
+    let Some(first) = rows.first() else { return Ok(Json::Null) };
+    let center = |q: &[[f64; 2]; 4]| [(q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4.0, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4.0];
+    let angle = |q: &[[f64; 2]; 4]| ((q[1][1] - q[0][1]) + (q[3][1] - q[2][1])).atan2((q[1][0] - q[0][0]) + (q[3][0] - q[2][0])).to_degrees();
+    let size = |q: &[[f64; 2]; 4]| ((q[1][0] - q[0][0]).hypot(q[1][1] - q[0][1]) + (q[2][0] - q[3][0]).hypot(q[2][1] - q[3][1])) / 2.0;
+    let (c0, a0, s0) = (center(&first.1), angle(&first.1), size(&first.1).max(1e-6));
+    let comp = e.project.comp(cid).ok_or("no composition")?.clone();
+    let src_l = comp.layer(lid).ok_or("no layer")?.clone();
+    let tl = comp.layer(t).ok_or("no target layer")?.clone();
+    let ev0 = Eval::new(&e.project, cid, &comp, first.0);
+    let base_pos = ev0.position(&tl);
+    let base_rot = ev0.tr_f(&tl, "rotation", 0.0);
+    let base_scale = ev0.tr_v3(&tl, "scale", [100.0; 3]);
+    let base_anchor = ev0.tr_v3(&tl, "anchorPoint", [0.0; 3]);
+    type TrKey = (f64, [f64; 3], f64, [f64; 3], [f64; 3]);
+    let mut keys: Vec<TrKey> = vec![];
+    for (ct, q) in rows {
+        let ev = Eval::new(&e.project, cid, &comp, *ct);
+        let to_c = ev.layer_to_comp(&src_l);
+        let cc = to_c.apply(center(q)[0], center(q)[1]);
+        let c00 = Eval::new(&e.project, cid, &comp, first.0).layer_to_comp(&src_l).apply(c0[0], c0[1]);
+        let (da, ds) = (angle(q) - a0, size(q) / s0);
+        if stabilize {
+            let anchor = [base_anchor[0] + (center(q)[0] - c0[0]), base_anchor[1] + (center(q)[1] - c0[1]), base_anchor[2]];
+            keys.push((*ct, [base_pos[0], base_pos[1], base_pos[2]], base_rot - da, [base_scale[0] / ds, base_scale[1] / ds, base_scale[2]], anchor));
+        } else {
+            keys.push((*ct, [base_pos[0] + cc[0] - c00[0], base_pos[1] + cc[1] - c00[1], base_pos[2]], base_rot + da, [base_scale[0] * ds, base_scale[1] * ds, base_scale[2]], base_anchor));
+        }
+    }
+    let l = e.layer_mut(cid, t)?;
+    let lts: Vec<f64> = keys.iter().map(|k| l.layer_time(k.0)).collect();
+    let tr = l.props.sub_mut("transform").ok_or("no transform")?;
+    for (id, pick) in [("position", 0usize), ("rotation", 1), ("scale", 2), ("anchorPoint", 3)] {
+        if !stabilize && id == "anchorPoint" {
+            continue;
+        }
+        let Some(pr) = tr.get_mut(id) else { continue };
+        pr.expr = None;
+        for (i, k) in keys.iter().enumerate() {
+            let v = match pick {
+                0 => Value::Vec3(k.1),
+                1 => Value::Num(k.2),
+                2 => Value::Vec3(k.3),
+                _ => Value::Vec3(k.4),
+            };
+            key::insert(&mut pr.keys, Key::new(lts[i], v, pr.spatial));
+        }
+    }
+    Ok(json!(tl.name))
+}
+
+fn planar_tracker(e: &mut Engine, cid: u64, lid: u64, target: Option<u64>, rows: &PinRows, scores: &[(f64, f64, usize)]) -> Result<u64, String> {
     let uid = add_tracker(e, cid, lid, "perspective", true, false, false, target)?;
     let ltimes: Vec<f64> = {
         let l = e.layer_ref(cid, lid)?;
@@ -1195,7 +1299,7 @@ fn planar_tracker(e: &mut Engine, cid: u64, lid: u64, target: Option<u64>, rows:
     for (pi, pg) in g.groups_mut().enumerate() {
         for (ri, r) in rows.iter().enumerate() {
             let c = r.1[pi];
-            let conf = if held.contains(&r.0) { 0.0 } else { 100.0 };
+            let conf = scores.iter().find(|s| s.0 == r.0).map(|s| s.1).unwrap_or(0.0);
             for (id, v) in [("featureCenter", Value::Vec2(c)), ("attachPoint", Value::Vec2(c)), ("confidence", Value::Num(conf))] {
                 if let Some(pr) = pg.get_mut(id) {
                     key::insert(&mut pr.keys, Key::new(ltimes[ri], v, pr.spatial));
@@ -1250,10 +1354,16 @@ fn planar_reuse(e: &mut Engine, p: &Json, cid: u64, lid: u64, target: Option<u64
     let rows: PinRows = ltimes.iter().map(|lt| (l.comp_time(*lt), [0, 1, 2, 3].map(|i| attach[i].at(*lt).vec2()))).collect();
     let lost = |lt: f64| pts.iter().any(|pg| pg.get("confidence").is_some_and(|pr| !pr.keys.is_empty() && pr.at(lt).num() <= 0.0));
     let held: Vec<f64> = ltimes.iter().filter(|lt| lost(**lt)).map(|lt| l.comp_time(*lt)).collect();
-    let t = target.ok_or("choose the layer to pin (target); without track, the layer's Perspective tracker is pinned onto it")?;
+    let mode = ps(p, "mode").unwrap_or("cornerPin").to_string();
+    if !matches!(mode.as_str(), "cornerPin" | "transform" | "stabilize") {
+        return Err(format!("mode `{mode}` is not one of cornerPin, transform, stabilize"));
+    }
+    if mode != "stabilize" && target.is_none() {
+        return Err("choose the layer to apply the track to (target); without track, the layer's Perspective tracker is applied to it".into());
+    }
     e.apply_step("Planar Track", move |e| {
-        let name = pin_planar(e, cid, lid, t, &rows)?;
-        Ok(json!({"frames": rows.len(), "applied": rows.len(), "targetName": name, "tracker": uid, "held": held}))
+        let name = apply_planar(e, cid, lid, target, &rows, &mode)?;
+        Ok(json!({"frames": rows.len(), "applied": rows.len(), "mode": mode, "targetName": name, "tracker": uid, "held": held}))
     })
 }
 

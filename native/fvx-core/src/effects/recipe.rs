@@ -488,8 +488,8 @@ pub fn validate(r: &Json) -> Vec<String> {
         probs.push("`nodes` must be a list of {key, effect, params?}".into());
         return probs;
     };
-    if nodes.is_empty() {
-        probs.push("`nodes` is empty".into());
+    if nodes.is_empty() && !r.get("anchor").is_some_and(Json::is_object) {
+        probs.push("`nodes` is empty (a recipe needs nodes, or an anchor to apply on its own)".into());
     }
     let mut keys = HashSet::new();
     for (i, n) in nodes.iter().enumerate() {

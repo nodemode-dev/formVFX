@@ -94,23 +94,46 @@ const ALIGN: Array<[string, string, string]> = [
 
 export class AlignPanel implements Panel {
   readonly id = 'align';
-  readonly title = 'Align';
+  readonly title = 'Layout';
   readonly el: HTMLElement;
 
   constructor(ctx: Ctx) {
     this.el = el(`<div class="fx-align">
-      <label class="fx-field-inline">Align Layers to <select class="fx-select" data-o="to"><option value="composition">Composition</option><option value="selection">Selection</option></select></label>
+      <label class="fx-field-inline">Align Layers to <select class="fx-select" data-o="to"><option value="composition">Composition</option><option value="selection">Selection</option><option value="key">Key Layer (first selected)</option></select></label>
+      <label class="fx-field-inline">Margin <input class="fx-input fx-align-num" type="number" step="1" value="0" data-o="margin" title="Inset from the composition edges, in pixels" /></label>
       <div class="fx-align-row" data-r="align"></div>
       <div class="fx-align-label">Distribute Layers</div>
       <div class="fx-align-row" data-r="dist"></div>
+      <div class="fx-align-label">Space Evenly</div>
+      <div class="fx-align-row" data-r="space">
+        <label class="fx-field-inline">Spacing <input class="fx-input fx-align-num" type="number" step="1" placeholder="even" data-o="spacing" title="A fixed gap between layers, in pixels; empty spreads them evenly" /></label>
+      </div>
     </div>`);
     const to = q<HTMLSelectElement>(this.el, '[data-o="to"]');
+    const margin = q<HTMLInputElement>(this.el, '[data-o="margin"]');
+    const spacing = q<HTMLInputElement>(this.el, '[data-o="spacing"]');
+    const target = (): Record<string, unknown> => {
+      const p: Record<string, unknown> = { to: to.value, margin: Number(margin.value) || 0 };
+      if (to.value === 'key') p.key = ctx.store.state?.selection.layers[0] ?? null;
+      return p;
+    };
     const row = q(this.el, '[data-r="align"]');
     for (const [id, ic, title] of ALIGN) {
       const b = el<HTMLButtonElement>(`<button class="cv-icon-btn" type="button" title="${title}">${icon(ic, 16)}</button>`);
       b.dataset.automationId = `align.${id}`;
-      b.addEventListener('click', () => void ctx.run('layer.align', { edge: id, to: to.value }));
+      b.addEventListener('click', () => void ctx.run('layer.layout', { align: id, ...target() }));
       row.appendChild(b);
+    }
+    const space = q(this.el, '[data-r="space"]');
+    for (const [dir, ic, title] of [['horizontal', 'distributeH', 'Space Horizontally'], ['vertical', 'distributeV', 'Space Vertically']]) {
+      const b = el<HTMLButtonElement>(`<button class="cv-icon-btn" type="button" title="${title}">${icon(ic, 16)}</button>`);
+      b.dataset.automationId = `align.space.${dir}`;
+      b.addEventListener('click', () => {
+        const p: Record<string, unknown> = { distribute: dir, ...target() };
+        if (spacing.value !== '') p.spacing = Number(spacing.value);
+        void ctx.run('layer.layout', p);
+      });
+      space.insertBefore(b, space.firstChild);
     }
     const dist = q(this.el, '[data-r="dist"]');
     for (const [id, ic, title] of [['top', 'alignTopEdge', 'Distribute Top'], ['vcenter', 'distributeV', 'Distribute Vertical Center'], ['bottom', 'alignBottomEdge', 'Distribute Bottom'], ['left', 'alignLeftEdge', 'Distribute Left'], ['hcenter', 'distributeH', 'Distribute Horizontal Center'], ['right', 'alignRightEdge', 'Distribute Right']]) {
@@ -155,6 +178,10 @@ export class ParagraphPanel implements Panel {
         <button class="cv-icon-btn" data-j="justifyLeft" title="Justify Last Line Left">${icon('alignJustify', 16)}</button>
         <button class="cv-icon-btn" data-j="justifyAll" title="Justify All Lines">${icon('alignJustify', 16)}</button>
       </div>
+      <div class="fx-align-row">
+        <button class="cv-btn" type="button" data-d="horizontal" data-automation-id="paragraph.horizontal" title="Lines run left to right">Horizontal</button>
+        <button class="cv-btn" type="button" data-d="vertical" data-automation-id="paragraph.vertical" title="Columns run top to bottom, right to left">Vertical</button>
+      </div>
       <div class="fx-char-grid"><span class="fx-char-l">Indent</span><span data-s="indent"></span><span class="fx-char-l">Space before</span><span data-s="spaceBefore"></span><span class="fx-char-l">Space after</span><span data-s="spaceAfter"></span></div>
     </div>`);
     for (const b of Array.from(this.el.querySelectorAll<HTMLElement>('[data-j]'))) {
@@ -162,6 +189,12 @@ export class ParagraphPanel implements Panel {
       b.addEventListener('click', () => {
         const l = ctx.store.state?.layers.find((x) => x.selected && x.type === 'Text');
         void ctx.run('layer.setText', l ? { layer: l.id, justify: b.dataset.j } : { justify: b.dataset.j });
+      });
+    }
+    for (const b of Array.from(this.el.querySelectorAll<HTMLElement>('[data-d]'))) {
+      b.addEventListener('click', () => {
+        const l = ctx.store.state?.layers.find((x) => x.selected && x.type === 'Text');
+        void ctx.run('layer.setText', { ...(l ? { layer: l.id } : {}), direction: b.dataset.d });
       });
     }
     for (const key of ['indent', 'spaceBefore', 'spaceAfter']) {

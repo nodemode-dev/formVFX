@@ -13,6 +13,7 @@ The same JSON shape is what `recipe_build` takes as `recipe`, what `recipe_valid
 | `links` | no | `{from: key, to: key, input?: 0 or 1}`: the picture out of `from` goes into `to`'s input. Input 0 is the picture a node changes; input 1 exists only on nodes that take a second picture. Leave the field out entirely and the nodes are chained in order, like stacked effects; give `[]` for no links at all. |
 | `output` | no | The key whose picture the recipe gives back. Default: the last node. |
 | `exposed` | no | `{node: key, param, name?}`: a node parameter offered as a recipe setting under `name`, which `recipe_apply`'s `params` and `recipe_describe` use. |
+| `anchor` | no | `{horizontal, vertical, margin?, scaleWith?}` as in `layer.anchorToFrame`: applying the recipe anchors the layer to the frame too, so a responsive lower-third is one call. Saving from an anchored layer keeps it. A recipe may be only an anchor, with `nodes: []`. |
 
 ## How a graph is read
 

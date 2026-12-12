@@ -802,7 +802,7 @@ pub fn send_backward(e: &mut Engine, p: &Json) -> Res {
     arrange(e, &q)
 }
 
-fn layer_box(e: &Engine, cid: u64, lid: u64) -> Option<[f64; 4]> {
+pub(crate) fn layer_box(e: &Engine, cid: u64, lid: u64) -> Option<[f64; 4]> {
     let comp = e.project.comp(cid)?;
     let l = comp.layer(lid)?;
     let ev = Eval::new(&e.project, cid, comp, e.time_of(cid));
@@ -812,7 +812,7 @@ fn layer_box(e: &Engine, cid: u64, lid: u64) -> Option<[f64; 4]> {
     crate::model::path::bounds_of(&pts)
 }
 
-fn shift_layer(e: &mut Engine, cid: u64, lid: u64, dx: f64, dy: f64) -> Result<(), String> {
+pub(crate) fn shift_layer(e: &mut Engine, cid: u64, lid: u64, dx: f64, dy: f64) -> Result<(), String> {
     let now = e.time_of(cid);
     let l = e.layer_mut(cid, lid)?;
     let lt = l.layer_time(now);

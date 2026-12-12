@@ -79,8 +79,10 @@ async def frame(project: str | None = None, comp: str | None = None, time: float
 
 
 @router.get("/audio")
-async def audio(project: str | None = None, comp: str | None = None, start: float = 0.0, seconds: float = Query(2.0, gt=0, le=600), rate: int = 48000, projectId: str | None = None, compName: str | None = None, link_path: str | None = Query(None, alias="link")) -> Response:
+async def audio(project: str | None = None, comp: str | None = None, start: float = 0.0, seconds: float = Query(2.0, gt=0, le=600), rate: int = 48000, projectId: str | None = None, compName: str | None = None, link_path: str | None = Query(None, alias="link"), variant: str | None = None) -> Response:
     try:
+        if variant:
+            await link.info(project, comp, projectId or None, compName or None, link_path, variant)
         pcm = await link.audio(project, comp, start, seconds, rate, projectId or None, compName or None, link_path)
     except RpcError as exc:
         raise _fail(exc) from None

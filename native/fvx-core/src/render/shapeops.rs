@@ -347,6 +347,91 @@ pub struct Taper {
     pub end_w: f64,
     pub start_ease: f64,
     pub end_ease: f64,
+    pub profile: Vec<(f64, f64)>,
+}
+
+pub fn parse_profile(s: &str) -> Vec<(f64, f64)> {
+    let mut v: Vec<(f64, f64)> = s
+        .split([',', ';', '\n'])
+        .filter_map(|part| {
+            let mut it = part.split(':');
+            let t = it.next()?.trim().trim_end_matches('%').parse::<f64>().ok()?;
+            let w = it.next()?.trim().trim_end_matches('%').parse::<f64>().ok()?;
+            Some((if t > 1.0 { t / 100.0 } else { t }.clamp(0.0, 1.0), w.max(0.0)))
+        })
+        .collect();
+    v.sort_by(|a, b| a.0.total_cmp(&b.0));
+    v
+}
+
+pub fn profile_at(p: &[(f64, f64)], t: f64) -> f64 {
+    match p {
+        [] => 1.0,
+        [one] => one.1 / 100.0,
+        _ => {
+            if t <= p[0].0 {
+                return p[0].1 / 100.0;
+            }
+            for w in p.windows(2) {
+                if t <= w[1].0 {
+                    let u = if w[1].0 > w[0].0 { (t - w[0].0) / (w[1].0 - w[0].0) } else { 1.0 };
+                    let u = u * u * (3.0 - 2.0 * u);
+                    return (w[0].1 + (w[1].1 - w[0].1) * u) / 100.0;
+                }
+            }
+            p[p.len() - 1].1 / 100.0
+        }
+    }
+}
+
+pub fn ribbon(path: &BezPath, half_at: &dyn Fn(f64) -> f64, bands: usize) -> Vec<(f64, f64, BezPath)> {
+    let mut coarse = path.flatten(0.25);
+    if path.closed && coarse.len() > 1 {
+        if coarse.first() == coarse.last() {
+            coarse.pop();
+        }
+        coarse.push(coarse[0]);
+    }
+    let mut pts: Vec<[f64; 2]> = coarse.first().copied().into_iter().collect();
+    for w in coarse.windows(2) {
+        let n = ((w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]) / 3.0).ceil().max(1.0) as usize;
+        for k in 1..=n {
+            let u = k as f64 / n as f64;
+            pts.push([w[0][0] + (w[1][0] - w[0][0]) * u, w[0][1] + (w[1][1] - w[0][1]) * u]);
+        }
+    }
+    if pts.len() < 2 {
+        return vec![];
+    }
+    let mut cum = vec![0.0];
+    for i in 1..pts.len() {
+        cum.push(cum[i - 1] + (pts[i][0] - pts[i - 1][0]).hypot(pts[i][1] - pts[i - 1][1]));
+    }
+    let total = cum[cum.len() - 1];
+    if total <= 1e-9 {
+        return vec![];
+    }
+    let nrm = normals(&pts, false);
+    let bands = bands.max(1);
+    let mut out = Vec::with_capacity((pts.len() - 1) * bands);
+    for i in 0..pts.len() - 1 {
+        let (h0, h1) = (half_at(cum[i] / total), half_at(cum[i + 1] / total));
+        let t = (cum[i] + cum[i + 1]) / 2.0 / total;
+        let seg = [pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]];
+        let sl = seg[0].hypot(seg[1]).max(1e-9);
+        let grow = [seg[0] / sl * 0.6, seg[1] / sl * 0.6];
+        let (p0, p1) = ([pts[i][0] - grow[0], pts[i][1] - grow[1]], [pts[i + 1][0] + grow[0], pts[i + 1][1] + grow[1]]);
+        for k in 0..bands {
+            let pad = |h: f64| if bands > 1 { 0.6 / h.max(1e-9) } else { 0.0 };
+            let edge = |k: usize| -1.0 + 2.0 * k as f64 / bands as f64;
+            let q = |p: [f64; 2], n: [f64; 2], h: f64, s: f64| [p[0] + n[0] * h * s, p[1] + n[1] * h * s];
+            let (a0, b0) = ((edge(k) - if k > 0 { pad(h0) } else { 0.0 }), (edge(k + 1) + if k + 1 < bands { pad(h0) } else { 0.0 }));
+            let (a1, b1) = ((edge(k) - if k > 0 { pad(h1) } else { 0.0 }), (edge(k + 1) + if k + 1 < bands { pad(h1) } else { 0.0 }));
+            let quad = [q(p0, nrm[i], h0, a0), q(p1, nrm[i + 1], h1, a1), q(p1, nrm[i + 1], h1, b1), q(p0, nrm[i], h0, b0)];
+            out.push((t, (k as f64 + 0.5) / bands as f64, BezPath::polygon(&quad, true)));
+        }
+    }
+    out
 }
 
 pub struct WaveSpec {
@@ -386,7 +471,7 @@ pub fn tapered(path: &BezPath, width: f64, cap: u32, taper: &Taper, wave: &WaveS
     let (sl, el) = if taper.percent { (taper.start_len / 100.0 * total, taper.end_len / 100.0 * total) } else { (taper.start_len, taper.end_len) };
     let wl = if wave.cycles_units { total / wave.cycles.max(0.01) } else { wave.wavelength.max(0.1) };
     let half = |s: f64| -> f64 {
-        let mut f = 1.0;
+        let mut f = profile_at(&taper.profile, s / total);
         if sl > 1e-9 && s < sl {
             let u = ease_ramp(s / sl, taper.start_ease);
             f *= taper.start_w / 100.0 + (1.0 - taper.start_w / 100.0) * u;

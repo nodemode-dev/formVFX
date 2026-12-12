@@ -191,6 +191,37 @@ pub struct Comp {
     pub stereo: Option<Stereo>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub variants: Vec<AspectVariant>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub responsive: Vec<ResponsiveRule>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ResponsiveRule {
+    pub name: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<u64>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name_starts_with: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<u32>,
+    pub anchor: FrameAnchor,
+    pub enabled: bool,
+}
+
+impl ResponsiveRule {
+    pub fn matches(&self, l: &Layer) -> bool {
+        self.enabled
+            && (self.layers.contains(&l.id)
+                || (!self.name_starts_with.is_empty() && l.name.starts_with(&self.name_starts_with))
+                || self.label.is_some_and(|c| c == l.label as u32))
+    }
+}
+
+impl Comp {
+    pub fn anchor_for<'a>(&'a self, l: &'a Layer) -> Option<&'a FrameAnchor> {
+        l.frame_anchor.as_ref().or_else(|| self.responsive.iter().find(|r| r.matches(l)).map(|r| &r.anchor))
+    }
 }
 
 impl Comp {
@@ -299,6 +330,7 @@ impl Default for Comp {
             vr: None,
             stereo: None,
             variants: vec![],
+            responsive: vec![],
         }
     }
 }

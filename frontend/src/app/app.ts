@@ -320,7 +320,7 @@ class App {
     this.dock.register('preview', 'Preview', () => new PreviewPanel(ctx));
     this.dock.register('effectsPresets', 'Effects & Presets', () => this.effects);
     this.dock.register('essential', 'Template Controls', () => new EssentialGraphicsPanel(ctx));
-    this.dock.register('align', 'Align', () => new AlignPanel(ctx));
+    this.dock.register('align', 'Layout', () => new AlignPanel(ctx));
     this.dock.register('character', 'Character', () => new CharacterPanel(ctx));
     this.dock.register('paragraph', 'Paragraph', () => new ParagraphPanel(ctx));
     this.dock.register('properties', 'Properties', () => new PropertiesPanel(ctx));

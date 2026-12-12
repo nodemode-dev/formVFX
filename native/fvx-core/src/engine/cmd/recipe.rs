@@ -407,19 +407,29 @@ fn apply_to(e: &mut Engine, p: &Json, r: &Json, label: &str) -> Res {
                 return Err(probs.join("; "));
             }
         };
-        let uid = built.group.uid;
+        let empty = built.group.groups().next().is_none();
+        let uid = if empty { Json::Null } else { json!(built.group.uid) };
         let keys = built.keys.clone();
-        let l = e.layer_mut(cid, lid)?;
-        let fx = l.props.sub_mut("effects").ok_or("this layer cannot take effects")?;
-        if pb(p, "replaceEffects").unwrap_or(false) {
-            fx.children.clear();
+        if !empty {
+            let l = e.layer_mut(cid, lid)?;
+            let fx = l.props.sub_mut("effects").ok_or("this layer cannot take effects")?;
+            if pb(p, "replaceEffects").unwrap_or(false) {
+                fx.children.clear();
+            }
+            if pb(p, "first").unwrap_or(false) {
+                fx.children.insert(0, Node::Group(built.group));
+            } else {
+                fx.children.push(Node::Group(built.group));
+            }
         }
-        if pb(p, "first").unwrap_or(false) {
-            fx.children.insert(0, Node::Group(built.group));
-        } else {
-            fx.children.push(Node::Group(built.group));
+        let mut row = json!({"layer": lid, "recipe": uid, "nodes": keys});
+        if let Some(a) = r.get("anchor").filter(|a| a.is_object()) {
+            let mut q = a.clone();
+            q["layers"] = json!([lid]);
+            q["comp"] = json!(cid);
+            row["anchor"] = super::responsive::anchor_to_frame(e, &q)?["layers"][0]["anchor"].clone();
         }
-        out.push(json!({"layer": lid, "recipe": uid, "nodes": keys}));
+        out.push(row);
     }
     e.set_label(label);
     e.frontend("effects.refresh", json!({}));
@@ -469,13 +479,23 @@ fn capture_from(e: &Engine, cid: u64, lid: u64, p: &Json) -> Result<Json, String
     let l = e.layer_ref(cid, lid)?;
     let fx = l.effects().ok_or("this layer has no effects")?;
     let has_recipe = fx.groups().any(|g| matches!(g.kind, GroupKind::Recipe { .. }));
-    if has_recipe || p.get("recipe").is_some() {
+    let mut out = if has_recipe || p.get("recipe").is_some() {
         let uid = recipe_uid(e, cid, lid, p)?;
         let g = fx.groups().find(|g| g.uid == uid).ok_or("the recipe is gone")?;
-        Ok(recipe::capture(g))
+        recipe::capture(g)
     } else {
-        Ok(recipe::capture(fx))
+        recipe::capture(fx)
+    };
+    if let Some(a) = &l.frame_anchor
+        && p.get("withAnchor").and_then(Json::as_bool).unwrap_or(true)
+    {
+        let mut j = super::responsive::anchor_json(a);
+        if let Some(o) = j.as_object_mut() {
+            o.remove("designSize");
+        }
+        out["anchor"] = j;
     }
+    Ok(out)
 }
 
 fn write_library(mut r: Json, p: &Json) -> Res {
