@@ -54,7 +54,7 @@ They read the extra channels of OpenEXR footage from a 3D application: depth (`Z
 | Atmosphere | Fog 3D `fx.3d.fog3d`: `start`, `end`, `fogColor`, `opacity`, `density`, `foggyBackground`, `gradientLayer` with `contribution` |
 | Isolate an object | ID Matte `fx.3d.idMatte`: `auxChannel` (0 object, 1 material), `idSelection`, `useCoverage`, `feather` |
 | Any channel as RGBA | EXtractoR `fx.3d.extractor`: `red`, `green`, `blue`, `alpha` (channel names as in the file), `blackPoint`, `whitePoint` |
-| Cryptomatte | Cryptomatte `fx.3d.cryptomatte`: `selection` (comma-separated names from the file's manifest, or `<hex>` ids), `display` (0 colours, 1 edges, 2 matte), `matteOnly`, `layer` (the Cryptomatte layer name when the file has several) |
+| Cryptomatte | Cryptomatte `fx.3d.cryptomatte`: `selection` (comma-separated names from the file's manifest, or `[hex]` ids), `display` (0 colours, 1 edges, 2 matte), `matteOnly`, `layer` (the Cryptomatte layer name when the file has several) |
 
 ## Plug-ins
 
