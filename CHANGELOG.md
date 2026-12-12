@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.72.0
+
+### Added
+
+- Layout panel (Window > Layout, `layer.layout`): align layers to the composition with a margin, to the selection or to a key layer, and space them evenly or with a fixed gap.
+- Responsive Rules (Composition, `comp.responsive`): anchor groups of layers at once, matched by layer, name or label colour. Recipes can carry an anchor, so a responsive lower-third applies in one step.
+- Vertical text (Paragraph panel > Vertical, or `direction` in `layer.setText`): columns from right to left, with Chinese, Japanese and Korean characters upright and Latin text turned sideways.
+- Gradient strokes along the stroke and across it (Gradient Stroke > Type).
+- Variable-width strokes: a Width Profile in every stroke's Taper group, such as `0:10, 0.5:100, 1:10`.
+- Mesh Gradient Fill for shape layers: nine colours blended over the shape.
+- Planar tracking: transform and stabilize modes beside corner pin, a confidence per frame with its inlier count, frames suggested for a keyframe by hand, and `track.planarAnalyze` and `track.planarApply`. Tracker Status shows the confidence over time.
+- Live Link `audio` accepts `variant`.
+
+See `docs/TYPE_AND_STROKES.md` and `docs/RESPONSIVE.md`.
+
 ## 0.71.0
 
 The release that brings 0.67.0 to 0.70.0 together: plug-in hosting made solid, procedural recipes and nodes, responsive compositions, new model formats, and Python.
