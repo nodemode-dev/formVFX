@@ -350,7 +350,7 @@ Note: read-only.
 
 ## guide
 
-formvfx know-how for agents: workflow, layers, animation, text, shapes, effects, recipes, masks, 3d, expressions, tracking, render, ui, extensions, comfy.
+formvfx know-how for agents: workflow, layers, animation, text, shapes, effects, recipes, responsive, masks, 3d, expressions, tracking, render, ui, extensions, comfy.
 
 - `topic`: string
 
@@ -408,6 +408,10 @@ Note: read-only.
 ## Guide topics
 
 The `guide` tool returns these texts.
+
+### responsive
+
+One composition, many sizes. execute layer.anchorToFrame {layers, horizontal: left|center|right|relative, vertical: top|center|bottom|relative, margin?, scaleWith?: none|width|height|fit|fill} pins a layer to an edge of the frame; at the current size nothing moves, and when the size changes (Composition Settings or a variant) it keeps its distance to that edge. execute comp.aspectVariants {presets: ["9:16", "1:1", "4:5", "4:3"]} adds sizes (or add {name, width, height, overrides: [{layer, visible?, position?, scale?, textSize?}]} for a custom one). Look at a variant with render_frame-style frames by passing variant to the Live Link frame, or render all of them with execute comp.renderVariants {output: folder}: one Render Queue item per variant, then render. Anchor the logo, titles and lower-thirds first, check each variant, then override what still does not fit.
 
 ### recipes
 

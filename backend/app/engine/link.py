@@ -191,7 +191,7 @@ async def _comp_params(call: Callable[[Callable[[Any], Any]], Any], comp: Any, c
         return {"comp": comp_name}
 
 
-async def info(project: str | None, comp: Any, uid: str | None = None, comp_name: str | None = None, hint: str | None = None) -> dict:
+async def info(project: str | None, comp: Any, uid: str | None = None, comp_name: str | None = None, hint: str | None = None, variant: str | None = None) -> dict:
     try:
         call, live, path, how = await _engine(project, uid, hint)
         params = await _comp_params(call, comp, comp_name)
@@ -207,15 +207,27 @@ async def info(project: str | None, comp: Any, uid: str | None = None, comp_name
     keep = ("id", "name", "width", "height", "frameRate", "duration", "workArea", "background")
     moved = how == "relinked" or (comp is not None and str(c.get("id")) != str(comp))
     _note("info", project, comp, "relinked" if moved else "ok", "", path)
-    return {"format": FORMAT, "formvfx": __version__, "project": path or project, "requested": project, "relinked": how == "relinked", "live": live, "revision": rev, "comp": {k: c.get(k) for k in keep}}
+    out = {"format": FORMAT, "formvfx": __version__, "project": path or project, "requested": project, "relinked": how == "relinked", "live": live, "revision": rev, "comp": {k: c.get(k) for k in keep}}
+    variants = c.get("variants") or []
+    if variants:
+        out["variants"] = variants
+    if variant:
+        chosen = next((v for v in variants if str(v.get("name", "")).lower() == variant.lower()), None)
+        if chosen is None:
+            raise RpcError(f"no variant `{variant}` (this composition has {', '.join(v['name'] for v in variants) or 'none'})")
+        out["variant"] = chosen["name"]
+        out["comp"]["width"], out["comp"]["height"] = chosen["width"], chosen["height"]
+    return out
 
 
-async def frame(project: str | None, comp: Any, time: float, max_side: int, transparent: bool, uid: str | None = None, comp_name: str | None = None, hint: str | None = None) -> tuple[int, int, bytes]:
+async def frame(project: str | None, comp: Any, time: float, max_side: int, transparent: bool, uid: str | None = None, comp_name: str | None = None, hint: str | None = None, variant: str | None = None) -> tuple[int, int, bytes]:
     from .. import native
 
     try:
         call, _, path, how = await _engine(project, uid, hint)
         params = {"maxSide": max_side, "transparent": transparent, "display": False, "time": time, **(await _comp_params(call, comp, comp_name))}
+        if variant:
+            params["variant"] = variant
         job = await call(lambda e: e.frame_job(json.dumps(params)))
     except ValueError as exc:
         _note("frame", project, comp, "error", str(exc))

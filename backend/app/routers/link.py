@@ -22,9 +22,9 @@ def _fail(exc: RpcError) -> HTTPException:
 
 
 @router.get("/info")
-async def info(project: str | None = None, comp: str | None = None, projectId: str | None = None, compName: str | None = None, link_path: str | None = Query(None, alias="link")) -> dict:
+async def info(project: str | None = None, comp: str | None = None, projectId: str | None = None, compName: str | None = None, link_path: str | None = Query(None, alias="link"), variant: str | None = None) -> dict:
     try:
-        return await link.info(project, comp, projectId or None, compName or None, link_path)
+        return await link.info(project, comp, projectId or None, compName or None, link_path, variant or None)
     except RpcError as exc:
         raise _fail(exc) from None
 
@@ -70,9 +70,9 @@ async def render(request: Request) -> dict:
 
 
 @router.get("/frame.png")
-async def frame(project: str | None = None, comp: str | None = None, time: float = 0.0, max: int = Query(1920, ge=16, le=8192), transparent: bool = False, projectId: str | None = None, compName: str | None = None, link_path: str | None = Query(None, alias="link")) -> Response:
+async def frame(project: str | None = None, comp: str | None = None, time: float = 0.0, max: int = Query(1920, ge=16, le=8192), transparent: bool = False, projectId: str | None = None, compName: str | None = None, link_path: str | None = Query(None, alias="link"), variant: str | None = None) -> Response:
     try:
-        w, h, png = await link.frame(project, comp, time, max, transparent, projectId or None, compName or None, link_path)
+        w, h, png = await link.frame(project, comp, time, max, transparent, projectId or None, compName or None, link_path, variant or None)
     except RpcError as exc:
         raise _fail(exc) from None
     return Response(png, media_type="image/png", headers={"cache-control": "no-store", "x-width": str(w), "x-height": str(h)})
