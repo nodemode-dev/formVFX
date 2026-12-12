@@ -833,6 +833,38 @@
 .fx-extp-native.is-empty::after { content: "No HTML panels or effect plug-ins installed."; color: var(--text-muted); }
 .fx-extnative { display: flex; align-items: center; gap: var(--space-1); min-height: var(--ctl-md); }
 .fx-extnative-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-rcp { display: flex; flex-direction: column; height: 100%; color: var(--text-secondary); font-size: var(--fs-12); }
+.fx-rcp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-height: var(--ctl-md); padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line-1); }
+.fx-rcp-bar select { max-width: 220px; }
+.fx-rcp-main { display: flex; flex: 1; min-height: 0; }
+.fx-rcp-graph { position: relative; flex: 1; min-width: 0; overflow: auto; background: var(--bg-secondary); }
+.fx-rcp-edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.fx-rcp-edge { fill: none; stroke: var(--accent-color); stroke-width: 2; opacity: 0.8; }
+.fx-rcp-nodes { position: absolute; left: 0; top: 0; }
+.fx-rcp-node { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; justify-content: center; width: 168px; height: 52px; padding: 0 14px; box-sizing: border-box; border: 1px solid var(--line-2); border-radius: var(--radius-md); background: var(--surface-2); color: var(--text-primary); cursor: pointer; user-select: none; }
+.fx-rcp-node.is-selected { border-color: var(--accent-color); }
+.fx-rcp-node.is-output { box-shadow: inset 0 -2px 0 var(--accent-color); }
+.fx-rcp-node.is-off { opacity: 0.5; }
+.fx-rcp-nname { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.fx-rcp-nfx { overflow: hidden; color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-11); text-overflow: ellipsis; white-space: nowrap; }
+.fx-rcp-port { position: absolute; width: 10px; height: 10px; border: 1px solid var(--line-2); border-radius: 50%; background: var(--bg-secondary); box-sizing: border-box; }
+.fx-rcp-port:hover { border-color: var(--accent-color); }
+.fx-rcp-in0 { left: -6px; top: calc(30% - 5px); }
+.fx-rcp-in1 { left: -6px; top: calc(75% - 5px); }
+.fx-rcp-in1[hidden] { display: none; }
+.fx-rcp-out { right: -6px; top: calc(50% - 5px); }
+.fx-rcp-node.is-wiring .fx-rcp-out { background: var(--accent-color); border-color: var(--accent-color); }
+.fx-rcp-empty { position: absolute; left: var(--space-3); top: var(--space-3); max-width: 360px; }
+.fx-rcp-empty[hidden] { display: none; }
+.fx-rcp-side { display: flex; flex-direction: column; gap: var(--space-1); width: 240px; padding: var(--space-2); border-left: 1px solid var(--line-1); box-sizing: border-box; overflow: hidden; }
+.fx-rcp-prev { display: flex; align-items: center; justify-content: center; width: 224px; height: 126px; border: 1px solid var(--line-1); border-radius: var(--radius-sm); background: var(--bg-secondary); overflow: hidden; }
+.fx-rcp-img { max-width: 100%; max-height: 100%; }
+.fx-rcp-lib { display: flex; flex-direction: column; gap: 4px; flex: 1; min-height: 0; overflow: auto; }
+.fx-rcp-libitem { display: flex; flex-direction: column; gap: 2px; padding: 6px; border: 1px solid var(--line-1); border-radius: var(--radius-sm); background: var(--surface-2); }
+.fx-rcp-libhead { display: flex; align-items: center; gap: var(--space-1); }
+.fx-rcp-libname { flex: 1; min-width: 0; overflow: hidden; color: var(--text-primary); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.fx-rcp-libdesc { font-size: var(--fs-11); }
+.fx-rcp-note { min-height: 18px; padding: 2px var(--space-2); border-top: 1px solid var(--line-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-extp-check { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .fx-extdock { display: flex; width: 100%; height: 100%; background: var(--bg-secondary); }
 .fx-extdock .formext-frame { flex: 1; width: 100%; height: 100%; border: 0; background: var(--bg-secondary); }

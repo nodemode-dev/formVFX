@@ -522,7 +522,7 @@ export class Dock {
   private home(id: string): Group | undefined {
     const beside = id === 'essential' ? this.find('effectsPresets') : id === 'mediaBrowser' ? this.find('project') : id === 'footage' ? this.find('composition') : undefined;
     if (beside && beside.area !== 'float') return beside;
-    const area: Area = id === 'composition' ? 'center' : ['timeline', 'renderQueue', 'agents', 'graph', 'flowchart'].includes(id) ? 'bottom' : 'right';
+    const area: Area = id === 'composition' ? 'center' : ['timeline', 'renderQueue', 'agents', 'graph', 'flowchart', 'recipeEditor'].includes(id) ? 'bottom' : 'right';
     return this.groups[area][0] ?? this.groups.right[0] ?? this.groups.bottom[0] ?? this.groups.center[0];
   }
 

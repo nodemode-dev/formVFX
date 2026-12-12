@@ -145,6 +145,7 @@ export class EffectControlsPanel implements Panel {
       q(n, '[data-act="reset"]').addEventListener('click', () => void this.ctx.run('effect.reset', { layer: layer.id, effect: r.node.uid }));
       const menu = (x: number, y: number): void => {
         contextMenu(x, y, [
+          ...(r.node.kind === 'recipe' ? [{ label: 'Edit Recipe Graph', run: () => void this.ctx.invoke('window.panel', { panel: 'recipeEditor' }) }, '-' as const] : []),
           { label: 'Reset', run: () => void this.ctx.run('effect.reset', { layer: layer.id, effect: r.node.uid }) },
           { label: 'Duplicate', run: () => void this.ctx.run('prop.duplicateGroup', { layer: layer.id, prop: r.node.uid }) },
           { label: 'Move Up', run: () => void this.ctx.run('effect.reorder', { layer: layer.id, effect: r.node.uid, index: Math.max(1, (r as { index: number }).index - 1) }) },

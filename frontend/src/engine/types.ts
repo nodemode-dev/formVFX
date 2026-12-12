@@ -147,7 +147,8 @@ export interface GroupNode {
   name: string;
   enabled: boolean;
   selected: boolean;
-  kind?: 'indexed' | 'mask' | 'effect' | 'tracker' | 'essential';
+  kind?: 'indexed' | 'mask' | 'effect' | 'tracker' | 'essential' | 'recipe';
+  recipe?: { name: string; description: string; links: Array<{ from: number; to: number; input: number }>; output: number; exposed: Array<{ node: number; param: string; name: string }> };
   effect?: string;
   effectName?: string;
   mask?: { mode: string; inverted: boolean; color: Rgb; locked: boolean };
