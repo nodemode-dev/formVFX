@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.73.0
+
+### Added
+
+- Typed sockets in recipes: besides pictures, value nodes carry numbers, points, colours and paths (math, sine, remap, clamp, quantise, smooth, wiggle, random, time and timecode, audio, tables, colour mixes, paths and path offsets). A recipe binds them to node settings; a wrong type is refused with nothing applied.
+- Operators on any property (Animation > Add Operator, `proc.bind`): wiggle, sine, random, quantise, smooth, audio, table, remap or offset path on a mask, a shape group, a text animator, an effect or the transform, or a whole value graph. Remove Operator takes it off.
+- Audio bands: Convert Audio to Keyframes takes a number of frequency bands and adds a slider for each; audio value nodes read them.
+- Table sources: a data item's column drives a number or a colour over time, and two columns make a path (a line chart).
+- GLSL Shader nodes read four inputs (`iChannel0` to `iChannel3`) and name their parameters with `// @param name default min max` lines.
+- Layer > Replace Source with Procedural (`proc.replaceSource`).
+- Effect Controls shows a Procedural section with each recipe's exposed settings; Effects & Presets lists the recipe library with thumbnails (`recipe.thumbnail`); the Composition Flowchart opens a recipe in the Recipe Editor on double-click; the Recipe Editor colours sockets by type and marks driven settings.
+- Agents: a `proc_bind` tool, `recipe_build` with `values` and `binds`, and two new sub-skills in `formvfx-recipes` (node catalogue, token-lean patterns).
+
+See `docs/RECIPES.md`.
+
 ## 0.72.0
 
 ### Added
