@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.76.0
+
+The release that completes the upgrade plan begun in 0.67.0: the rest of Phase 2 (0.73.0), Phase 3 (0.72.0), Phase 4 (0.74.0, 0.75.0) and Phase 5 (this release).
+
+### Added
+
+- USD stages (File > Import > USD Stage, `file.importUsd`): `.usd`, `.usda`, `.usdc` and `.usdz`, with sublayers, references and payloads from the stage's own folder, variant selections, point instancers and implicit shapes composed, and the stage's cameras and lights turned into formvfx cameras and lights. `stage.prims` lists what is in a stage; `layer.usdVariant` and `layer.usdPrim` switch variants and hide prims on the stage layer.
+
+### Fixed
+
+- Path-traced frames with parallel lights, or with no lights at all, came back empty.
+
+See `docs/THREE_D.md`.
+
 ## 0.75.0
 
 ### Added
