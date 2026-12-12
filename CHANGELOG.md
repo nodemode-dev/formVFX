@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.75.0
+
+### Added
+
+- 3D render tiers (Composition > 3D Render Quality, `render.quality3d`): Draft is formvfx's own 3D renderer, as before; Preview and Final path-trace the 3D layers with FormShot's renderer, with transparency, reflections, soft shadows and bounce light, denoised. Compositions and older projects start in Draft.
+- Compositions as textures (Layer > Material > Composition as Texture, `material.assignComposition`): another composition's frame on a model, primitive or extrusion, lit or glowing, in every tier. Loops are refused.
+
+See `docs/THREE_D.md`.
+
 ## 0.74.0
 
 ### Added

@@ -23,7 +23,7 @@ pub fn shadow_only(ev: &Eval, l: &Layer) -> bool {
 }
 
 impl Renderer<'_> {
-    fn flat_buffer(&self, ev: &Eval, l: &Layer, depth: u32, max_side: f64) -> Option<(Img, [f64; 4], f64)> {
+    pub(super) fn flat_buffer(&self, ev: &Eval, l: &Layer, depth: u32, max_side: f64) -> Option<(Img, [f64; 4], f64)> {
         let (sw, sh) = self.project.source_size(l, ev.comp);
         let frame = fx_frame(l, sw, sh);
         let rect = match l.kind {
@@ -222,7 +222,7 @@ impl Renderer<'_> {
     }
 
     pub(super) fn model_tile(&self, ev: &Eval, l: &Layer, s: f64, cam: &Camera, scene: Option<&Scene>) -> Option<(Tile, Vec<f32>, Option<Vec<[f32; 2]>>)> {
-        let lm = mesh::layer_mesh(ev, l, self.media)?;
+        let lm = self.mesh_of(ev, l, 0)?;
         let (cw, ch) = self.comp_size(ev.comp, s);
         let proj = Proj::of(cam, ev.comp.width as f64, ev.comp.height as f64, s);
         let fallback;
@@ -248,7 +248,7 @@ impl Renderer<'_> {
             let v = scene.view_dir(f.p);
             let n = if light::dot(n, v) < 0.0 { light::scale(n, -1.0) } else { n };
             let nv = light::dot(n, v) as f32;
-            let mut rgb = if accepts { scene.shade_pbr(f.p, n, [c[0], c[1], c[2]], m.metallic, m.roughness, l.id, surf.shadows > 0, m.lobe) } else { [c[0], c[1], c[2]] };
+            let mut rgb = if accepts && !m.glow { scene.shade_pbr(f.p, n, [c[0], c[1], c[2]], m.metallic, m.roughness, l.id, surf.shadows > 0, m.lobe) } else { [c[0], c[1], c[2]] };
             let refl = surf.reflection_at(nv);
             if refl > 0.0
                 && let Some((e, w)) = scene.reflection(f.p, n, v, l.id, surf.sharpness, true)

@@ -465,9 +465,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "fsh-accel"
+version = "0.22.0"
+source = "git+https://github.com/nodemode-dev/formshot?rev=64a3ea5ac72a24debc639577175be59295db2ee6#64a3ea5ac72a24debc639577175be59295db2ee6"
+dependencies = [
+ "fsh-core",
+ "rayon",
+]
+
+[[package]]
 name = "fsh-core"
 version = "0.22.0"
 source = "git+https://github.com/nodemode-dev/formshot?rev=64a3ea5ac72a24debc639577175be59295db2ee6#64a3ea5ac72a24debc639577175be59295db2ee6"
+
+[[package]]
+name = "fsh-denoise"
+version = "0.22.0"
+source = "git+https://github.com/nodemode-dev/formshot?rev=64a3ea5ac72a24debc639577175be59295db2ee6#64a3ea5ac72a24debc639577175be59295db2ee6"
+dependencies = [
+ "rayon",
+]
 
 [[package]]
 name = "fsh-io"
@@ -490,6 +507,25 @@ source = "git+https://github.com/nodemode-dev/formshot?rev=64a3ea5ac72a24debc639
 dependencies = [
  "fsh-core",
  "serde",
+]
+
+[[package]]
+name = "fsh-ocio"
+version = "0.22.0"
+source = "git+https://github.com/nodemode-dev/formshot?rev=64a3ea5ac72a24debc639577175be59295db2ee6#64a3ea5ac72a24debc639577175be59295db2ee6"
+
+[[package]]
+name = "fsh-render-cpu"
+version = "0.22.0"
+source = "git+https://github.com/nodemode-dev/formshot?rev=64a3ea5ac72a24debc639577175be59295db2ee6#64a3ea5ac72a24debc639577175be59295db2ee6"
+dependencies = [
+ "fsh-accel",
+ "fsh-core",
+ "fsh-denoise",
+ "fsh-materials",
+ "fsh-ocio",
+ "fsh-scene",
+ "rayon",
 ]
 
 [[package]]
@@ -529,12 +565,14 @@ dependencies = [
 
 [[package]]
 name = "fvx-core"
-version = "0.74.0"
+version = "0.75.0"
 dependencies = [
  "exr",
  "fancy-regex",
  "fontdb",
+ "fsh-core",
  "fsh-io",
+ "fsh-render-cpu",
  "fsh-scene",
  "hayro",
  "i_overlay",

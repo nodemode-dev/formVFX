@@ -391,7 +391,7 @@ pub fn tris(ev: &Eval, l: &Layer) -> Option<(Vec<Tri>, Vec<MatEval>)> {
     let layer_surf = super::light::Surface::of(ev, l).0;
     let mat = |c: [f64; 4], op: f32, sm: Option<&SurfMat>| {
         let Some(sm) = sm else {
-            return MatEval { base: [c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32 * op], texture: None, metallic: 0.0, roughness: 0.55, emissive: [0.0; 3], uv_scale: [1.0; 2], lobe: [1.0, 1.0, 1.0, 0.0], surf: None };
+            return MatEval { base: [c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32 * op], texture: None, metallic: 0.0, roughness: 0.55, emissive: [0.0; 3], uv_scale: [1.0; 2], lobe: [1.0, 1.0, 1.0, 0.0], surf: None, glow: false };
         };
         let c = sm.color.map(|k| [k[0] as f64, k[1] as f64, k[2] as f64, k[3] as f64]).unwrap_or(c);
         let mut s = layer_surf;
@@ -404,7 +404,7 @@ pub fn tris(ev: &Eval, l: &Layer) -> Option<(Vec<Tri>, Vec<MatEval>)> {
         s.ior = sm.ior.map(|x| x.clamp(1.0, 5.0)).unwrap_or(s.ior);
         let lobe = [sm.ambient.map(|x| x / 100.0).unwrap_or(1.0), sm.diffuse.map(|x| x / 50.0).unwrap_or(1.0), sm.spec.map(|x| x / 50.0).unwrap_or(1.0), pct(sm.metal, 0.0)];
         let roughness = sm.shininess.map(|x| (1.0 - 0.95 * x.clamp(0.0, 100.0) / 100.0).max(0.03)).unwrap_or(0.55);
-        MatEval { base: [c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32 * op], texture: None, metallic: 0.0, roughness, emissive: [0.0; 3], uv_scale: [1.0; 2], lobe, surf: Some(s) }
+        MatEval { base: [c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32 * op], texture: None, metallic: 0.0, roughness, emissive: [0.0; 3], uv_scale: [1.0; 2], lobe, surf: Some(s), glow: false }
     };
     for (op, t) in ops.iter() {
         let OpKind::Fill { even_odd } = op.kind else { continue };

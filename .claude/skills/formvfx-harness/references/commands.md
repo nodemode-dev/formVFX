@@ -2,11 +2,11 @@
 
 Generated from the formvfx engine by `./formvfx agents sync`; do not edit by hand.
 
-750 commands in 65 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
+752 commands in 65 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
 
 ## Contents
 
-`file` (59) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (32) `layer` (119) `prop` (17) `keys` (36) `anim` (8) `time` (13) `markers` (5) `effect` (20) `mask` (17) `path` (7) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (6) `track` (26) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (5) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `mesh` (3) `physics` (1) `proc` (14) `recipe` (11) `rig` (2)
+`file` (59) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (32) `layer` (119) `prop` (17) `keys` (36) `anim` (8) `time` (13) `markers` (5) `effect` (20) `mask` (17) `path` (7) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (7) `track` (26) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (6) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `mesh` (3) `physics` (1) `proc` (14) `recipe` (11) `rig` (2)
 
 ## file
 
@@ -872,6 +872,8 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 
 ## material
 
+- `material.assignComposition` Composition as Texture · Layer > Material
+  `{layer?|layers?, source: the composition to use (id or name; null removes), slot?: baseColor|emission, comp? (the layers' composition)} · the composition's frame at the layer's time becomes the texture of a 3D model, primitive or extrusion: baseColor is lit by the scene, emission shows it as it is; a composition that already shows this one is refused (a loop)`
 - `material.set` Material Options
   `{layers?, castsShadows?: off|on|only, acceptsShadows?: off|on|only, acceptsLights?, appearsInReflections?, lightTransmission?, ambient?, diffuse?, specularIntensity?, specularShininess?, metal?, reflectionIntensity?, reflectionSharpness?, reflectionRolloff?, transparency?, transparencyRolloff?, indexOfRefraction? (1 to 5), overrideMaterial?, baseColor?, metallic?, roughness?, emissive?, time?}`
 - `material.revealSource` Reveal Material Source in Project · Layer > Material
@@ -1128,6 +1130,8 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 
 - `render.aov` Render Passes · Composition > Save Frame As
   `{output: .exr path (#### for the frame number), comp?, time?, frames?: [first, last] (composition frames), aovs?: [depth, normal, motion, objectId, cryptomatte] (default all), scale?, beauty?: bool (default true: R, G, B, A too)} -> {files, passes, objects} · 32-bit float EXR with Z, N.X/Y/Z, motion.X/Y (pixels to the next frame), objectId and coverage (formvfx/objectIds names them) and a CryptoObject layer with a manifest of layer names; formvfx reads them back with layer.aov and the 3D Channel effects`
+- `render.quality3d` 3D Render Quality · Composition
+  `{comp?, tier?: draft|preview|final, samples? (0 = the tier's own: preview 16 in the viewer and 64 when rendering, final 256), bounces? (6), denoise?: bool} -> the settings and the last path-tracer error, if any · draft is formvfx's own 3D renderer; preview and final path-trace the composition's 3D layers with FormShot (models, primitives and extrusions as meshes, other 3D layers as cards, formvfx lights, ambient light as the environment, the active camera) and switch it to the advanced 3D renderer`
 - `render.addOutputModule` Add Output Module · Composition
   `{item?|index? (default: the last item), format?, output?, channels?, quality?, bitrate?, proresProfile?, audio?, template?}`
 - `render.preRender` Pre-render · Composition
