@@ -65,6 +65,22 @@ comp.numLayers;
 
 CEP extensions (a folder with `CSXS/manifest.xml`, or a `.zxp`) install with `extensions.install {path}` and open with `extensions.open {id}` as panels; `extensions.evalScript {script}` runs ExtendScript the way the panel's `CSInterface.evalScript` does and returns the result as a string. Scripts installed with `file.installScript` appear in File > Scripts; panels installed with `file.installScriptUIPanel` appear in the Window menu, where `this` is the Panel.
 
+## Python
+
+`run_python {code, seconds?}` runs a Python script in a separate process against the open project; `import formvfx` is ready. Reach for it when the job is a loop or logic over many layers (a lower-third per row of a list, bars from numbers, renaming a hundred layers), where one tool call per change would be slow. For a handful of changes, use the tools.
+
+```python
+import formvfx
+c = formvfx.comp()                      # the active composition
+for i, name in enumerate(["Ada", "Grace", "Linus"]):
+    t = c.add_text(name, size=48)
+    t.prop("transform/position").set([200, 200 + i * 80])
+    t.prop("transform/opacity").key(i * 0.2, 0).key(i * 0.2 + 0.4, 100)
+print([l.name for l in c.layers])
+```
+
+`formvfx.run(command, **params)` runs any command id. Each command is one undo step in the window. Print what you need to read back; the tool returns stdout and stderr. The default limit is 60 seconds and the most is 600; output stops at 64 KB. The script runs as the person, with their files and network, so do not run code you would not run by hand. `docs/PYTHON.md` has the whole package.
+
 ## Check
 
 `expr.errors` must be empty, then `contact_sheet` over the span the expression drives, because an expression that evaluates without error can still move the wrong way.

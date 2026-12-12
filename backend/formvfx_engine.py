@@ -143,6 +143,17 @@ def main() -> int:
         from app.agent.cli import main as cli_main
 
         return cli_main(args[1:])
+    if args and args[0] == "--python" and len(args) >= 2:
+        import runpy
+
+        from app.agent import python_run
+
+        pkg = python_run.package_dir()
+        if pkg:
+            sys.path.insert(0, str(pkg))
+        sys.argv = args[1:]
+        runpy.run_path(args[1], run_name="__main__")
+        return 0
     if args and args[0] == "--mcp":
         from app.agent.stdio import main as stdio_main
 

@@ -129,6 +129,8 @@ TOOLS = [
           {"comp": _COMP, "start": {"type": "number"}, "end": {"type": "number"}, "count": {"type": "integer", "minimum": 2, "maximum": 24, "default": 8}, "max_size": {"type": "integer", "minimum": 64, "maximum": 640, "default": 320}}, read=True, idempotent=True),
     _tool("render", "Renders a composition to a file through the Render Queue: format h264, prores, hevc, av1, webm, gif, png, jpeg, tiff, exr, wav or aiff; output is an absolute path (default: the renders folder). The render runs in the engine in the background; with wait it waits up to 10 minutes and returns the output, or running with the next step for a longer render (wait, renderQueue.list, renderQueue.stop). Sequence frame numbers are composition frames.",
           {"comp": _COMP, "format": {"type": "string", "default": "h264"}, "output": {"type": "string"}, "wait": {"type": "boolean", "default": True}}),
+    _tool("run_python", "Runs a Python script against the open formvfx in a separate process and returns its output. `import formvfx` gives run(command, **params) for any command id, comp(), new_comp(), Comp.add_text/add_solid/add_shape/add_procedural/layers/variants, Layer.prop(path).set/key/expression, Layer.effect/recipe/anchor, render_frame. Each command is one undo step in the window, as from any agent. Use it for loops and logic over many layers (a hundred lower-thirds from a list, data-driven bars) where single tool calls would be slow; for a few changes, use the tools. Limits: a time limit (seconds, default 60, at most 600), 64 KB of output, a clean environment and the agent workspace's scripts folder as the working folder. It is not a security sandbox: the script runs as the person, with their files and network.",
+          {"code": {"type": "string"}, "path": {"type": "string", "description": "a .py file instead of code"}, "seconds": {"type": "number", "minimum": 1, "maximum": 600, "default": 60}}),
     _tool("dynamic_link", "Live Link: another app (formcut, an editor, a script) uses a composition as a live clip with no render. export writes a .fvxlink descriptor beside the saved project (or at path) naming the project, the comp and the frame and audio URLs; the editor fetches GET /api/link/frame.png?project=&comp=&time= and /api/link/audio with the x-formvfx-local: 1 header, so every saved change shows up on its next frame (the open project serves its unsaved state too). info reads a comp's size, rate and duration from any saved project file, and frame renders one of its frames, both without opening that project in the window. Links survive a moved or renamed project (found again by its project id or file name beside the .fvxlink, in the project's old folder or among recent projects) and a renumbered comp (found again by name). check reads a .fvxlink (path), reports whether it resolves, was relinked, or was written by a newer formvfx, and with write: true rewrites it to the new location; render renders the linked comp to a movie beside the project (Render and Replace for the editor); status lists the projects being served and the recent link requests.",
           {"action": {"type": "string", "enum": ["export", "info", "frame", "check", "render", "status"]}, "project": {"type": "string", "description": "absolute project path, .fvxproj or .ecproj (default the open project)"}, "comp": _COMP, "path": {"type": "string", "description": "export: where to write the .fvxlink; check and render: the .fvxlink to read"}, "write": {"type": "boolean", "default": False}, "format": {"type": "string", "enum": ["prores", "h264", "hevc", "webm"], "default": "prores"}, "output": {"type": "string"}, "time": _TIME, "max_size": {"type": "integer", "minimum": 64, "maximum": 2048, "default": 960}}, ["action"]),
     _tool("project", "Project files: new, open (path), save (path for the first save), saveAs (path), close. formvfx projects are .fvxproj JSON; projects saved as .ecproj by earlier formvfx releases open as imports. new, open, close and demo replace the open project and clear its undo history, so they refuse while it has unsaved changes: save first, or pass discard: true only when the person agreed to lose them.",
@@ -413,6 +415,18 @@ async def _call(name: str, a: dict, source: str) -> dict:
     if name == "planar_track":
         args = {k: a[k] for k in ("layer", "mask", "target", "surface", "reference", "track", "start", "end", "comp") if a.get(k) is not None}
         return text(await rpc.dispatch("track.planar", args, source))
+    if name == "run_python":
+        from . import python_run
+
+        code = a.get("code")
+        if not code and a.get("path"):
+            try:
+                code = open(str(a["path"]), encoding="utf-8").read()
+            except OSError as exc:
+                return fail(f"cannot read {a['path']}: {exc}")
+        if not code:
+            return fail("pass code (Python source) or path (a .py file)")
+        return text(await python_run.run(str(code), a.get("seconds"), agent=source))
     if name == "dynamic_link":
         from ..engine import link
 

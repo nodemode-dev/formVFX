@@ -2,11 +2,11 @@
 
 Generated from the formvfx engine by `./formvfx agents sync`; do not edit by hand.
 
-The `formvfx` MCP server has 41 tools. `./formvfx mcp` serves them over stdio (it starts the engine when it is not running); the engine also serves them over Streamable HTTP at `http://127.0.0.1:8250/mcp`. The shell equivalents are in the last section.
+The `formvfx` MCP server has 42 tools. `./formvfx mcp` serves them over stdio (it starts the engine when it is not running); the engine also serves them over Streamable HTTP at `http://127.0.0.1:8250/mcp`. The shell equivalents are in the last section.
 
 ## Contents
 
-`status` `list_commands` `describe_command` `execute` `batch` `get_comp` `get_layer` `get_property` `set_property` `set_keyframes` `apply_effect` `recipe_list` `recipe_describe` `recipe_apply` `recipe_build` `recipe_validate` `recipe_save` `proc_graph` `proc_preview` `list_effects` `text_preset` `shapes_from_svg` `planar_track` `object_matte` `render_frame` `contact_sheet` `render` `dynamic_link` `project` `import_files` `run_script` `history` `ui` `wait` `guide` `extensions_list` `extension_command` `comfy_status` `comfy_workflows` `comfy_run` `comfy_job`
+`status` `list_commands` `describe_command` `execute` `batch` `get_comp` `get_layer` `get_property` `set_property` `set_keyframes` `apply_effect` `recipe_list` `recipe_describe` `recipe_apply` `recipe_build` `recipe_validate` `recipe_save` `proc_graph` `proc_preview` `list_effects` `text_preset` `shapes_from_svg` `planar_track` `object_matte` `render_frame` `contact_sheet` `render` `run_python` `dynamic_link` `project` `import_files` `run_script` `history` `ui` `wait` `guide` `extensions_list` `extension_command` `comfy_status` `comfy_workflows` `comfy_run` `comfy_job`
 
 ## status
 
@@ -284,6 +284,14 @@ Renders a composition to a file through the Render Queue: format h264, prores, h
 - `format`: string; default "h264"
 - `output`: string
 - `wait`: boolean; default true
+
+## run_python
+
+Runs a Python script against the open formvfx in a separate process and returns its output. `import formvfx` gives run(command, **params) for any command id, comp(), new_comp(), Comp.add_text/add_solid/add_shape/add_procedural/layers/variants, Layer.prop(path).set/key/expression, Layer.effect/recipe/anchor, render_frame. Each command is one undo step in the window, as from any agent. Use it for loops and logic over many layers (a hundred lower-thirds from a list, data-driven bars) where single tool calls would be slow; for a few changes, use the tools. Limits: a time limit (seconds, default 60, at most 600), 64 KB of output, a clean environment and the agent workspace's scripts folder as the working folder. It is not a security sandbox: the script runs as the person, with their files and network.
+
+- `code`: string
+- `path`: string; a .py file instead of code
+- `seconds`: number; default 60
 
 ## dynamic_link
 
