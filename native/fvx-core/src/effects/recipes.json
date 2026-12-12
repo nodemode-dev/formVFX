@@ -1,0 +1,175 @@
+[
+  {"schema": 1, "name": "Soft Gradient Background", "description": "A two-colour gradient that replaces the layer, for title cards and backdrops.", "tags": ["background", "gradient"],
+   "nodes": [
+     {"key": "clear", "effect": "fx.recipe.clear"},
+     {"key": "ramp", "effect": "fx.generate.gradientRamp", "name": "Gradient", "params": {"startColor": "#1b2a4a", "endColor": "#0a0d14"}}
+   ],
+   "links": [{"from": "clear", "to": "ramp"}], "output": "ramp",
+   "exposed": [{"node": "ramp", "param": "startColor", "name": "Top Colour"}, {"node": "ramp", "param": "endColor", "name": "Bottom Colour"}, {"node": "ramp", "param": "shape", "name": "Shape"}]},
+
+  {"schema": 1, "name": "Energy Field", "description": "Glowing fractal noise in two colours that replaces the layer. Keyframe Evolution to animate it.", "tags": ["background", "noise", "glow"],
+   "nodes": [
+     {"key": "clear", "effect": "fx.recipe.clear"},
+     {"key": "noise", "effect": "fx.noise.fractalNoise", "name": "Noise", "params": {"contrast": 180, "scale": 220}},
+     {"key": "tint", "effect": "fx.color.tint", "name": "Colours", "params": {"black": "#05060f", "white": "#38c8ff"}},
+     {"key": "glow", "effect": "fx.stylize.glow", "name": "Glow", "params": {"radius": 40, "intensity": 1.2}}
+   ],
+   "links": [{"from": "clear", "to": "noise"}, {"from": "noise", "to": "tint"}, {"from": "tint", "to": "glow"}], "output": "glow",
+   "exposed": [{"node": "noise", "param": "scale", "name": "Scale"}, {"node": "noise", "param": "evolution", "name": "Evolution"}, {"node": "tint", "param": "black", "name": "Dark Colour"}, {"node": "tint", "param": "white", "name": "Bright Colour"}, {"node": "glow", "param": "intensity", "name": "Glow"}]},
+
+  {"schema": 1, "name": "Cloudy Sky", "description": "Soft blue and white clouds that replace the layer.", "tags": ["background", "noise"],
+   "nodes": [
+     {"key": "clear", "effect": "fx.recipe.clear"},
+     {"key": "noise", "effect": "fx.noise.fractalNoise", "name": "Clouds", "params": {"contrast": 90, "brightness": 8, "scale": 420, "complexity": 7}},
+     {"key": "tint", "effect": "fx.color.tint", "name": "Sky Colours", "params": {"black": "#3a78c8", "white": "#f4f8ff"}}
+   ],
+   "links": [{"from": "clear", "to": "noise"}, {"from": "noise", "to": "tint"}], "output": "tint",
+   "exposed": [{"node": "noise", "param": "scale", "name": "Cloud Size"}, {"node": "noise", "param": "evolution", "name": "Drift"}, {"node": "tint", "param": "black", "name": "Sky"}, {"node": "tint", "param": "white", "name": "Clouds"}]},
+
+  {"schema": 1, "name": "Cell Texture", "description": "An organic cell pattern in two colours that replaces the layer.", "tags": ["background", "texture"],
+   "nodes": [
+     {"key": "clear", "effect": "fx.recipe.clear"},
+     {"key": "cells", "effect": "fx.generate.cellPattern", "name": "Cells", "params": {"size": 60}},
+     {"key": "tint", "effect": "fx.color.tint", "name": "Colours", "params": {"black": "#101820", "white": "#7fe3c4"}}
+   ],
+   "links": [{"from": "clear", "to": "cells"}, {"from": "cells", "to": "tint"}], "output": "tint",
+   "exposed": [{"node": "cells", "param": "size", "name": "Cell Size"}, {"node": "cells", "param": "evolution", "name": "Evolution"}, {"node": "tint", "param": "black", "name": "Dark Colour"}, {"node": "tint", "param": "white", "name": "Bright Colour"}]},
+
+  {"schema": 1, "name": "Checker Backdrop", "description": "A checkerboard over a solid colour that replaces the layer.", "tags": ["background", "pattern"],
+   "nodes": [
+     {"key": "fill", "effect": "fx.generate.fill", "name": "Base", "params": {"color": "#22262e"}},
+     {"key": "checker", "effect": "fx.generate.checkerboard", "name": "Checkers", "params": {"size": [64, 64], "color": "#2e333d"}}
+   ],
+   "links": [{"from": "fill", "to": "checker"}], "output": "checker",
+   "exposed": [{"node": "fill", "param": "color", "name": "Base Colour"}, {"node": "checker", "param": "color", "name": "Checker Colour"}, {"node": "checker", "param": "size", "name": "Size"}]},
+
+  {"schema": 1, "name": "Lightning Strike", "description": "A forked lightning bolt on transparency, to layer over footage.", "tags": ["element", "light"],
+   "nodes": [
+     {"key": "clear", "effect": "fx.recipe.clear"},
+     {"key": "bolt", "effect": "fx.generate.advancedLightning", "name": "Bolt"}
+   ],
+   "links": [{"from": "clear", "to": "bolt"}], "output": "bolt",
+   "exposed": [{"node": "bolt", "param": "origin", "name": "From"}, {"node": "bolt", "param": "direction", "name": "To"}, {"node": "bolt", "param": "glowColor", "name": "Glow Colour"}, {"node": "bolt", "param": "turbulence", "name": "Turbulence"}]},
+
+  {"schema": 1, "name": "Film Look", "description": "Grain, a soft vignette and a slight desaturation on the layer.", "tags": ["look", "film"],
+   "nodes": [
+     {"key": "sat", "effect": "fx.color.hueSaturation", "name": "Desaturate", "params": {"saturation": -18}},
+     {"key": "grain", "effect": "fx.noise.addGrain", "name": "Grain", "params": {"intensity": 0.6}},
+     {"key": "vignette", "effect": "fx.stylize.ccVignette", "name": "Vignette", "params": {"amount": 40}}
+   ],
+   "links": [{"from": "sat", "to": "grain"}, {"from": "grain", "to": "vignette"}], "output": "vignette",
+   "exposed": [{"node": "sat", "param": "saturation", "name": "Saturation"}, {"node": "grain", "param": "intensity", "name": "Grain"}, {"node": "vignette", "param": "amount", "name": "Vignette"}]},
+
+  {"schema": 1, "name": "Retro Scanlines", "description": "Scanlines, noise and a soft glow on the layer, for screens and monitors.", "tags": ["look", "retro"],
+   "nodes": [
+     {"key": "lines", "effect": "fx.stylize.stripes", "name": "Scanlines", "params": {"spacing": 4, "darkness": 45}},
+     {"key": "noise", "effect": "fx.noise.noise", "name": "Noise", "params": {"amount": 8}},
+     {"key": "glow", "effect": "fx.stylize.glow", "name": "Glow", "params": {"radius": 12, "intensity": 0.6}}
+   ],
+   "links": [{"from": "lines", "to": "noise"}, {"from": "noise", "to": "glow"}], "output": "glow",
+   "exposed": [{"node": "lines", "param": "spacing", "name": "Line Spacing"}, {"node": "lines", "param": "darkness", "name": "Line Darkness"}, {"node": "noise", "param": "amount", "name": "Noise"}, {"node": "glow", "param": "intensity", "name": "Glow"}]},
+
+  {"schema": 1, "name": "Neon Glow", "description": "A strong two-layer glow that makes bright parts of the layer look lit.", "tags": ["look", "glow", "text"],
+   "nodes": [
+     {"key": "inner", "effect": "fx.stylize.glow", "name": "Inner Glow", "params": {"radius": 8, "intensity": 1.5}},
+     {"key": "outer", "effect": "fx.stylize.glow", "name": "Outer Glow", "params": {"radius": 60, "intensity": 0.8}}
+   ],
+   "links": [{"from": "inner", "to": "outer"}], "output": "outer",
+   "exposed": [{"node": "inner", "param": "radius", "name": "Inner Radius"}, {"node": "outer", "param": "radius", "name": "Outer Radius"}, {"node": "outer", "param": "intensity", "name": "Intensity"}]},
+
+  {"schema": 1, "name": "Duotone", "description": "The layer in two colours: shadows and highlights.", "tags": ["look", "colour"],
+   "nodes": [
+     {"key": "bw", "effect": "fx.color.blackWhite", "name": "Black & White"},
+     {"key": "tint", "effect": "fx.color.tint", "name": "Duotone", "params": {"black": "#2b0f54", "white": "#ff9e64"}}
+   ],
+   "links": [{"from": "bw", "to": "tint"}], "output": "tint",
+   "exposed": [{"node": "tint", "param": "black", "name": "Shadows"}, {"node": "tint", "param": "white", "name": "Highlights"}]},
+
+  {"schema": 1, "name": "Glowing Edges", "description": "Only the edges of the layer, glowing.", "tags": ["look", "glow"],
+   "nodes": [
+     {"key": "edges", "effect": "fx.stylize.findEdges", "name": "Edges", "params": {"invert": true}},
+     {"key": "glow", "effect": "fx.stylize.glow", "name": "Glow", "params": {"radius": 20, "intensity": 1.4}}
+   ],
+   "links": [{"from": "edges", "to": "glow"}], "output": "glow",
+   "exposed": [{"node": "glow", "param": "radius", "name": "Glow Radius"}, {"node": "glow", "param": "intensity", "name": "Glow"}]},
+
+  {"schema": 1, "name": "Poster Pop", "description": "Fewer, punchier colours on the layer.", "tags": ["look", "colour"],
+   "nodes": [
+     {"key": "poster", "effect": "fx.stylize.posterize", "name": "Posterize", "params": {"level": 6}},
+     {"key": "sat", "effect": "fx.color.hueSaturation", "name": "Saturation", "params": {"saturation": 35}},
+     {"key": "bc", "effect": "fx.color.brightnessContrast", "name": "Contrast", "params": {"contrast": 20}}
+   ],
+   "links": [{"from": "poster", "to": "sat"}, {"from": "sat", "to": "bc"}], "output": "bc",
+   "exposed": [{"node": "poster", "param": "level", "name": "Levels"}, {"node": "sat", "param": "saturation", "name": "Saturation"}, {"node": "bc", "param": "contrast", "name": "Contrast"}]},
+
+  {"schema": 1, "name": "Heat Haze", "description": "A rippling shimmer over the layer, as above hot ground.", "tags": ["distort"],
+   "nodes": [
+     {"key": "haze", "effect": "fx.distort.turbulentDisplace", "name": "Haze", "params": {"amount": 12, "size": 40}}
+   ],
+   "links": [], "output": "haze",
+   "exposed": [{"node": "haze", "param": "amount", "name": "Amount"}, {"node": "haze", "param": "size", "name": "Size"}, {"node": "haze", "param": "evolution", "name": "Evolution"}]},
+
+  {"schema": 1, "name": "Wavy Distortion", "description": "Waves running through the layer.", "tags": ["distort"],
+   "nodes": [
+     {"key": "waves", "effect": "fx.distort.waveWarp", "name": "Waves", "params": {"height": 12, "width": 80}}
+   ],
+   "links": [], "output": "waves",
+   "exposed": [{"node": "waves", "param": "height", "name": "Height"}, {"node": "waves", "param": "width", "name": "Width"}, {"node": "waves", "param": "speed", "name": "Speed"}]},
+
+  {"schema": 1, "name": "Kaleidoscope", "description": "The layer mirrored around a centre.", "tags": ["distort", "pattern"],
+   "nodes": [
+     {"key": "k", "effect": "fx.stylize.ccKaleida", "name": "Kaleidoscope"}
+   ],
+   "links": [], "output": "k",
+   "exposed": [{"node": "k", "param": "size", "name": "Size"}, {"node": "k", "param": "rotation", "name": "Rotation"}]},
+
+  {"schema": 1, "name": "Noise Displace", "description": "The layer pushed around by fractal noise made inside the recipe, with no second layer.", "tags": ["distort", "noise"],
+   "nodes": [
+     {"key": "clear", "effect": "fx.recipe.clear"},
+     {"key": "noise", "effect": "fx.noise.fractalNoise", "name": "Map", "params": {"scale": 300}},
+     {"key": "displace", "effect": "fx.recipe.displace", "name": "Displace", "params": {"amountX": 30, "amountY": 30}}
+   ],
+   "links": [{"from": "clear", "to": "noise"}, {"from": "noise", "to": "displace", "input": 1}], "output": "displace",
+   "exposed": [{"node": "displace", "param": "amountX", "name": "Horizontal"}, {"node": "displace", "param": "amountY", "name": "Vertical"}, {"node": "noise", "param": "scale", "name": "Noise Size"}, {"node": "noise", "param": "evolution", "name": "Evolution"}]},
+
+  {"schema": 1, "name": "Noise Reveal", "description": "The layer seen only where fractal noise is bright; keyframe Threshold to dissolve it in or out.", "tags": ["transition", "noise"],
+   "nodes": [
+     {"key": "clear", "effect": "fx.recipe.clear"},
+     {"key": "noise", "effect": "fx.noise.fractalNoise", "name": "Map", "params": {"contrast": 300, "scale": 160}},
+     {"key": "level", "effect": "fx.color.brightnessContrast", "name": "Threshold"},
+     {"key": "matte", "effect": "fx.recipe.matte", "name": "Reveal", "params": {"channel": "Luminance"}}
+   ],
+   "links": [{"from": "clear", "to": "noise"}, {"from": "noise", "to": "level"}, {"from": "level", "to": "matte", "input": 1}], "output": "matte",
+   "exposed": [{"node": "level", "param": "brightness", "name": "Threshold"}, {"node": "noise", "param": "scale", "name": "Noise Size"}]},
+
+  {"schema": 1, "name": "Glow Over Original", "description": "A blurred, brightened copy screened over the untouched layer.", "tags": ["look", "glow"],
+   "nodes": [
+     {"key": "blur", "effect": "fx.blur.gaussian", "name": "Bloom", "params": {"blurriness": 30}},
+     {"key": "bright", "effect": "fx.color.exposure", "name": "Bloom Strength", "params": {"exposure": 0.5}},
+     {"key": "mix", "effect": "fx.recipe.blend", "name": "Screen", "params": {"mode": "Screen", "opacity": 70}}
+   ],
+   "links": [{"from": "blur", "to": "bright"}, {"from": "bright", "to": "mix", "input": 1}], "output": "mix",
+   "exposed": [{"node": "blur", "param": "blurriness", "name": "Bloom Size"}, {"node": "bright", "param": "exposure", "name": "Bloom Strength"}, {"node": "mix", "param": "opacity", "name": "Amount"}]},
+
+  {"schema": 1, "name": "Vignette", "description": "Darkened corners on the layer.", "tags": ["look"],
+   "nodes": [
+     {"key": "v", "effect": "fx.stylize.ccVignette", "name": "Vignette", "params": {"amount": 60}}
+   ],
+   "links": [], "output": "v",
+   "exposed": [{"node": "v", "param": "amount", "name": "Amount"}]},
+
+  {"schema": 1, "name": "Shader Plasma", "description": "An animated GLSL plasma drawn on the GPU that replaces the layer; edit the shader's code in its node.", "tags": ["background", "shader"],
+   "nodes": [
+     {"key": "plasma", "effect": "fx.recipe.shader", "name": "Plasma", "params": {"code": "void mainImage(out vec4 fragColor, in vec2 fragCoord) {\n  vec2 uv = fragCoord / iResolution.xy;\n  float s = 6.0 + params.x * 12.0;\n  float v = sin(uv.x * s + iTime) + sin(uv.y * s * 0.8 - iTime * 1.3) + sin((uv.x + uv.y) * s * 0.6 + iTime * 0.7);\n  vec3 c = 0.5 + 0.5 * cos(v + vec3(0.0, 2.1, 4.2));\n  fragColor = vec4(c * color.rgb, 1.0);\n}\n"}}
+   ],
+   "links": [], "output": "plasma",
+   "exposed": [{"node": "plasma", "param": "p1", "name": "Scale"}, {"node": "plasma", "param": "color", "name": "Tint"}]},
+
+  {"schema": 1, "name": "Mosaic Tiles", "description": "The layer as large tiles, with a grid laid over it.", "tags": ["stylize", "pattern"],
+   "nodes": [
+     {"key": "mosaic", "effect": "fx.stylize.mosaic", "name": "Mosaic", "params": {"horizontal": 24, "vertical": 14}},
+     {"key": "grid", "effect": "fx.generate.grid", "name": "Grid", "params": {"color": "#000000"}}
+   ],
+   "links": [{"from": "mosaic", "to": "grid"}], "output": "grid",
+   "exposed": [{"node": "mosaic", "param": "horizontal", "name": "Columns"}, {"node": "mosaic", "param": "vertical", "name": "Rows"}]}
+]

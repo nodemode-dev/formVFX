@@ -30,6 +30,8 @@ pub mod ofxgl;
 pub mod paint;
 pub mod plugin;
 pub mod puppet;
+pub mod recipe;
+pub mod shader;
 pub mod roto;
 pub mod simulation;
 pub mod timefx;
@@ -274,6 +276,8 @@ pub fn all() -> &'static [EffectSpec] {
         v.extend(puppet::specs());
         v.extend(roto::specs());
         v.extend(controls::specs());
+        v.extend(recipe::specs());
+        v.extend(shader::specs());
         v
     })
 }

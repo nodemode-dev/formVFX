@@ -67,7 +67,7 @@ fn layer_has_audio(p: &Project, l: &Layer) -> bool {
 
 fn layer_row(p: &Project, ev: &Eval, l: &Layer, index: usize, selected: bool) -> Json {
     let src = l.source.and_then(|s| p.item(s));
-    let effects: Vec<Json> = l.effects().map(|g| g.groups().map(|e| json!({"uid": e.uid, "name": e.name, "effect": match &e.kind { GroupKind::Effect { effect } => effect.as_str(), _ => "" }, "enabled": e.enabled})).collect()).unwrap_or_default();
+    let effects: Vec<Json> = l.effects().map(|g| g.groups().map(|e| json!({"uid": e.uid, "name": e.name, "effect": match &e.kind { GroupKind::Effect { effect } => effect.as_str(), GroupKind::Recipe { .. } => "fx.recipe", _ => "" }, "enabled": e.enabled})).collect()).unwrap_or_default();
     let has_video = match src.map(|i| &i.kind) {
         Some(ItemKind::Footage(f)) => f.has_video,
         Some(ItemKind::Comp(_)) => true,
@@ -156,6 +156,10 @@ impl Walk<'_, '_> {
             }
             GroupKind::Tracker => o["kind"] = json!("tracker"),
             GroupKind::Essential => o["kind"] = json!("essential"),
+            GroupKind::Recipe { recipe, links, output, exposed, description } => {
+                o["kind"] = json!("recipe");
+                o["recipe"] = json!({"name": recipe, "description": description, "links": links, "output": output, "exposed": exposed});
+            }
         }
         o
     }
@@ -439,7 +443,11 @@ impl Engine {
                 let src = l.source.and_then(|s| self.project.item(s));
                 let from = if with_layers {
                     let lid = format!("l{}", l.id);
-                    let fx: Vec<String> = if with_fx { l.effects().map(|g| g.groups().map(|e| e.name.clone()).collect()).unwrap_or_default() } else { vec![] };
+                    let fx_name = |e: &crate::model::Group| match &e.kind {
+                        GroupKind::Recipe { .. } => format!("{} (recipe: {})", e.name, crate::effects::recipe::nodes_of(e).iter().map(|n| n.name.as_str()).collect::<Vec<_>>().join(", ")),
+                        _ => e.name.clone(),
+                    };
+                    let fx: Vec<String> = if with_fx { l.effects().map(|g| g.groups().map(fx_name).collect()).unwrap_or_default() } else { vec![] };
                     let fx_detail: Vec<Json> = if with_fx {
                         l.effects()
                             .map(|g| {
@@ -452,7 +460,7 @@ impl Engine {
                                                 edges.push(json!({"from": format!("l{src}"), "to": lid, "kind": "fxref", "fx": e.uid, "prop": r["prop"], "label": format!("{}: {}", e.name, r["name"].as_str().unwrap_or(""))}));
                                             }
                                         }
-                                        json!({"uid": e.uid, "name": e.name, "match": e.id, "enabled": e.enabled, "refs": refs})
+                                        json!({"uid": e.uid, "name": fx_name(e), "match": e.id, "enabled": e.enabled, "refs": refs, "recipe": matches!(e.kind, GroupKind::Recipe { .. })})
                                     })
                                     .collect()
                             })

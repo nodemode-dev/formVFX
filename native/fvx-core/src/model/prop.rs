@@ -177,6 +177,37 @@ pub enum GroupKind {
     },
     Tracker,
     Essential,
+    Recipe {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        recipe: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        links: Vec<RecipeLink>,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        output: u64,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        exposed: Vec<RecipeExposed>,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        description: String,
+    },
+}
+
+fn is_zero(v: &u64) -> bool {
+    *v == 0
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RecipeLink {
+    pub from: u64,
+    pub to: u64,
+    #[serde(default)]
+    pub input: u8,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RecipeExposed {
+    pub node: u64,
+    pub param: String,
+    pub name: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

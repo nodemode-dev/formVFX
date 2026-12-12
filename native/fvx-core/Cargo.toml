@@ -29,7 +29,7 @@ fontdb = "0.23"
 skrifa = "0.46"
 i_overlay = "9.0.1"
 usvg = { version = "0.48.1", default-features = false }
-wgpu = { version = "30.0.1", default-features = false, features = ["std", "parking_lot", "dx12", "metal", "gles", "vulkan", "wgsl"] }
+wgpu = { version = "30.0.1", default-features = false, features = ["std", "parking_lot", "dx12", "metal", "gles", "vulkan", "wgsl", "glsl"] }
 exr = "1.74.2"
 hayro = "0.8.0"
 miniz_oxide = "0.8"
