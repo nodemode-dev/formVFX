@@ -4,7 +4,7 @@
 
 ### Added
 
-- Procedural recipes: a graph of effects that sits on a layer as one effect, saves with the project and undoes in one step. Any effect is a node; new recipe nodes are Transparent, Blend Inputs, Matte From Input, Displace By Input, Transform Image and GLSL Shader. See `docs/RECIPES.md`.
+- Procedural recipes: a graph of effects that sits on a layer as one effect, saves with the project and undoes in one step. Any effect is a node; new recipe nodes are Solid Colour, Transparent, Layer Input (another layer of the composition, with no precomposition), Blend Inputs, Matte From Input, Displace By Input, Transform Image and GLSL Shader. Effect > Apply Recipe applies one from a form. See `docs/RECIPES.md`.
 - Layer > New > Procedural Layer, and Effect > Effects to Recipe, which turns a layer's effects into one recipe without changing the picture.
 - The Recipe Editor panel (Window > Show Recipe Editor): the selected layer's recipe as nodes and links, wiring by clicking ports, a live preview of any node, and the recipe library with Apply. A recipe's menu in Effect Controls has Edit Recipe Graph.
 - 21 built-in recipes (backgrounds, textures, lightning, film and retro looks, glows, duotone, distortions, reveals, a shader plasma, mosaic tiles), and a recipe library of your own in `~/.formvfx/recipes` with save, export, import and compare.
