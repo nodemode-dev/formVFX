@@ -753,4 +753,4 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - **Settings.** The window moves by its title and keeps its place, the arrows move through the rail, and Ctrl or Cmd and comma closes it. The wire is not drawn when its section is scrolled away.
 - **Themes.** The family's 26 come first. Aurora, Cocoa, Dusk, Fjord and Graphite are new here, and eight others (Ember, Violet Haze, Slate, Mono Ink, Deep Ocean, Rose Noir, Terminal Green, High Contrast) were in the code but marked `retired`. The looks outside the 26 follow under More looks, so a saved choice still has its chip.
 - **Dock tour.** The shared dock is hash-locked and only remembers its tour in its own layout, so the adapter asks `dock-tour.ts` first, which watches the tour's element and saves Seen the moment it is finished, skipped, or the dock closes while it runs.
-- New interface strings are English in every language until the translation tables get them.
+- The 23 new sentences and theme names are in every `ui/i18n/tables/everyday/<lang>.json`; es-MX and fr-CA take them from es and fr.
