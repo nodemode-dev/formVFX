@@ -8,8 +8,8 @@ Open Settings from the gear in the title bar. Its sections:
 
 | Section | What is there |
 | --- | --- |
-| General | Start-up and repair, general behaviour |
-| Interface | Theme (26 themes, FORM-DARK first, with the light Paper, Mist, Sage and Blossom), accent, **Language**, interface size, and on Linux **Window > Use the desktop's titlebar** |
+| General | Start-up and repair, general behaviour, and **Show agent dock tour again** |
+| Interface | Theme (26 themes, FORM-DARK first, with the light Paper, Mist, Sage and Blossom, and FormVFX's other looks under **More looks**), accent, **Language**, interface size, and on Linux **Window > Use the desktop's titlebar** |
 | Composition | Composition, previews and **Timeline**, including **Shift + Arrow Jump** (how many frames Shift with Left or Right moves, at least 1) |
 | Type | Text defaults |
 | File Handling | Project, import and export settings |

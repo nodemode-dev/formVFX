@@ -1,6 +1,7 @@
 import type { Ctx } from '../app/ctx';
 import type { MenuNode } from '../engine/types';
 import { el, setClass } from './dom';
+import { menubarKeys } from './menubar-keys';
 import { closeAllMenus, PopupMenu, type PopupEntry } from './popup';
 
 export interface OwnMenu {
@@ -33,8 +34,14 @@ export class MenuBar {
   private readonly menus = new Map<string, { btn: HTMLButtonElement; menu: PopupMenu }>();
   private open: string | null = null;
 
-  constructor(private readonly ctx: Ctx, private readonly extras: MenuExtras) {
+  constructor(private readonly ctx: Ctx, private readonly extras: MenuExtras, taken: (e: KeyboardEvent) => boolean) {
     this.el = el('<nav class="cv-menubar" role="menubar" data-automation-id="menubar"></nav>');
+    menubarKeys({
+      buttons: () => Array.from(this.menus.values(), (m) => m.btn),
+      isOpen: () => this.open !== null,
+      openAt: (i) => void this.show([...this.menus.keys()][i], true),
+      taken,
+    });
     ctx.client.events.on('open', () => void this.loadTitles());
     window.addEventListener('blur', () => this.close());
   }
@@ -60,6 +67,10 @@ export class MenuBar {
           this.open = null;
           setClass(btn, 'is-open', false);
         }
+      };
+      menu.onSide = (step) => {
+        const all = [...this.menus.keys()];
+        void this.show(all[(all.indexOf(t) + step + all.length) % all.length], true);
       };
       btn.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
@@ -101,7 +112,7 @@ export class MenuBar {
     return out;
   }
 
-  async show(title: string): Promise<void> {
+  async show(title: string, keyboard = false): Promise<void> {
     const m = this.menus.get(title);
     if (!m) return;
     closeAllMenus();
@@ -113,6 +124,7 @@ export class MenuBar {
       m.menu.setItems(own.entries());
       const r = m.btn.getBoundingClientRect();
       m.menu.openUnder(r.left, r.bottom + 4);
+      if (keyboard) m.menu.focusFirst();
       return;
     }
     try {
@@ -127,6 +139,7 @@ export class MenuBar {
     m.menu.setItems([...before, ...(before.length ? ['-' as const] : []), ...entries, ...(after.length ? ['-' as const] : []), ...after]);
     const r = m.btn.getBoundingClientRect();
     m.menu.openUnder(r.left, r.bottom + 4);
+    if (keyboard) m.menu.focusFirst();
   }
 
   close(): void {

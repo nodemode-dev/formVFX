@@ -1,6 +1,7 @@
 import type { Store } from '../engine/store';
 import type { UiState } from '../engine/types';
-import { el, q, setClass, setHidden, setText } from './dom';
+import { el, q, setClass, setDisabled, setHidden, setText } from './dom';
+import { homePanel } from './home-panel';
 import { HomeFiles, type HomeFilesDeps } from './home-files';
 import { icon } from './icons';
 import { DEMOS } from '../app/demos';
@@ -57,7 +58,7 @@ export class HomeScreen {
   private lastWeight = 0;
   private lastPath: string | null = null;
   private hadDocument = false;
-  private readonly back: HTMLElement;
+  private readonly back: HTMLButtonElement;
 
   constructor(host: HTMLElement, private readonly d: HomeDeps) {
     const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
@@ -69,14 +70,18 @@ export class HomeScreen {
     const keyingArt = '<svg viewBox="0 0 160 90" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="58" y="10" width="44" height="72" rx="7"/><rect x="63" y="18" width="34" height="54" rx="2" stroke-dasharray="4 3"/><circle cx="97" cy="18" r="6"/><path d="M97 8v4M97 24v4M87 18h4M103 18h4"/><path d="M30 70c8-14 16-22 28-26" stroke-linecap="round"/></svg>';
     const demos = DEMOS.map((dm) => `<button class="cv-home-demo" type="button" data-cmd="demo:${dm.id}" data-automation-id="home.demo.${dm.id}"><span class="cv-home-demo-art">${dm.picture ? `<img src="${dm.picture}" alt="" loading="lazy" width="160" height="90">` : keyingArt}</span><span class="cv-home-size-name">${dm.title}</span><span class="cv-home-size-meta">${dm.line}</span></button>`).join('');
     this.root.innerHTML = `<nav class="cv-home-nav" aria-label="Home">
-      <div class="cv-home-brand"><img class="fx-mark" src="/formvfx-logo.png" width="26" height="26" alt="" draggable="false">FormVFX <span translate="no">by nodemode.ai</span></div>
+      <div class="cv-home-brand"><img class="fx-mark" src="/formvfx-logo.png" width="26" height="26" alt="" draggable="false"><b translate="no">FormVFX<span>by nodemode.ai</span></b></div>
       ${navItem('start', 'image', 'Start')}${navItem('recent', 'history', 'Recent')}${navItem('projects', 'folder', 'Projects')}
       <div class="cv-home-nav-sep"></div>
       <div class="cv-home-nav-title">Create</div>
-      ${cmdItem('new', 'newFile', 'New composition')}${cmdItem('template', 'image', 'New from a template')}${cmdItem('open', 'folderOpen', 'Open project')}${cmdItem('import', 'folder', 'Import footage')}${cmdItem('learn', 'info', 'Learn with a tutorial')}${cmdItem('demo', 'play', 'Open the demo project')}${cmdItem('agent', 'agent', 'Build with an agent')}
-      <div class="cv-home-nav-foot"><button class="cv-home-nav-item cv-home-back" type="button" data-back hidden>${icon('chevronLeft', 16)}<span>Back to Composition</span></button>${cmdItem('settings', 'settings', 'Preferences')}${cmdItem('help', 'info', 'Help')}</div>
+      ${cmdItem('new', 'newFile', 'New composition')}${cmdItem('template', 'image', 'New from a template')}${cmdItem('open', 'folderOpen', 'Open project')}${cmdItem('import', 'folder', 'Import footage')}${cmdItem('learn', 'info', 'Learn with a tutorial')}${cmdItem('demo', 'play', 'Open the demo project')}
+      <div class="cv-home-nav-sep"></div>
+      <div class="cv-home-nav-title">Agents</div>
+      <button class="cv-home-nav-item cv-home-nav-agents" type="button" data-cmd="agent" data-automation-id="home.agent">${icon('agent', 16)}<span>Claude Code, Codex, Cursor, Antigravity, Grok Build</span></button>
+      <div class="cv-home-nav-foot">${cmdItem('help', 'info', 'Help')}<button class="cv-home-nav-item" type="button" data-cmd="local" title="Your projects stay on this computer">${icon('lock', 16)}<span>Local only</span></button><button class="cv-home-nav-item" type="button" data-cmd="settings" data-automation-id="home.settings" data-prefs-open aria-haspopup="dialog" aria-expanded="false">${icon('settings', 16)}<span>Preferences</span></button></div>
     </nav>
     <div class="cv-home-main">
+      <div class="cv-home-backrow"><button class="cv-btn cv-btn-ghost cv-home-back" type="button" data-back disabled title="No project is open">${icon('chevronLeft', 16)}<span>Back to the composition</span></button></div>
       <div class="cv-home-narrow">${navItem('start', 'image', 'Start')}${navItem('recent', 'history', 'Recent')}${navItem('projects', 'folder', 'Projects')}</div>
       <div class="cv-home-page" data-page="start">
         <div class="cv-home-head"><div><h1 class="cv-home-title"></h1><p class="cv-home-sub">Open a project, or start a new composition.</p></div></div>
@@ -114,6 +119,7 @@ export class HomeScreen {
       const cmd = (t.closest('[data-cmd]') as HTMLElement | null)?.dataset.cmd;
       if (cmd) void Promise.resolve(this.d.run(cmd)).then(() => { if (cmd === 'clearRecent') this.fill(); });
     });
+    homePanel(this.root);
     host.appendChild(this.root);
     d.store.events.on('state', (st) => this.sync(st));
     window.addEventListener(HOME_PREFS_EVENT, () => this.sync());
@@ -160,6 +166,8 @@ export class HomeScreen {
     const on = this.forced || (n === 0 && (this.hadDocument ? homePref('homeOnLastClose') : homePref('autoShowHome')));
     if (on && this.root.hidden) { this.paint(); this.fill(); }
     setHidden(this.root, !on);
-    setHidden(this.back, n === 0);
+    setDisabled(this.back, n === 0);
+    const why = n === 0 ? 'No project is open' : '';
+    if (this.back.title !== why) this.back.title = why;
   }
 }

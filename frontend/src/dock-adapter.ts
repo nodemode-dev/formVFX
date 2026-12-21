@@ -1,5 +1,6 @@
 import type { Ctx } from './app/ctx';
 import type { ConsentChoice, ConsentRequest, DockAdapter, DockAgentStatus, DockChannel, DockLegacy, DockOwnChat, DockProgramStatus, DockTerminal, PtyKind, StoredChoiceState } from './dock/adapter';
+import { dockTourDue } from './dock-tour';
 import { api, RpcFailure, wsUrl, type ServerEvent } from './engine/client';
 import { keyHeaders, windowKey } from './engine/window-key';
 import { ChatPane } from './ui/chat-pane';
@@ -158,6 +159,7 @@ export interface DockDeps {
   fail(message: string): void;
   claude(prompt?: string, resume?: string): void;
   isOpen(): boolean;
+  covered(): boolean;
   openSettings(): void;
 }
 
@@ -175,6 +177,7 @@ export function formvfxDock(deps: DockDeps): DockAdapter<MoreKind> {
       askPlaceholder: 'Ask Claude Code to change this project',
       chatPlaceholder: 'Ask Claude to change this project (Enter to send)',
       grok: 'Grok Build',
+      tourClose: 'Skip',
       tourInstalledBody: 'Claude Code is installed. The robot button here opens it; the first time, it may ask you to sign in. Codex, Cursor, Antigravity, Grok Build, OpenCode and Ollama each get a button of their own here when they are on this computer, and More agents installs any that are missing.',
       tourReadyBody: 'Claude Code is installed and signed in. The robot button here opens it when you want it to take on a bigger job. Codex, Cursor, Antigravity, Grok Build, OpenCode and Ollama each get a button of their own here when they are on this computer, and More agents installs any that are missing.',
     },
@@ -184,6 +187,7 @@ export function formvfxDock(deps: DockDeps): DockAdapter<MoreKind> {
       sizes: { minHeight: DOCK_MIN_HEIGHT, maxHeightShare: 0.7, defaultHeight: 280, minWidth: 320, maxWidthShare: 0.4, defaultWidth: 420 },
       canDockRight: () => window.innerWidth >= DOCK_RIGHT_MIN,
     },
+    firstRun: () => !deps.covered() && dockTourDue(),
     passKey: isDockKey,
     isDockChord: () => false,
     chordLabel: () => `${mod}+J`,

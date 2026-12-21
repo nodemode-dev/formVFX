@@ -44,12 +44,14 @@ import { contextMenu, type PopupEntry } from '../ui/popup';
 import { Preferences } from '../ui/prefs';
 import { thirdPartyNotices } from '../ui/notices';
 import { ScriptUIHost, type SuiTree } from '../ui/scriptui';
+import { listSelects } from '../ui/select-list';
 import { ExtensionHost, type ExtensionOpen } from '../ui/extensions';
 import { FormExtHost } from '../formext/host';
 import { ExtensionsPanel } from '../panels/extensions';
 import { ShortcutEditor } from '../ui/shortcut-editor';
 import { Dock as TermDock } from '../dock/dock';
 import { formvfxDock, isDockKey, type MoreKind } from '../dock-adapter';
+import { dockTourDue, loadDockTour } from '../dock-tour';
 import { LearnCoach } from '../ui/learn';
 import { TemplateGallery } from '../ui/templates';
 import { applyTheme, DEFAULT_ACCENT, DEFAULT_INTENSITY, DEFAULT_THEME, saveChoice } from '../ui/themes';
@@ -137,7 +139,7 @@ class App {
           <button class="cv-icon-btn" type="button" data-t="redo" title="Redo">${icon('redo', 16)}</button>
           <button class="cv-icon-btn" type="button" data-t="palette" title="Search commands (Cmd+K)">${icon('search', 16)}</button>
           <button class="fx-agent-cta" type="button" data-t="agent" title="Open the agent terminal">${icon('agent', 14)}<span>Agent</span></button>
-          <button class="cv-icon-btn" type="button" data-t="settings" title="Settings">${icon('settings', 16)}</button>
+          <button class="cv-icon-btn" type="button" data-t="settings" data-prefs-open title="Preferences" aria-label="Preferences" aria-haspopup="dialog" aria-expanded="false">${icon('settings', 16)}</button>
         </div>
       </header>
       <div class="cv-options fx-toolbar" data-automation-id="toolbar"></div>
@@ -190,7 +192,7 @@ class App {
         ],
       },
     };
-    const menubar = new MenuBar(ctx, extras);
+    const menubar = new MenuBar(ctx, extras, (e) => this.keys.owns(e));
     q(shell, '.fx-menubar-host').appendChild(menubar.el);
     if (wantsNativeMenus()) {
       this.native = new NativeMenus(ctx, extras, 'FormVFX', () => this.about(), () => void this.prefs.open());
@@ -207,8 +209,15 @@ class App {
       fail: (message) => toast(message, 'error'),
       claude: (prompt, resume) => void this.tdock.claude(prompt, resume),
       isOpen: () => this.tdock.isOpen(),
+      covered: () => !!this.home?.isShown || document.querySelector('.cv-scrim:not([hidden])') !== null,
       openSettings: () => this.agentSetup(),
     }));
+    void loadDockTour();
+    this.prefs.showDockTour = () => {
+      if (!this.tdock.isOpen() || this.home?.isShown) return false;
+      if (dockTourDue()) void this.tdock.guide();
+      return true;
+    };
     this.tdock.onChange = () => this.dock.resized();
     this.tdock.onResize = () => this.dock.resized();
     this.tdock.root.addEventListener('focusin', () => {
@@ -244,6 +253,7 @@ class App {
       isTyping: () => this.viewer.isTyping,
       focused: () => this.dock.focused,
     };
+    if (!onAndroid()) listSelects();
     this.buildHome();
     this.bindEngine();
     document.addEventListener('paste', (e) => void this.paste(e));
@@ -521,6 +531,7 @@ class App {
         if (cmd === 'demo') return ctx.run('file.openDemoProject');
         if (cmd.startsWith('demo:')) return this.openDemo(cmd.slice(5) as DemoId);
         if (cmd === 'clearRecent') return ctx.run('file.clearRecent');
+        if (cmd === 'local') return toast('Your projects, footage and renders stay on this computer.');
         if (cmd === 'settings') return this.prefs.open();
         if (cmd === 'help') return ctx.run('help.docs', { page: 'manual' });
         if (cmd === 'agent') {

@@ -84,6 +84,11 @@ export class Keys {
     return null;
   }
 
+  owns(e: KeyboardEvent): boolean {
+    const combo = comboOf(e);
+    return combo in TOOL_KEYS || this.table.has(combo);
+  }
+
   private down(e: KeyboardEvent): void {
     const t = e.target as HTMLElement;
     if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t?.isContentEditable) return;

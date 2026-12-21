@@ -1,4 +1,5 @@
 import type { Ctx } from '../app/ctx';
+import { dockTourAgain } from '../dock-tour';
 import { setPrefValue } from '../engine/pref-values';
 import { confirmAction, Dialog } from './dialogs';
 import { entryKnown, setEntry } from './desktop-entry';
@@ -7,7 +8,7 @@ import { homePref, setHomePref } from './home';
 import { ProvidersGroup } from './providers';
 import { titlebarState, type WindowControls } from './titlebar';
 import { icon } from './icons';
-import { OFFERED, readChoice, setAccent, setIntensity, setTheme, STORAGE_KEY } from './themes';
+import { FAMILY_THEMES, OWN_LOOKS, readChoice, setAccent, setIntensity, setTheme, STORAGE_KEY, THEMES } from './themes';
 import { isLang, language, languages, setLanguage } from './i18n';
 import { readScale, setScale, UI_SCALE_EVENT, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS } from './ui-scale';
 import { colorToHex, hexToRgb } from './widgets';
@@ -53,6 +54,7 @@ interface PageGroup {
 }
 
 const RAIL_KEY = 'formvfx.prefsRailCollapsed';
+const SPOT_KEY = 'formvfx.dialogSpots';
 const KEY_PREFIX = 'formvfx.';
 const LANG_KEY = 'formvfx_lang';
 
@@ -96,6 +98,8 @@ export class Preferences {
   private loadSeq = 0;
   private readonly providers = new ProvidersGroup();
   windowControls: WindowControls | null = null;
+  showDockTour: (() => boolean) | null = null;
+  private offset = { x: 0, y: 0 };
 
   constructor(private readonly ctx: Ctx) {}
 
@@ -104,6 +108,8 @@ export class Preferences {
     const d = this.dialog as Dialog;
     const target = SECTION_OF[page] ?? 'General';
     d.open(this.tabs.get(this.current || target) ?? null);
+    this.expanded(true);
+    if (this.shell) this.placeFrame(this.shell.frame);
     this.markSection(this.current || 'General');
     this.queueWire();
     this.syncInterface?.();
@@ -180,9 +186,84 @@ export class Preferences {
     const port = el('<span class="fx-prefs-port" aria-hidden="true"></span>');
     frame.append(rail, wire, port);
     this.shell = { frame, rail, port, shade: q<SVGPathElement>(wire, '.fx-prefs-wire-shade'), line: q<SVGPathElement>(wire, '.fx-prefs-wire-line') };
+    this.nav.addEventListener('keydown', (e) => this.railKey(e));
+    d.scrim.addEventListener('keydown', (e) => this.shellKey(e, d));
+    d.onClose = () => this.expanded(false);
+    this.bindMove(frame, q<HTMLElement>(d.scrim, '.cv-dialog-head'));
     this.pages.addEventListener('scroll', () => this.queueSpy(), { passive: true });
     new ResizeObserver(() => this.queueWire()).observe(frame);
     window.addEventListener('resize', () => this.queueWire());
+  }
+
+  private expanded(on: boolean): void {
+    for (const b of document.querySelectorAll('[data-prefs-open]')) b.setAttribute('aria-expanded', String(on));
+  }
+
+  private railKey(e: KeyboardEvent): void {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    const tabs = Array.from(this.tabs.values()).filter((t) => !t.hidden);
+    const at = tabs.findIndex((t) => t.dataset.section === this.current);
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (at + (e.key === 'ArrowDown' ? 1 : tabs.length - 1)) % tabs.length;
+    this.showSection(tabs[next]?.dataset.section ?? '', 'smooth');
+    tabs[next]?.focus();
+  }
+
+  private shellKey(e: KeyboardEvent, d: Dialog): void {
+    if ((e.metaKey || e.ctrlKey) && e.key === ',') {
+      e.preventDefault();
+      d.close();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const items = Array.from(d.scrim.querySelectorAll<HTMLElement>('button, input, select, a[href], [tabindex="0"]')).filter((n) => n.offsetParent !== null && n.tabIndex >= 0);
+    const edge = e.shiftKey ? items[0] : items[items.length - 1];
+    if (document.activeElement !== edge) return;
+    e.preventDefault();
+    (e.shiftKey ? items[items.length - 1] : items[0])?.focus();
+  }
+
+  private bindMove(frame: HTMLElement, head: HTMLElement): void {
+    try {
+      const kept = JSON.parse(localStorage.getItem(SPOT_KEY) ?? '{}') as { x?: unknown; y?: unknown };
+      if (typeof kept.x === 'number' && typeof kept.y === 'number') this.offset = { x: kept.x, y: kept.y };
+    } catch { this.offset = { x: 0, y: 0 }; }
+    head.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || (e.target as Element).closest('button, input, label')) return;
+      const at = { ...this.offset };
+      const sx = e.clientX;
+      const sy = e.clientY;
+      head.setPointerCapture(e.pointerId);
+      const move = (ev: PointerEvent): void => this.moveFrame(frame, at.x + ev.clientX - sx, at.y + ev.clientY - sy);
+      const up = (): void => {
+        head.removeEventListener('pointermove', move);
+        head.removeEventListener('pointerup', up);
+        head.removeEventListener('pointercancel', up);
+        try { localStorage.setItem(SPOT_KEY, JSON.stringify(this.offset)); } catch { return; }
+      };
+      head.addEventListener('pointermove', move);
+      head.addEventListener('pointerup', up);
+      head.addEventListener('pointercancel', up);
+    });
+  }
+
+  private placeFrame(frame: HTMLElement): void {
+    const kept = this.offset;
+    this.offset = { x: 0, y: 0 };
+    frame.style.translate = '';
+    this.moveFrame(frame, kept.x, kept.y);
+  }
+
+  private moveFrame(frame: HTMLElement, x: number, y: number): void {
+    const was = this.offset;
+    const r = frame.getBoundingClientRect();
+    if (!r.width) return;
+    const left = r.left - was.x;
+    const top = r.top - was.y;
+    const nx = Math.min(Math.max(x, 48 - r.width - left), window.innerWidth - 48 - left);
+    const ny = Math.min(Math.max(y, -top), window.innerHeight - 44 - top);
+    this.offset = { x: nx, y: ny };
+    frame.style.translate = nx || ny ? `${nx}px ${ny}px` : '';
   }
 
   private showSection(name: string, scroll: ScrollBehavior | null = null): void {
@@ -198,6 +279,7 @@ export class Preferences {
     for (const [n, tab] of this.tabs) {
       setClass(tab, 'is-active', n === name);
       tab.setAttribute('aria-selected', String(n === name));
+      tab.setAttribute('tabindex', n === name ? '0' : '-1');
     }
     this.queueWire();
   }
@@ -253,7 +335,12 @@ export class Preferences {
     const F = s.frame.getBoundingClientRect();
     const tab = this.nav.querySelector<HTMLElement>('.fx-prefs-railtab.is-active');
     const head = s.frame.querySelector<HTMLElement>('.cv-dialog-head');
-    if (!F.width || !tab || !head) return;
+    if (tab?.hidden && this.wireD) {
+      this.wireD = '';
+      s.shade.removeAttribute('d');
+      s.line.removeAttribute('d');
+    }
+    if (!F.width || !tab || tab.hidden || !head) return;
     const N = this.nav.getBoundingClientRect();
     let T = tab.getBoundingClientRect();
     if (T.top < N.top || T.bottom > N.bottom) {
@@ -474,6 +561,14 @@ export class Preferences {
       syncs.push(() => setChecked(box, entryKnown()?.enabled ?? box.checked));
       rows.appendChild(row);
     }
+    const dock = this.groupEl('Agent dock');
+    const tour = el<HTMLButtonElement>('<button class="cv-btn fx-prefs-btn" type="button" data-automation-id="preferences.dockTour">Show agent dock tour again</button>');
+    const tourNote = el('<p class="fx-note fx-prefs-note">The short tour shows once, the first time the agent dock opens.</p>');
+    tour.addEventListener('click', () => void dockTourAgain().then(() => {
+      if (this.showDockTour?.()) this.dialog?.close();
+      else setText(tourNote, 'The tour starts the next time you open the agent dock.');
+    }));
+    q(dock, '.fx-prefs-rows').append(tour, tourNote);
     const reset = this.groupEl('Reset');
     const btn = el<HTMLButtonElement>('<button class="cv-btn cv-btn-danger fx-prefs-reset" type="button" data-automation-id="preferences.resetAll">Reset All Preferences...</button>');
     q(reset, '.fx-prefs-rows').append(btn, el('<p class="fx-note fx-prefs-note">Clears the theme, language, panel layout, Home choices and every other setting this window keeps. Settings held by the engine and your projects are not touched.</p>'));
@@ -484,7 +579,7 @@ export class Preferences {
       } catch { return; }
       location.reload();
     }));
-    body.append(home, reset);
+    body.append(home, dock, reset);
     this.homeSync = () => syncs.forEach((s) => s());
   }
 
@@ -504,8 +599,10 @@ export class Preferences {
     q(lang, '.fx-prefs-rows').appendChild(langRow);
     const theme = this.groupEl('Theme');
     const grid = el('<div class="fx-prefs-themes"></div>');
+    const looks = el('<div class="fx-prefs-themes"></div>');
     const chips = new Map<string, HTMLElement>();
-    for (const [id, th] of OFFERED) {
+    for (const id of [...FAMILY_THEMES, ...OWN_LOOKS]) {
+      const th = THEMES[id];
       const b = el<HTMLButtonElement>(`<button class="fx-theme-chip" type="button"><span class="fx-theme-sw"></span><span>${escapeHtml(th.label)}</span></button>`);
       (b.querySelector('.fx-theme-sw') as HTMLElement).style.background = th.vars['--bg-secondary'];
       setClass(b, 'is-active', id === choice.theme);
@@ -515,7 +612,7 @@ export class Preferences {
         for (const [cid, x] of chips) setClass(x, 'is-active', cid === id);
       });
       chips.set(id, b);
-      grid.appendChild(b);
+      (OWN_LOOKS.includes(id) ? looks : grid).appendChild(b);
     }
     const accent = el<HTMLLabelElement>('<label class="fx-prefs-row"><span class="fx-prefs-label">Accent</span><span class="fx-prefs-ctl"><input type="color" class="fx-color"></span></label>');
     const ai = q<HTMLInputElement>(accent, 'input');
@@ -525,7 +622,7 @@ export class Preferences {
     const ii = q<HTMLInputElement>(inten, 'input');
     ii.value = String(choice.intensity ?? 1);
     ii.addEventListener('input', () => setIntensity(Number(ii.value)));
-    q(theme, '.fx-prefs-rows').append(grid, accent, inten);
+    q(theme, '.fx-prefs-rows').append(grid, el('<div class="fx-prefs-section">More looks</div>'), looks, accent, inten);
     const size = this.groupEl('Interface size');
     const presets = el('<div class="fx-prefs-scales" role="group"></div>');
     const sized = new Map<number, HTMLElement>();

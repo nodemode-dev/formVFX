@@ -743,3 +743,14 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - Kind: fix. Logged: after v0.82.1 · 2026-12-17. Refers to `package.json` (devDependencies vite) and `package-lock.json`.
 - GHSA-p4f5-76q4-ffq7 (critical): Vite 8.3.0 to 8.3.6 lets a dev server exposed to the network run code sent to it, and `npm audit` failed CI on 8.3.5. Vite moves to 8.3.8, still an exact pin (`npm install --save-exact vite@8.3.8`); 8.3.8 is the newest 8.3 release, so the window stays on the minor it was built and checked with. The dev server was never exposed (`server.host` is false) and Vite does not ship in the app. The lockfile is npm's output; it also moves rolldown 1.2.15 to 1.2.19 and @rolldown/pluginutils 1.0.1 to 1.1.2.
 - Verified: `npm ci`, `npm audit --audit-level=low` (0 vulnerabilities), `npm run build`, `setup/notices.py --check`.
+
+## Menus, Home, Settings, themes and the dock tour as the family has them (0.83.0)
+
+- Kind: feature and fix. Logged: v0.83.0 · 2026-12-21. Refers to `src/ui/popup.ts`, `src/ui/menubar.ts`, `src/ui/menubar-keys.ts` (new), `src/ui/select-list.ts` (new), `src/ui/keys.ts` (`owns`), `src/ui/home.ts`, `src/ui/home-panel.ts` (new), `src/ui/prefs.ts`, `src/ui/themes.ts`, `src/dock-tour.ts` (new), `src/dock-adapter.ts`, `index.html`, `styles/shell.css`, `styles/panels.css`.
+- **Menus.** One key handler for every menu: arrows, Home, End, letters, Enter, Tab, Esc, and Right and Left for a submenu. The tick column is always kept, so labels line up. A lone Alt goes to the menu bar and Alt with a letter opens a menu, except where a FormVFX shortcut has the key: F10 stays 3D Front view and Alt+W stays the roto tool.
+- **Value lists.** The web view on Linux and Windows draws a select's list in the system's colours, so the window draws it from the select's own options and answers through `input` and `change`; no panel changed. Android keeps its own picker.
+- **Home.** The side panel has the family's order and can be resized (180 to 420 px), hidden by its arrow or by dragging it under 120 px, and reset by a double-click.
+- **Settings.** The window moves by its title and keeps its place, the arrows move through the rail, and Ctrl or Cmd and comma closes it. The wire is not drawn when its section is scrolled away.
+- **Themes.** The family's 26 come first. Aurora, Cocoa, Dusk, Fjord and Graphite are new here, and eight others (Ember, Violet Haze, Slate, Mono Ink, Deep Ocean, Rose Noir, Terminal Green, High Contrast) were in the code but marked `retired`. The looks outside the 26 follow under More looks, so a saved choice still has its chip.
+- **Dock tour.** The shared dock is hash-locked and only remembers its tour in its own layout, so the adapter asks `dock-tour.ts` first, which watches the tour's element and saves Seen the moment it is finished, skipped, or the dock closes while it runs.
+- New interface strings are English in every language until the translation tables get them.
