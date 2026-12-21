@@ -40,7 +40,7 @@ On Debian or Ubuntu the shell needs `libwebkit2gtk-4.1-dev build-essential libxd
 
 ## The frozen engine
 
-`./formvfx freeze` builds `src-tauri/binaries/formvfx-engine-[target triple]` with PyInstaller: the engine service, the compositing engine, the built interface, the agent templates and the skills, in one file. It runs `--selfcheck` after building. Freeze a release build of the engine; the development build carries about a gigabyte of debug information.
+`./formvfx freeze` builds `src-tauri/binaries/formvfx-engine-[target triple]` with PyInstaller: the engine service, the compositing engine, the built interface, the agent templates and the skills, in one file. On Windows (`setup\freeze_backend.bat`) it is a program with a folder, `formvfx-engine-files`, beside it, so nothing is unpacked at each start. It runs `--selfcheck` after building. Freeze a release build of the engine; the development build carries about a gigabyte of debug information.
 
 ## The contract
 

@@ -8,9 +8,13 @@ const CLI: [&str; 10] = ["exec", "batch", "commands", "describe", "state", "fram
 pub fn command_line() -> Option<i32> {
     let mut args = std::env::args_os().skip(1);
     let first = args.next()?;
-    let rest: Vec<OsString> = args.collect();
+    let mut rest: Vec<OsString> = args.collect();
     match first.to_str()? {
-        "mcp" => Some(hand_over(vec![OsString::from("--mcp")], rest)),
+        "run" if rest.first().is_some_and(|word| word == "mcp") => {
+            rest.remove(0);
+            Some(hand_over(vec![OsString::from("--mcp")], rest))
+        }
+        "mcp" | "--mcp" => Some(hand_over(vec![OsString::from("--mcp")], rest)),
         "--version" | "version" => {
             println!("formvfx {}", env!("CARGO_PKG_VERSION"));
             Some(0)
