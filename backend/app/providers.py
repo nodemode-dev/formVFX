@@ -6,10 +6,13 @@ import json
 import os
 import re
 import sys
+import threading
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
+
+from . import form_secrets, key_index
 
 KEYCHAIN_SERVICE = "FormVFX model providers"
 ANTHROPIC_VERSION = "2023-06-01"
@@ -137,10 +140,7 @@ _derived: dict[bytes, tuple[bytes, bytes]] = {}
 
 
 def _install_keys() -> tuple[bytes, bytes]:
-    salt_path = _secrets_dir() / SALT_FILE
-    if not salt_path.is_file():
-        _private_write(salt_path, os.urandom(32))
-    salt = salt_path.read_bytes()
+    salt = (_secrets_dir() / SALT_FILE).read_bytes()
     if salt not in _derived:
         material = hashlib.pbkdf2_hmac("sha256", salt, b"FormVFX model provider keys", 200_000, 64)
         _derived[salt] = (material[:32], material[32:])
@@ -156,7 +156,7 @@ ANDROID_TAG = b"fvxa"
 
 
 def _android_vault():
-    if sys.platform != "android" and not hasattr(sys, "getandroidapilevel"):
+    if not _on_android():
         return None
     try:
         from java import jclass
@@ -166,14 +166,15 @@ def _android_vault():
         return None
 
 
+def _on_android() -> bool:
+    return sys.platform == "android" or hasattr(sys, "getandroidapilevel")
+
+
 def _seal(plain: bytes) -> bytes:
     vault = _android_vault()
-    if vault is not None:
-        return ANDROID_TAG + bytes(vault.seal(plain))
-    enc, mac = _install_keys()
-    nonce = os.urandom(16)
-    body = bytes(a ^ b for a, b in zip(plain, _stream(enc, nonce, len(plain))))
-    return SEAL_TAG + nonce + hmac.new(mac, SEAL_TAG + nonce + body, hashlib.sha256).digest() + body
+    if vault is None:
+        raise ProviderError("this device's key store did not answer, so the key was not saved")
+    return ANDROID_TAG + bytes(vault.seal(plain))
 
 
 def _unseal(blob: bytes) -> bytes | None:
@@ -203,14 +204,44 @@ def _seal_keys(keys: dict[str, str]) -> None:
     _private_write(_secrets_dir() / SECRETS_FILE, _seal(json.dumps(keys).encode()))
 
 
-def _keyring():
-    try:
-        import keyring
-        from keyring.backends import fail
+_ready = {"done": False}
+_ready_lock = threading.RLock()
 
-        return None if isinstance(keyring.get_keyring(), fail.Keyring) else keyring
-    except Exception:
-        return None
+
+def _keys():
+    with _ready_lock:
+        if not _ready["done"]:
+            form_secrets.configure(KEYCHAIN_SERVICE, _secrets_dir(), key_dir=form_secrets.config_dir("formvfx"))
+            _ready["done"] = True
+            _move_old_file()
+        return key_index
+
+
+def _move_old_file() -> None:
+    old = _secrets_dir() / SECRETS_FILE
+    if not old.is_file():
+        return
+    kept = _sealed()
+    if not kept:
+        return
+    for pid, key in kept.items():
+        form_secrets.migrate_plain(key_ref(pid), key)
+    old.unlink(missing_ok=True)
+    (_secrets_dir() / SALT_FILE).unlink(missing_ok=True)
+
+
+def adopt_keys(data: dict) -> None:
+    done = _secrets_dir() / "keys-read.txt"
+    if _on_android() or done.is_file():
+        return
+    try:
+        index = _keys()
+        index.adopt()
+        for p in data["list"]:
+            index.get(key_ref(p["id"]))
+    except (form_secrets.SecretsError, OSError):
+        return
+    done.write_text("Keys saved before 0.83.0 are listed in keys.json.\n", encoding="utf-8")
 
 
 def key_set(pid: str, key: str) -> str:
@@ -219,48 +250,56 @@ def key_set(pid: str, key: str) -> str:
     key = key.strip()
     if not key or any(c.isspace() for c in key) or len(key) > 4096:
         raise ProviderError("that does not look like a key")
-    ring = _keyring()
-    if ring is None:
+    if _on_android():
         _seal_keys({**_sealed(), pid: key})
         return "file"
-    ring.set_password(KEYCHAIN_SERVICE, key_ref(pid), key)
-    return "keychain"
+    try:
+        _keys().put(key_ref(pid), key)
+    except form_secrets.SecretsError as exc:
+        raise ProviderError(f"the key was not saved: {exc}") from None
+    return _where()
 
 
 def key_clear(pid: str) -> None:
-    sealed = _sealed()
-    if pid in sealed:
-        sealed.pop(pid)
-        _seal_keys(sealed)
-    ring = _keyring()
-    if ring is not None:
-        try:
-            ring.delete_password(KEYCHAIN_SERVICE, key_ref(pid))
-        except Exception:
-            return
-
-
-def _kept(pid: str) -> tuple[str | None, str | None]:
-    ring = _keyring()
-    if ring is None:
-        key = _sealed().get(pid)
-        return key, "file" if key else None
+    if _on_android():
+        sealed = _sealed()
+        if sealed.pop(pid, None) is not None:
+            _seal_keys(sealed)
+        return
     try:
-        key = ring.get_password(KEYCHAIN_SERVICE, key_ref(pid))
-    except Exception:
-        key = None
-    return key, "keychain" if key else None
+        _keys().delete(key_ref(pid))
+    except form_secrets.SecretsError as exc:
+        raise ProviderError(f"the key was not removed: {exc}") from None
+
+
+def _where() -> str:
+    return "keychain" if not _on_android() and key_index.store() == "system" else "file"
 
 
 def _key(pid: str) -> str | None:
-    return _kept(pid)[0]
+    if _on_android():
+        return _sealed().get(pid)
+    try:
+        return _keys().get(key_ref(pid))
+    except form_secrets.SecretsError as exc:
+        raise ProviderError(f"the saved key for this provider cannot be read: {exc}") from None
+
+
+def _summary(pid: str) -> tuple[bool, str]:
+    if _on_android():
+        key = _sealed().get(pid) or ""
+        return bool(key), key[-4:] if len(key) >= 8 else ""
+    try:
+        return _keys().summary(key_ref(pid))
+    except form_secrets.SecretsError:
+        return key_index.summary(key_ref(pid))
 
 
 def key_views(data: dict) -> list[dict]:
     out = []
     for p in data["list"]:
-        key, kept = _kept(p["id"])
-        out.append({"id": p["id"], "present": bool(key), "last4": key[-4:] if key and len(key) >= 8 else None, "kept": kept})
+        present, last4 = _summary(p["id"])
+        out.append({"id": p["id"], "present": present, "last4": last4 or None, "kept": _where() if present else None})
     return out
 
 
