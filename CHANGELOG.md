@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.83.0
+
+Windows starts, agents and the window's shared parts.
+
+### Fixed
+
+- Windows: FormVFX starts without unpacking its engine first. Two ways a start could hang are closed: the engine no longer asks a Windows service (WMI) that may never answer, and nothing it loads or starts can wait on the pipe to its window, which stopped FormWav on one PC. Neither was reported for FormVFX.
+- Agents: Claude Code, Codex and the others get an answer from FormVFX's MCP server at once, also when FormVFX is not open. The engine starts when a tool is first used.
+- The agent dock's tour shows once, the first time you open the dock. Skip or finish it and it stays away, after a restart and after an update. Preferences, General, Show agent dock tour again brings it back.
+- The desktop app keeps the window's sizes and choices when it closes, so they are there at the next start and after an update.
+
+### Changed
+
+- Agents: `./formvfx run mcp` starts the MCP server, the same words as in every Form app. `mcp` still works, and `./formvfx run mcp --check` prints the version and how many tools it has.
+- Menus: on Windows and Linux the menus work from the keyboard. Alt goes to the menu bar, Alt with a letter opens a menu, the arrows move and open submenus, and a letter jumps to an item. FormVFX's own shortcuts come first, so F10 is still 3D Front view. Value lists look like the rest of the window instead of the system's.
+- Start screen: the side panel can be made wider or narrower, hidden with its arrow and brought back. Its links are in the same order as in the other Form apps.
+- Preferences: drag the window by its title; it stays where you put it. The arrow keys move through the sections.
+- Themes: all 26 Form themes are here, with Aurora, Cocoa, Dusk, Fjord and Graphite new. FormVFX's other looks are under More looks.
+- Providers: keys are kept in the system keychain, or in a locked file only you can read when there is none, the same way as in the other Form apps. A key you saved before moves by itself.
+
 ## 0.82.3
 
 A fix release that finishes the Discord report.
