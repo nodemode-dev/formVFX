@@ -34,6 +34,7 @@ def _view(data: dict, assistant: dict) -> dict:
 @router.get("/api/providers")
 async def read() -> dict:
     data, assistant = await _stored()
+    await asyncio.to_thread(providers.adopt_keys, data)
     return _view(data, assistant)
 
 

@@ -98,7 +98,14 @@
     "transports": [
       "stdio",
       "http"
-    ]
+    ],
+    "launch": {
+      "binary": "formvfx-engine",
+      "args": [
+        "run",
+        "mcp"
+      ]
+    }
   },
   "skills": [
     {

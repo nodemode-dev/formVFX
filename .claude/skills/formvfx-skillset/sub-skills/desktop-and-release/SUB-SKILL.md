@@ -19,7 +19,7 @@ description: The formvfx desktop app and releases. Use for the Tauri 2 shell in 
 
 ## The sidecar
 
-`./formvfx freeze` (`setup/freeze_backend`, `.bat` twin) runs PyInstaller `--onefile` on `backend/formvfx_engine.py` with the built interface (`frontend_dist`), the agent templates (`agent_templates`), the skills (`skills`) and `--collect-all fvx_core`, copies it to `src-tauri/binaries/` with the host triple and runs `--selfcheck` (engine, command and effect counts, interface, skills). Freeze only a release build of the engine.
+`./formvfx freeze` (`setup/freeze_backend`, `.bat` twin) runs PyInstaller `--onefile` on `backend/formvfx_engine.py` with the built interface (`frontend_dist`), the agent templates (`agent_templates`), the skills (`skills`) and `--collect-all fvx_core`, copies it to `src-tauri/binaries/` with the host triple and runs `--selfcheck` (engine, command and effect counts, interface, skills). The `.bat` uses `--onedir` with `formvfx-engine-files` beside the program (a resource in `src-tauri/tauri.windows.conf.json`), so Windows unpacks nothing at each start. Freeze only a release build of the engine.
 
 ## Commands
 

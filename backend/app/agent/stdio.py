@@ -6,17 +6,42 @@ import sys
 import urllib.error
 import urllib.request
 
+from ..core import discovery
 from . import client
 
 _name = {"value": os.environ.get("FORMVFX_AGENT_NAME", "")}
+_inside = {"session": None}
 
 
 def _url() -> str | None:
     explicit = os.environ.get("FORMVFX_MCP_URL", "").strip()
     if explicit:
         return explicit
+    base = discovery.running_engine()
+    return f"{base}/mcp" if base else None
+
+
+def _started_url() -> str | None:
     base = client.engine_url()
     return f"{base}/mcp" if base else None
+
+
+def _route():
+    from ..routers import mcp
+
+    return mcp.router
+
+
+def _answer_inside(line: str, version: str) -> str | None:
+    try:
+        if _inside["session"] is None:
+            import engine_mcp
+
+            _inside["session"] = engine_mcp.Session("FormVFX", _route, str, dict)
+        _inside["session"].version = version
+        return _inside["session"].ask_inside(line).strip()
+    except ImportError:
+        return None
 
 
 def forward(line: str) -> str | None:
@@ -29,6 +54,11 @@ def forward(line: str) -> str | None:
         _name["value"] = "mcp:" + str((params.get("clientInfo") or {}).get("name") or "agent")
     version = (params.get("_meta") or {}).get("io.modelcontextprotocol/protocolVersion") or params.get("protocolVersion") or "2025-11-25"
     url = _url()
+    if not url and msg.get("id") is not None:
+        answer = _answer_inside(line, version) if msg.get("method") != "tools/call" else None
+        if answer:
+            return answer
+        url = _started_url()
     if not url:
         if msg.get("id") is None:
             return None

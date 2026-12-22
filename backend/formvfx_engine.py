@@ -5,6 +5,8 @@ import socket
 import sys
 from pathlib import Path
 
+import engine_start
+
 if sys.stdin is None:
     sys.stdin = open(os.devnull, encoding="utf-8")
 if sys.stdout is None:
@@ -94,6 +96,7 @@ def serve(headless: bool) -> int:
         code, data = prepare()
         if data is None:
             return code
+    starting = engine_start.watch_start("formvfx")
     watch_shell(data)
 
     import uvicorn
@@ -120,6 +123,7 @@ def serve(headless: bool) -> int:
     print(f"Uvicorn running on http://127.0.0.1:{port}", flush=True)
     discovery.publish(f"http://127.0.0.1:{port}", __version__)
     server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+    starting.set()
     if data is None:
         server.run(sockets=[sock])
         return 0
@@ -138,6 +142,7 @@ def serve(headless: bool) -> int:
 
 
 def main() -> int:
+    engine_start.prepare(["--mcp"])
     args = sys.argv[1:]
     if args and args[0] == "--cli":
         from app.agent.cli import main as cli_main

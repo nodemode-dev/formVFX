@@ -246,6 +246,15 @@ def _files(folder: Path) -> dict:
     return {str(p.relative_to(folder)): p.read_bytes() for p in sorted(folder.rglob("*")) if p.is_file()}
 
 
+def launch() -> dict:
+    bundled = json.loads((ROOT / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))["bundle"]["externalBin"]
+    engine = next((Path(b).name for b in bundled if Path(b).name.endswith("-engine")), None)
+    entry = (BACKEND / "formvfx_engine.py").read_text(encoding="utf-8")
+    if not engine or "engine_start.prepare(" not in entry:
+        sys.exit("agents: the bundled engine no longer answers `run mcp`")
+    return {"launch": {"binary": engine, "args": ["run", "mcp"]}}
+
+
 def manifest_text() -> str:
     sys.path.insert(0, str(BACKEND))
     from app.agent import tools
@@ -256,7 +265,7 @@ def manifest_text() -> str:
     skills = [{"name": s.name, "sub_skills": sorted(d.name for d in (s / "sub-skills").iterdir() if (d / "SUB-SKILL.md").is_file()) if (s / "sub-skills").is_dir() else []}
               for s in sorted(SKILLS.iterdir()) if (s / "SKILL.md").is_file()]
     doc = {"format": "form-agent-manifest", "version": 1, "app": APP,
-           "mcp": {"tools": names, "read_only": [n for n in names if n in tools.READ_ONLY], "approval_gated": [n for n in names if n not in tools.READ_ONLY], "transports": transports},
+           "mcp": {"tools": names, "read_only": [n for n in names if n in tools.READ_ONLY], "approval_gated": [n for n in names if n not in tools.READ_ONLY], "transports": transports, **launch()},
            "skills": skills, "dock": DOCK, "extensions": {"host_api": formext_host.API}}
     return json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
 

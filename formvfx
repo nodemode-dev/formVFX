@@ -34,7 +34,8 @@ usage: ./formvfx [command] [options]
   plugins check [PLUGIN] [--no-sweep]  render each OpenFX plug-in in its own process and report what works
 
   claude [ARGS]         start Claude Code here, connected to formvfx over MCP (starts the engine when needed)
-  mcp                   formvfx over MCP's stdio transport (starts the engine when needed)
+  run mcp [--check]     formvfx over MCP's stdio transport (starts the engine when a tool needs it); --check prints
+                        the version and the number of tools, then stops; mcp alone does the same
   agents install|sync|status  set Claude Code, Codex, Cursor, Antigravity, Grok Build and OpenCode up (install), refresh the skills (sync)
   counts [--check]      code sizes for the README
   presets [--check]     rebuild presets/text-animators.json from setup/text_presets.py
@@ -44,6 +45,7 @@ EOF
 }
 cmd="${1:-boot}"
 [ $# -gt 0 ] && shift
+if [ "$cmd ${1:-}" = "run mcp" ]; then cmd=mcp; shift; fi
 case "$cmd" in
   boot|dev) exec setup/boot_all "$@" ;;
   install) exec setup/install_all "$@" ;;
@@ -67,7 +69,10 @@ case "$cmd" in
   claude)
     command -v claude >/dev/null 2>&1 || { printf '[formvfx] Claude Code is not installed: https://claude.com/claude-code\n'; exit 1; }
     exec claude --mcp-config "{\"mcpServers\":{\"formvfx\":{\"type\":\"stdio\",\"command\":\"$PWD/formvfx\",\"args\":[\"mcp\"]}}}" --allowedTools mcp__formvfx "$@" ;;
-  mcp) exec python3 setup/mcp_stdio.py "$@" ;;
+  mcp)
+    py=python3
+    [ -x backend/venv/bin/python ] && py=backend/venv/bin/python
+    exec "$py" backend/formvfx_engine.py run mcp "$@" ;;
   agents) exec python3 setup/agents.py "$@" ;;
   counts) exec python3 setup/line_counts.py "$@" ;;
   presets) exec python3 setup/text_presets.py "$@" ;;

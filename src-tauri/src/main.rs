@@ -10,6 +10,7 @@ mod system_wayland;
 mod titlebar;
 mod traffic_lights;
 mod ui_scale;
+mod window_store;
 #[cfg(windows)]
 mod win_job;
 
@@ -160,7 +161,7 @@ fn main() {
                 traffic_lights::place(window);
             }
         })
-        .invoke_handler(tauri::generate_handler![traffic_lights::set_window_title, reveal::app_ready, desktop_entry_status, desktop_entry_set, ui_scale::ui_scale_get, ui_scale::ui_scale_set, titlebar::titlebar_get, titlebar::titlebar_set])
+        .invoke_handler(tauri::generate_handler![traffic_lights::set_window_title, reveal::app_ready, desktop_entry_status, desktop_entry_set, ui_scale::ui_scale_get, ui_scale::ui_scale_set, titlebar::titlebar_get, titlebar::titlebar_set, window_store::window_store_set])
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -283,6 +284,7 @@ fn main() {
                             .decorations(titlebar::decorated(&handle))
                             .disable_drag_drop_handler();
                         let origin = format!("http://127.0.0.1:{found}");
+                        let builder = builder.initialization_script(window_store::script(&handle, &origin));
                         let builder = match &key {
                             Some(value) => builder.initialization_script(format!(
                                 "if (window.location.origin === {origin:?}) {{ window.__FORMVFX_WINDOW_KEY = {value:?}; }}"

@@ -1,6 +1,6 @@
 # Agents and MCP
 
-formvfx exposes all of its commands to agents. Changes they make appear in the window live and are ordinary undo steps. The MCP server has 43 tools over two transports: streamable HTTP at `/mcp` on the engine (127.0.0.1:8250 when run from source) and stdio through `./formvfx mcp`, which starts the engine when needed.
+formvfx exposes all of its commands to agents. Changes they make appear in the window live and are ordinary undo steps. The MCP server has 43 tools over two transports: streamable HTTP at `/mcp` on the engine (127.0.0.1:8250 when run from source) and stdio through `./formvfx run mcp`, which lists the tools with no window open and starts the engine when a tool needs it. `./formvfx run mcp --check` prints the app, its version and the number of tools as one JSON line and stops. `./formvfx mcp` does the same as `run mcp`.
 
 ## Layout
 
