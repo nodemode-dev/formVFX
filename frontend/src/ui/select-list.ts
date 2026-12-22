@@ -118,7 +118,7 @@ export function listSelects(): void {
   document.addEventListener('keydown', (e) => {
     if (!owner) {
       const select = ours(e.target);
-      if (!select || e.ctrlKey || e.metaKey || !['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
+      if (!select || e.ctrlKey || e.metaKey || ![' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
       e.preventDefault();
       e.stopPropagation();
       open(select);
@@ -139,6 +139,12 @@ export function listSelects(): void {
     else if (e.key === 'Enter' || e.key === ' ') items()[picked]?.click();
     else if (e.key.length === 1) letter(e.key);
   }, true);
+  document.addEventListener('keydown', (e) => {
+    const select = ours(e.target);
+    if (owner || e.defaultPrevented || !select || e.key !== 'Enter' || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    open(select);
+  });
   window.addEventListener('resize', close);
   window.addEventListener('blur', close);
   document.addEventListener('scroll', (e) => { if (!pop?.contains(e.target as Node)) close(); }, true);
