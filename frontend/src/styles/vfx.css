@@ -677,6 +677,13 @@
 .fx-prefs-btn { align-self: flex-start; flex: none; margin: 4px 0; }
 .fx-prefs-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; margin-bottom: 8px; }
 .fx-prefs-scales { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; flex: none; }
+@media (max-width: 900px) {
+  .cv-dialog.fx-prefs-dlg { width: min(840px, calc(100vw - 132px)); margin-left: 104px; }
+  .fx-prefs-rail { width: 76px; }
+  .fx-prefs-nav { align-items: center; }
+  .fx-prefs-tablabel, .fx-prefs-fold { display: none; }
+  .fx-prefs-railtab { justify-content: center; width: 44px; height: 44px; padding: 0; }
+}
 .fx-scale-chip { justify-content: center; font-variant-numeric: tabular-nums; }
 .fx-theme-chip { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid var(--line-1); border-radius: 8px; background: var(--surface-1); color: var(--text-secondary); font: inherit; font-size: var(--fs-12); text-align: left; cursor: pointer; }
 .fx-theme-chip:hover { color: var(--text-primary); }
