@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod browser_menu;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
 mod engine_start;
@@ -292,6 +293,7 @@ fn main() {
                             None => builder,
                         };
                         let builder = builder.initialization_script(format!("window.__FORMVFX_TITLEBAR = {:?};", if titlebar::decorated(&handle) { "desktop" } else { "own" }));
+                        let builder = builder.initialization_script_for_all_frames(browser_menu::FRAMES);
                         #[cfg(target_os = "macos")]
                         let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
                         let builder = builder.on_page_load(|window, payload| {

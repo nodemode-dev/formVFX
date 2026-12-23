@@ -7,6 +7,7 @@ A small fix release.
 ### Fixed
 
 - Window: right-clicking no longer opens the browser's menu (Back, Refresh, Save as, Print). Text fields and the terminal keep Cut, Copy and Paste, and FormVFX's own right-click menus work as before.
+- Extensions: right-clicking inside an extension's panel in the desktop app no longer opens the browser's menu either. Its text fields keep Cut, Copy and Paste, and a right-click menu of its own still opens.
 
 ## 0.83.0
 
