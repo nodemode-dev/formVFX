@@ -774,3 +774,4 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - **Long names.** The list is at most 420 px wide and cuts a longer name with an ellipsis; before, one long layer name made it as wide as the window.
 - **Flowchart.** Dragging the matte port no longer sends Alpha, so rewiring to another layer keeps the type.
 - The tooltip says any other layer instead of the layer above, in all 23 `tables/everyday/<lang>.json`.
+- **Mode, Matte and Parent follow Undo.** `updateLayer` skipped a select that had the focus, and a select keeps the focus after a choice, so after Undo the cell went on showing the undone value until the person clicked elsewhere. The guard was there for a system list that is open; the window draws its own list from a copy of the options, so the cell can always take the engine's value.

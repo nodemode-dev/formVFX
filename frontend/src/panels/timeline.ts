@@ -562,7 +562,11 @@ export class TimelinePanel implements Panel {
       <span class="fx-col fx-col-parent"><button class="fx-whip" type="button" title="Pick whip: drag onto another layer to make it this layer's parent" aria-label="Pick whip: parent to a layer">${icon('pickwhip', 12)}</button><select class="fx-select fx-mini" data-f="parent" title="${TIP_PARENT}" aria-label="Parent layer"></select></span>`;
     const blend = q<HTMLSelectElement>(node, '[data-f="blend"]');
     for (const b of BLENDS) blend.appendChild(Object.assign(document.createElement('option'), { value: b, textContent: b }));
-    blend.addEventListener('change', () => void this.ctx.run('layer.setBlendMode', { layers: [id], mode: blend.value }));
+    blend.addEventListener('change', () => {
+      const mode = blend.value;
+      blend.value = this.ctx.store.layer(id)?.blendMode ?? mode;
+      void this.ctx.run('layer.setBlendMode', { layers: [id], mode });
+    });
     const matte = q<HTMLSelectElement>(node, '[data-f="matte"]');
     matte.addEventListener('change', () => {
       const v = matte.value;
@@ -572,7 +576,11 @@ export class TimelinePanel implements Panel {
       void this.ctx.run('layer.trackMatte', { layers: [id], ...(v.startsWith('L') ? { op: 'layer', matte: Number(v.slice(1)) } : { op: v || 'none' }) });
     });
     const parent = q<HTMLSelectElement>(node, '[data-f="parent"]');
-    parent.addEventListener('change', () => void this.ctx.run('layer.setParent', { layers: [id], parent: parent.value ? Number(parent.value) : null }));
+    parent.addEventListener('change', () => {
+      const to = parent.value ? Number(parent.value) : null;
+      parent.value = String(this.ctx.store.layer(id)?.parent ?? '');
+      void this.ctx.run('layer.setParent', { layers: [id], parent: to });
+    });
     const whip = q(node, '.fx-whip');
     whip.dataset.automationId = `timeline.layer.${id}.whip`;
     whip.addEventListener('pointerdown', (e) => startWhip(e, whip, (under) => this.whipRow(under, (r) => r.kind === 'layer' && r.layer.id !== id), (row) => {
@@ -715,7 +723,7 @@ export class TimelinePanel implements Panel {
       if (k === 'quality') setHtml(b, icon(sw.quality === 'Draft' ? 'sDraft' : sw.quality === 'Wireframe' ? 'sWire' : 'sBest', 12), sw.quality);
     }
     const blend = q<HTMLSelectElement>(node, '[data-f="blend"]');
-    if (document.activeElement !== blend && blend.value !== l.blendMode) blend.value = l.blendMode;
+    if (blend.value !== l.blendMode) blend.value = l.blendMode;
     const matte = q<HTMLSelectElement>(node, '[data-f="matte"]');
     const sig = st.layers.map((x) => `${x.id}:${x.index}:${x.draws}:${x.name}`).join('|');
     if (matte.dataset.sig !== sig) {
@@ -745,7 +753,7 @@ export class TimelinePanel implements Panel {
       for (const x of st.layers) if (x.id !== l.id) parent.appendChild(Object.assign(document.createElement('option'), { value: String(x.id), textContent: `${x.index}. ${x.name}` }));
     }
     const pv = l.parent ? String(l.parent) : '';
-    if (document.activeElement !== parent && parent.value !== pv) parent.value = pv;
+    if (parent.value !== pv) parent.value = pv;
   }
 
   private createGroup(node: HTMLElement, r: Extract<RowItem, { kind: 'group' }>): void {
