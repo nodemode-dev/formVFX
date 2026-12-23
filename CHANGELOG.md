@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.83.1
+
+A small fix release.
+
+### Fixed
+
+- Window: right-clicking no longer opens the browser's menu (Back, Refresh, Save as, Print). Text fields and the terminal keep Cut, Copy and Paste, and FormVFX's own right-click menus work as before.
+
 ## 0.83.0
 
 Windows starts, agents and the window's shared parts.
