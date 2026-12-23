@@ -432,7 +432,7 @@ export class FlowchartPanel implements Panel {
       return;
     }
     if (w.kind === 'parent') await this.ctx.run('layer.setParent', { layers: [w.from.layer], parent: target.layer });
-    else await this.ctx.run('layer.setTrackMatte', { layer: w.from.layer, matte: target.layer, kind: 'alpha' });
+    else await this.ctx.run('layer.setTrackMatte', { layer: w.from.layer, matte: target.layer });
   }
 
   private startMove(e: PointerEvent, n: HTMLElement, node: FlowNode): void {

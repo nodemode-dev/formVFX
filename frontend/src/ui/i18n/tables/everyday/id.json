@@ -170,7 +170,7 @@
   "Timecode: the current time. Click to jump to a time you type (Alt+Shift+J)": "Timecode: waktu saat ini. Klik untuk melompat ke waktu yang Anda ketik (Alt+Shift+J)",
   "Timeline zoom": "Zoom linimasa",
   "Toggle Switches and Modes columns": "Alihkan kolom Sakelar dan Mode",
-  "Track Matte: use the layer above as a cut-out shape or brightness mask for this layer": "Track Matte: gunakan layer di atasnya sebagai bentuk potongan atau mask kecerahan untuk layer ini",
+  "Track Matte: use any other layer as a cut-out shape or brightness mask for this layer": "Track Matte: gunakan layer lain mana pun sebagai bentuk potongan atau mask kecerahan untuk layer ini",
   "Track matte": "Track matte",
   "Transparency grid: show a checkerboard behind see-through areas": "Kisi transparansi: tampilkan pola papan catur di belakang area tembus pandang",
   "Turn this effect back on": "Aktifkan kembali efek ini",

@@ -170,7 +170,7 @@
   "Timecode: the current time. Click to jump to a time you type (Alt+Shift+J)": "타임코드: 현재 시간입니다. 클릭해서 입력한 시간으로 이동합니다 (Alt+Shift+J)",
   "Timeline zoom": "타임라인 확대/축소",
   "Toggle Switches and Modes columns": "스위치 및 모드 열 전환",
-  "Track Matte: use the layer above as a cut-out shape or brightness mask for this layer": "트랙 매트: 위의 레이어를 이 레이어의 잘라내기 모양이나 밝기 마스크로 사용합니다",
+  "Track Matte: use any other layer as a cut-out shape or brightness mask for this layer": "트랙 매트: 다른 아무 레이어나 골라 이 레이어의 잘라내기 모양이나 밝기 마스크로 사용합니다",
   "Track matte": "트랙 매트",
   "Transparency grid: show a checkerboard behind see-through areas": "투명도 눈금: 비쳐 보이는 영역 뒤에 체크무늬를 표시합니다",
   "Turn this effect back on": "이 효과를 다시 켭니다",

@@ -170,7 +170,7 @@
   "Timecode: the current time. Click to jump to a time you type (Alt+Shift+J)": "Aikakoodi: nykyinen aika. Napsauta siirtyäksesi kirjoittamaasi aikaan (Alt+Shift+J)",
   "Timeline zoom": "Aikajanan zoomaus",
   "Toggle Switches and Modes columns": "Vaihda Kytkimet- ja Tilat-sarakkeiden välillä",
-  "Track Matte: use the layer above as a cut-out shape or brightness mask for this layer": "Raitamaski: käytä yllä olevaa tasoa tämän tason leikattuna muotona tai kirkkausmaskina",
+  "Track Matte: use any other layer as a cut-out shape or brightness mask for this layer": "Raitamaski: käytä mitä tahansa muuta tasoa tämän tason leikattuna muotona tai kirkkausmaskina",
   "Track matte": "Raitamaski",
   "Transparency grid: show a checkerboard behind see-through areas": "Läpinäkyvyysruudukko: näytä shakkilautakuvio läpinäkyvien alueiden takana",
   "Turn this effect back on": "Kytke tämä tehoste takaisin päälle",

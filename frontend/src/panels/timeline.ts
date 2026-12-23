@@ -3,6 +3,7 @@ import { framesLabel, parseTimecode, snap, timecode } from '../engine/time';
 import type { GroupNode, KeyTuple, LayerRow, PropNode, TreeNode, UiState } from '../engine/types';
 import type { Panel } from '../ui/dock';
 import { el, q, setClass, setHtml, setText } from '../ui/dom';
+import { t } from '../ui/i18n';
 import { icon } from '../ui/icons';
 import { contextMenu, type PopupEntry } from '../ui/popup';
 import { openLayerMenu, selectForMenu } from '../ui/layer-menu';
@@ -39,7 +40,7 @@ const SWITCH_TIP: Record<string, string> = {
 };
 const TIP_NUM = 'Layer number and label colour. Layers higher in the list sit in front. Click the coloured square to pick a label colour';
 const TIP_MODE = 'Mode: how this layer\'s colours blend with the layers below it, such as Multiply or Screen';
-const TIP_MATTE = 'Track Matte: use the layer above as a cut-out shape or brightness mask for this layer';
+const TIP_MATTE = 'Track Matte: use any other layer as a cut-out shape or brightness mask for this layer';
 const TIP_PARENT = 'Parent and Link: make this layer follow another layer\'s position, scale and rotation. Choose the layer to follow from the list';
 
 type RowItem =
@@ -563,13 +564,12 @@ export class TimelinePanel implements Panel {
     for (const b of BLENDS) blend.appendChild(Object.assign(document.createElement('option'), { value: b, textContent: b }));
     blend.addEventListener('change', () => void this.ctx.run('layer.setBlendMode', { layers: [id], mode: blend.value }));
     const matte = q<HTMLSelectElement>(node, '[data-f="matte"]');
-    for (const [v, l] of MATTES) matte.appendChild(Object.assign(document.createElement('option'), { value: v, textContent: l }));
     matte.addEventListener('change', () => {
-      const st = this.ctx.store.state;
-      const row = st?.layers.find((x) => x.id === id);
-      const above = row ? st?.layers.find((x) => x.index === row.index - 1) : undefined;
-      if (!matte.value) void this.ctx.run('layer.setTrackMatte', { layer: id, matte: null });
-      else if (above) void this.ctx.run('layer.setTrackMatte', { layer: id, matte: row?.trackMatte?.layer ?? above.id, kind: matte.value });
+      const v = matte.value;
+      const now = this.ctx.store.layer(id)?.trackMatte;
+      matte.value = now ? `L${now.layer}` : '';
+      if (now && v === kindId(now.kind)) return;
+      void this.ctx.run('layer.trackMatte', { layers: [id], ...(v.startsWith('L') ? { op: 'layer', matte: Number(v.slice(1)) } : { op: v || 'none' }) });
     });
     const parent = q<HTMLSelectElement>(node, '[data-f="parent"]');
     parent.addEventListener('change', () => void this.ctx.run('layer.setParent', { layers: [id], parent: parent.value ? Number(parent.value) : null }));
@@ -717,10 +717,28 @@ export class TimelinePanel implements Panel {
     const blend = q<HTMLSelectElement>(node, '[data-f="blend"]');
     if (document.activeElement !== blend && blend.value !== l.blendMode) blend.value = l.blendMode;
     const matte = q<HTMLSelectElement>(node, '[data-f="matte"]');
-    const mv = l.trackMatte ? kindId(l.trackMatte.kind) : '';
-    if (document.activeElement !== matte && matte.value !== mv) matte.value = mv;
+    const sig = st.layers.map((x) => `${x.id}:${x.index}:${x.draws}:${x.name}`).join('|');
+    if (matte.dataset.sig !== sig) {
+      matte.dataset.sig = sig;
+      const others = st.layers.filter((x) => x.id !== l.id).map((x) => Object.assign(document.createElement('option'), { value: `L${x.id}`, textContent: `${x.index}. ${x.name}`, disabled: !x.draws }));
+      const [none, ...kinds] = MATTES.map(([value, textContent]) => Object.assign(document.createElement('option'), { value, textContent }));
+      matte.replaceChildren(none, ...(others.length ? [document.createElement('hr'), ...others] : []), document.createElement('hr'), ...kinds);
+    }
+    const kind = l.trackMatte ? kindId(l.trackMatte.kind) : '';
+    const usable = !!kind || st.layers.some((x) => x.index < l.index && x.draws);
+    for (const o of Array.from(matte.options)) {
+      if (!o.value || o.value.startsWith('L')) continue;
+      if (o.disabled === usable) o.disabled = !usable;
+      o.toggleAttribute('data-on', o.value === kind);
+    }
+    const mv = l.trackMatte ? `L${l.trackMatte.layer}` : '';
+    if (matte.value !== mv) matte.value = mv;
+    const tip = l.trackMatte ? `${t(l.trackMatte.kind)}: ${matte.selectedOptions[0]?.textContent ?? ''}` : TIP_MATTE;
+    if (matte.dataset.tip !== tip) {
+      matte.dataset.tip = tip;
+      matte.title = tip;
+    }
     const parent = q<HTMLSelectElement>(node, '[data-f="parent"]');
-    const sig = st.layers.map((x) => `${x.id}:${x.index}:${x.name}`).join('|');
     if (parent.dataset.sig !== sig) {
       parent.dataset.sig = sig;
       parent.replaceChildren(Object.assign(document.createElement('option'), { value: '', textContent: 'None' }));

@@ -170,7 +170,7 @@
   "Timecode: the current time. Click to jump to a time you type (Alt+Shift+J)": "Таймкод: текущее время. Щёлкните, чтобы перейти к введённому времени (Alt+Shift+J)",
   "Timeline zoom": "Масштаб шкалы времени",
   "Toggle Switches and Modes columns": "Переключить столбцы «Переключатели» и «Режимы»",
-  "Track Matte: use the layer above as a cut-out shape or brightness mask for this layer": "Трек-матовый слой: используйте слой выше как вырезанную форму или маску яркости для этого слоя",
+  "Track Matte: use any other layer as a cut-out shape or brightness mask for this layer": "Трек-матовый слой: используйте любой другой слой как вырезанную форму или маску яркости для этого слоя",
   "Track matte": "Трек-матовый слой",
   "Transparency grid: show a checkerboard behind see-through areas": "Сетка прозрачности: показывайте шахматный узор за прозрачными областями",
   "Turn this effect back on": "Снова включить этот эффект",

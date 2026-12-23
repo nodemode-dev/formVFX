@@ -170,7 +170,7 @@
   "Timecode: the current time. Click to jump to a time you type (Alt+Shift+J)": "Timecode: thời gian hiện tại. Nhấp để nhảy đến thời điểm bạn nhập (Alt+Shift+J)",
   "Timeline zoom": "Thu phóng Timeline",
   "Toggle Switches and Modes columns": "Bật/tắt các cột Công tắc và Chế độ",
-  "Track Matte: use the layer above as a cut-out shape or brightness mask for this layer": "Track Matte: dùng lớp phía trên làm hình cắt hoặc mặt nạ độ sáng cho lớp này",
+  "Track Matte: use any other layer as a cut-out shape or brightness mask for this layer": "Track Matte: dùng bất kỳ lớp nào khác làm hình cắt hoặc mặt nạ độ sáng cho lớp này",
   "Track matte": "Track Matte",
   "Transparency grid: show a checkerboard behind see-through areas": "Lưới trong suốt: hiện họa tiết bàn cờ phía sau các vùng trong suốt",
   "Turn this effect back on": "Bật lại hiệu ứng này",

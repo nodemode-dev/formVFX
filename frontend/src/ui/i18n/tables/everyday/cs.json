@@ -170,7 +170,7 @@
   "Timecode: the current time. Click to jump to a time you type (Alt+Shift+J)": "Časový kód: aktuální čas. Kliknutím přejdete na čas, který zadáte (Alt+Shift+J)",
   "Timeline zoom": "Zoom časové osy",
   "Toggle Switches and Modes columns": "Přepnout sloupce Přepínače a Režimy",
-  "Track Matte: use the layer above as a cut-out shape or brightness mask for this layer": "Matte stopy: použije vrstvu nad touto vrstvou jako vystřižený tvar nebo masku jasu",
+  "Track Matte: use any other layer as a cut-out shape or brightness mask for this layer": "Matte stopy: použije kteroukoli jinou vrstvu jako vystřižený tvar nebo masku jasu pro tuto vrstvu",
   "Track matte": "Matte stopy",
   "Transparency grid: show a checkerboard behind see-through areas": "Mřížka průhlednosti: zobrazí šachovnici za průhlednými oblastmi",
   "Turn this effect back on": "Znovu zapnout tento efekt",

@@ -170,7 +170,7 @@
   "Timecode: the current time. Click to jump to a time you type (Alt+Shift+J)": "Időkód: az aktuális idő. Kattints, és egy beírt időpontra ugorhatsz (Alt+Shift+J)",
   "Timeline zoom": "Idővonal nagyítása",
   "Toggle Switches and Modes columns": "Kapcsolók és Módok oszlopok váltása",
-  "Track Matte: use the layer above as a cut-out shape or brightness mask for this layer": "Sávmatte: a fölötte lévő réteg használata kivágott alakzatként vagy fényerő-maszkként ennél a rétegnél",
+  "Track Matte: use any other layer as a cut-out shape or brightness mask for this layer": "Sávmatte: bármelyik másik réteg használata kivágott alakzatként vagy fényerő-maszkként ennél a rétegnél",
   "Track matte": "Sávmatte",
   "Transparency grid: show a checkerboard behind see-through areas": "Átlátszóságrács: sakktábla megjelenítése az átlátszó területek mögött",
   "Turn this effect back on": "Az effektus visszakapcsolása",

@@ -170,7 +170,7 @@
   "Timecode: the current time. Click to jump to a time you type (Alt+Shift+J)": "Zaman kodu: geçerli zaman. Yazdığınız bir zamana atlamak için tıklayın (Alt+Shift+J)",
   "Timeline zoom": "Zaman çizelgesi yakınlaştırma",
   "Toggle Switches and Modes columns": "Anahtarlar ve Modlar sütunlarını aç veya kapat",
-  "Track Matte: use the layer above as a cut-out shape or brightness mask for this layer": "Parça Matı: üstteki katmanı bu katman için kesme şekli veya parlaklık maskesi olarak kullanın",
+  "Track Matte: use any other layer as a cut-out shape or brightness mask for this layer": "Parça Matı: başka herhangi bir katmanı bu katman için kesme şekli veya parlaklık maskesi olarak kullanın",
   "Track matte": "Parça matı",
   "Transparency grid: show a checkerboard behind see-through areas": "Saydamlık ızgarası: saydam alanların arkasında dama deseni gösterir",
   "Turn this effect back on": "Bu efekti yeniden aç",
