@@ -276,19 +276,16 @@ impl<'a> Renderer<'a> {
     }
 
     fn renders(&self, l: &Layer, depth: u32) -> bool {
-        if matches!(l.kind, LayerKind::Camera | LayerKind::Light | LayerKind::Null) || l.environment {
-            return false;
-        }
-        if l.switches.guide && !(depth == 0 && self.opts.guides) {
-            return false;
-        }
-        if l.kind == LayerKind::Footage {
-            let has_video = l.source.and_then(|s| self.project.item(s)).is_some_and(|i| matches!(&i.kind, ItemKind::Footage(f) if f.has_video));
-            if !has_video {
-                return false;
-            }
-        }
-        true
+        self.project.draws(l) && (!l.switches.guide || (depth == 0 && self.opts.guides))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn matte_tile(&self, ev: &Eval, comp: &Comp, matte: u64, s: f64, cam: Option<&Camera>, depth: u32, scene: Option<&super::light::Scene>) -> Option<Tile> {
+        let ml = comp.layer(matte).filter(|l| l.is_active_at(ev.t))?;
+        let mb = self.opts.motion_blur && comp.motion_blur && ml.switches.motion_blur && !self.opts.draft;
+        let mut tile = if mb { self.motion_blurred(ev, comp, ml, s, depth, scene) } else { self.layer_tile(ev, ml, s, cam, depth, scene) }?;
+        tile.img.scale_all(ev.opacity(ml) as f32);
+        Some(tile)
     }
 
     fn order<'c>(&self, ev: &Eval, comp: &'c Comp, cam: Option<&Camera>) -> Vec<&'c Layer> {
@@ -391,11 +388,7 @@ impl<'a> Renderer<'a> {
                 let tile = if mb { self.motion_blurred(&ev, comp, l, s, 0, scene.as_ref()) } else { self.layer_tile(&ev, l, s, cam.as_ref(), 0, scene.as_ref()) };
                 let Some(mut tile) = tile else { continue };
                 if let Some(m) = l.track_matte {
-                    let mt = comp.layer(m.layer).and_then(|ml| {
-                        let mut tl = self.layer_tile(&ev, ml, s, cam.as_ref(), 0, scene.as_ref())?;
-                        tl.img.scale_all(ev.opacity(ml) as f32);
-                        Some(tl)
-                    });
+                    let mt = self.matte_tile(&ev, comp, m.layer, s, cam.as_ref(), 0, scene.as_ref());
                     apply_matte(&mut tile, mt.as_ref(), m.kind);
                 }
                 Parts::Tile(tile)
@@ -493,11 +486,7 @@ impl<'a> Renderer<'a> {
             let tile = if mb { self.motion_blurred(&ev, comp, l, s, depth, scene.as_ref()) } else { self.layer_tile(&ev, l, s, cam.as_ref(), depth, scene.as_ref()) };
             let Some(mut tile) = tile else { continue };
             if let Some(m) = l.track_matte {
-                let mt = comp.layer(m.layer).and_then(|ml| {
-                    let mut tl = self.layer_tile(&ev, ml, s, cam.as_ref(), depth, scene.as_ref())?;
-                    tl.img.scale_all(ev.opacity(ml) as f32);
-                    Some(tl)
-                });
+                let mt = self.matte_tile(&ev, comp, m.layer, s, cam.as_ref(), depth, scene.as_ref());
                 apply_matte(&mut tile, mt.as_ref(), m.kind);
             }
             if let Some((dec, _)) = &self.pipe.blend {
