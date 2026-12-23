@@ -170,7 +170,7 @@
   "Timecode: the current time. Click to jump to a time you type (Alt+Shift+J)": "Timecode: de huidige tijd. Klik om naar een ingetypte tijd te gaan (Alt+Shift+J)",
   "Timeline zoom": "Zoom van tijdlijn",
   "Toggle Switches and Modes columns": "Kolommen Schakelaars en Modi omschakelen",
-  "Track Matte: use the layer above as a cut-out shape or brightness mask for this layer": "Trackmatte: gebruik de laag erboven als uitgesneden vorm of helderheidsmasker voor deze laag",
+  "Track Matte: use any other layer as a cut-out shape or brightness mask for this layer": "Trackmatte: gebruik een willekeurige andere laag als uitgesneden vorm of helderheidsmasker voor deze laag",
   "Track matte": "Trackmatte",
   "Transparency grid: show a checkerboard behind see-through areas": "Transparantieraster: toon een dambordpatroon achter doorzichtige gebieden",
   "Turn this effect back on": "Zet dit effect weer aan",

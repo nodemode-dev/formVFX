@@ -170,7 +170,7 @@
   "Timecode: the current time. Click to jump to a time you type (Alt+Shift+J)": "時間碼：目前時間。按一下後可輸入時間並跳轉（Alt+Shift+J）",
   "Timeline zoom": "時間軸縮放",
   "Toggle Switches and Modes columns": "切換開關和模式欄",
-  "Track Matte: use the layer above as a cut-out shape or brightness mask for this layer": "軌道遮罩：將上方圖層用作此圖層的去背形狀或亮度遮罩",
+  "Track Matte: use any other layer as a cut-out shape or brightness mask for this layer": "軌道遮罩：將任何其他圖層用作此圖層的去背形狀或亮度遮罩",
   "Track matte": "軌道遮罩",
   "Transparency grid: show a checkerboard behind see-through areas": "透明網格：在透明區域後顯示棋盤格",
   "Turn this effect back on": "重新開啟此效果",

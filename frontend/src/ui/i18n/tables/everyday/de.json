@@ -170,7 +170,7 @@
   "Timecode: the current time. Click to jump to a time you type (Alt+Shift+J)": "Timecode: die aktuelle Zeit. Klicken, um zu einer eingegebenen Zeit zu springen (Alt+Shift+J)",
   "Timeline zoom": "Zeitleisten-Zoom",
   "Toggle Switches and Modes columns": "Spalten Schalter und Modi umschalten",
-  "Track Matte: use the layer above as a cut-out shape or brightness mask for this layer": "Spurmaske: die Ebene darüber als ausgeschnittene Form oder Helligkeitsmaske für diese Ebene verwenden",
+  "Track Matte: use any other layer as a cut-out shape or brightness mask for this layer": "Spurmaske: eine beliebige andere Ebene als ausgeschnittene Form oder Helligkeitsmaske für diese Ebene verwenden",
   "Track matte": "Spurmaske",
   "Transparency grid: show a checkerboard behind see-through areas": "Transparenzraster: ein Schachbrettmuster hinter durchsichtigen Bereichen anzeigen",
   "Turn this effect back on": "Diesen Effekt wieder einschalten",

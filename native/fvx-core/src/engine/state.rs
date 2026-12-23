@@ -90,7 +90,7 @@ fn layer_row(p: &Project, ev: &Eval, l: &Layer, index: usize, selected: bool) ->
         "in": l.in_point, "out": l.out_point, "start": l.start_time, "stretch": l.stretch,
         "switches": serde_json::to_value(&l.switches).unwrap_or_default(), "blendMode": l.blend.label(), "preserveTransparency": l.preserve_transparency,
         "trackMatte": l.track_matte.map(|m| json!({"layer": m.layer, "kind": m.kind.label()})), "parent": l.parent, "selected": selected,
-        "active": l.is_active_at(ev.t), "hasVideo": has_video && l.has_av(), "hasAudio": layer_has_audio(p, l), "is3d": l.is_3d(),
+        "active": l.is_active_at(ev.t), "draws": p.draws(l),"hasVideo": has_video && l.has_av(), "hasAudio": layer_has_audio(p, l), "is3d": l.is_3d(),
         "camera": l.is_camera(), "light": l.is_light(), "markers": l.markers.iter().map(marker_json).collect::<Vec<_>>(),
         "effects": effects, "masks": l.masks().map(|m| m.children.len()).unwrap_or(0), "animated": l.props.any_animated(),
         "opacity": ev.tr_f(l, "opacity", 100.0), "autoOrient": format!("{:?}", l.auto_orient),

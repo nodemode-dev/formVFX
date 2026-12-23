@@ -633,7 +633,7 @@ pub fn import_json(j: &Json, path: &str) -> Result<Project, String> {
             if let Some(tm) = lj.get("track_matte").filter(|t| !t.is_null()) {
                 let layer = tm.get("layer").and_then(Json::as_u64).and_then(|x| lmap.get(&x).copied());
                 let kind = MatteKind::parse(s(tm, "kind")).unwrap_or(MatteKind::Alpha);
-                l.track_matte = layer.map(|layer| Matte { layer, kind });
+                l.track_matte = layer.map(|layer| Matte { layer, kind, hid: false });
             }
             out.push(l);
         }

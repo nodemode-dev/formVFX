@@ -39,9 +39,10 @@ function row(select: HTMLSelectElement, option: HTMLOptionElement): HTMLElement 
   const item = el<HTMLButtonElement>(`<button class="cv-dd-item" type="button" role="option" tabindex="-1"><span></span>${icon('check', 14)}</button>`);
   setText(item.querySelector('span') as HTMLElement, option.textContent ?? '');
   item.disabled = option.disabled;
-  item.classList.toggle('is-chosen', option.selected);
-  item.setAttribute('aria-selected', String(option.selected));
-  item.addEventListener('pointerenter', () => mark(items().indexOf(item), false));
+  const on = option.selected || option.dataset.on !== undefined;
+  item.classList.toggle('is-chosen', on);
+  item.setAttribute('aria-selected', String(on));
+  if (!option.disabled) item.addEventListener('pointerenter', () => mark(items().indexOf(item), false));
   item.addEventListener('click', () => choose(select, option.value));
   return item;
 }
@@ -59,6 +60,7 @@ function open(select: HTMLSelectElement): void {
       setText(head, node.label);
       rows.push(head);
     }
+    if (node instanceof HTMLHRElement) rows.push(el('<div class="cv-menu-sep" role="separator"></div>'));
     const options = node instanceof HTMLOptGroupElement ? Array.from(node.children) : [node];
     for (const o of options) if (o instanceof HTMLOptionElement && !o.hidden) rows.push(row(select, o));
   }

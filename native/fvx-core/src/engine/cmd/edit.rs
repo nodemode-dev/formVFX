@@ -133,7 +133,7 @@ pub fn paste(e: &mut Engine, p: &Json) -> Res {
             for nl in copies.iter_mut() {
                 nl.parent = nl.parent.and_then(|x| map.get(&x).copied());
                 if let Some(m) = nl.track_matte {
-                    nl.track_matte = map.get(&m.layer).map(|x| crate::model::Matte { layer: *x, kind: m.kind });
+                    nl.track_matte = map.get(&m.layer).map(|x| crate::model::Matte { layer: *x, ..m });
                 }
             }
             let c = e.proj().comp_mut(cid).ok_or("no comp")?;

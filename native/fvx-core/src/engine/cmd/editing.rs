@@ -8,7 +8,7 @@ use crate::engine::{Clip, Engine, Res, pb, pf, ps, pu};
 use crate::eval::Eval;
 use crate::model::path::BezPath;
 use crate::model::prop::{Expr, Group, GroupKind, Node};
-use crate::model::{ItemKind, Layer, LayerKind, Matte, MatteKind, Value};
+use crate::model::{ItemKind, Layer, LayerKind, MatteKind, Value};
 
 fn go(e: &mut Engine, cid: u64, t: f64) -> Res {
     super::edit::time_set(e, &json!({"comp": cid, "time": t}))
@@ -249,38 +249,28 @@ pub fn slip_forward(e: &mut Engine, p: &Json) -> Res {
 
 pub fn track_matte(e: &mut Engine, p: &Json) -> Res {
     let (cid, ids) = e.layers_param(p)?;
-    let op = ps(p, "op").ok_or("pass `op` (none, alpha, alphaInverted, luma, lumaInverted, above, below)")?;
+    let op = ps(p, "op").ok_or("pass `op` (none, alpha, alphaInverted, luma, lumaInverted, above, below, layer)")?;
+    let many = ids.len() > 1;
     let mut out = vec![];
     for id in ids {
         let c = e.project.comp(cid).ok_or("no composition")?;
         let i = c.index_of(id).ok_or("no such layer")?;
-        let cur = c.layers[i].track_matte;
-        let above = i.checked_sub(1).map(|j| c.layers[j].id);
-        let below = c.layers.get(i + 1).map(|l| l.id);
-        let kind = cur.map(|m| m.kind).unwrap_or(MatteKind::Alpha);
-        let src = cur.map(|m| m.layer).or(above);
-        let m = match op {
+        let above = c.layers[..i].iter().rev().find(|l| e.project.draws(l)).map(|l| l.id);
+        let next = match op {
             "none" => None,
-            "alpha" => src.map(|l| Matte { layer: l, kind: MatteKind::Alpha }),
-            "alphaInverted" => src.map(|l| Matte { layer: l, kind: MatteKind::AlphaInverted }),
-            "luma" => src.map(|l| Matte { layer: l, kind: MatteKind::Luma }),
-            "lumaInverted" => src.map(|l| Matte { layer: l, kind: MatteKind::LumaInverted }),
-            "above" => above.map(|l| Matte { layer: l, kind }),
-            "below" => below.map(|l| Matte { layer: l, kind }),
-            other => return Err(format!("`{other}` is not a track matte operation")),
+            "layer" => Some((Some(e.layer_in(c, p.get("matte").ok_or("pass `matte`, the layer to use")?)?), None)),
+            "above" => Some((above, None)),
+            "below" => Some((c.layers[i + 1..].iter().find(|l| e.project.draws(l)).map(|l| l.id), None)),
+            other => {
+                let kind = MatteKind::parse(other).ok_or_else(|| format!("`{other}` is not a track matte operation"))?;
+                Some((c.layers[i].track_matte.map(|m| m.layer).or(above), Some(kind)))
+            }
         };
-        if op != "none" && m.is_none() {
-            return Err("there is no layer to use as the matte".into());
+        let next = next.map(|(l, kind)| l.map(|l| (l, kind)).ok_or("there is no layer to use as the matte")).transpose()?;
+        if many && op == "layer" && next.is_some_and(|(l, _)| l == id) {
+            continue;
         }
-        if m.is_some_and(|m| m.layer == id) {
-            return Err("a layer cannot be its own matte".into());
-        }
-        e.layer_mut(cid, id)?.track_matte = m;
-        if let Some(m) = m
-            && let Ok(ml) = e.layer_mut(cid, m.layer)
-        {
-            ml.switches.video = false;
-        }
+        let m = super::layer::put_matte(e, cid, id, next)?;
         out.push(json!({"layer": id, "matte": m.map(|m| m.layer), "kind": m.map(|m| m.kind.label())}));
     }
     e.set_label("Track Matte");

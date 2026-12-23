@@ -170,7 +170,7 @@
   "Timecode: the current time. Click to jump to a time you type (Alt+Shift+J)": "タイムコード: 現在の時間です。クリックして時間を入力すると、その位置へ移動します (Alt+Shift+J)",
   "Timeline zoom": "タイムラインのズーム",
   "Toggle Switches and Modes columns": "スイッチ/モードの列を切り替え",
-  "Track Matte: use the layer above as a cut-out shape or brightness mask for this layer": "トラックマット: 上のレイヤーを、このレイヤーの切り抜きの形または明るさのマスクとして使います",
+  "Track Matte: use any other layer as a cut-out shape or brightness mask for this layer": "トラックマット: ほかの任意のレイヤーを、このレイヤーの切り抜きの形または明るさのマスクとして使います",
   "Track matte": "トラックマット",
   "Transparency grid: show a checkerboard behind see-through areas": "透明グリッド: 透けている部分の背後に市松模様を表示します",
   "Turn this effect back on": "このエフェクトをオンに戻します",

@@ -170,7 +170,7 @@
   "Timecode: the current time. Click to jump to a time you type (Alt+Shift+J)": "ไทม์โค้ด: เวลาปัจจุบัน คลิกเพื่อข้ามไปยังเวลาที่คุณพิมพ์ (Alt+Shift+J)",
   "Timeline zoom": "ซูมไทม์ไลน์",
   "Toggle Switches and Modes columns": "สลับคอลัมน์สวิตช์และโหมด",
-  "Track Matte: use the layer above as a cut-out shape or brightness mask for this layer": "แทร็กแมท: ใช้เลเยอร์ด้านบนเป็นรูปทรงตัดหรือมาสก์ความสว่างให้เลเยอร์นี้",
+  "Track Matte: use any other layer as a cut-out shape or brightness mask for this layer": "แทร็กแมท: ใช้เลเยอร์อื่นใดก็ได้เป็นรูปทรงตัดหรือมาสก์ความสว่างให้เลเยอร์นี้",
   "Track matte": "แทร็กแมท",
   "Transparency grid: show a checkerboard behind see-through areas": "ตารางความโปร่งใส: แสดงลายหมากรุกด้านหลังบริเวณที่โปร่งใส",
   "Turn this effect back on": "เปิดเอฟเฟกต์นี้อีกครั้ง",

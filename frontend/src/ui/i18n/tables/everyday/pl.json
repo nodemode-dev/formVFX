@@ -170,7 +170,7 @@
   "Timecode: the current time. Click to jump to a time you type (Alt+Shift+J)": "Kod czasowy: bieżący czas. Kliknij, aby przejść do wpisanego czasu (Alt+Shift+J)",
   "Timeline zoom": "Powiększenie osi czasu",
   "Toggle Switches and Modes columns": "Przełącz kolumny Przełączniki i Tryby",
-  "Track Matte: use the layer above as a cut-out shape or brightness mask for this layer": "Maska śledzona: użyj warstwy powyżej jako wyciętego kształtu lub maski jasności dla tej warstwy",
+  "Track Matte: use any other layer as a cut-out shape or brightness mask for this layer": "Maska śledzona: użyj dowolnej innej warstwy jako wyciętego kształtu lub maski jasności dla tej warstwy",
   "Track matte": "Maska śledzona",
   "Transparency grid: show a checkerboard behind see-through areas": "Siatka przezroczystości: pokaż szachownicę za przezroczystymi obszarami",
   "Turn this effect back on": "Włącz ten efekt ponownie",

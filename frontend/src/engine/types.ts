@@ -96,6 +96,7 @@ export interface LayerRow {
   parent: number | null;
   selected: boolean;
   active: boolean;
+  draws: boolean;
   hasVideo: boolean;
   hasAudio: boolean;
   is3d: boolean;

@@ -712,7 +712,7 @@ pub static COMMANDS: &[Cmd] = &[
     c("layer.slip", "Slip Edit", "", "", "{layers?, delta? (s) | frames?} · moves the source under fixed in and out points", U, editing::slip),
     c("layer.slipBack", "Slip Back One Frame", "", "Alt+PageUp", "{layers?}", U, editing::slip_back),
     c("layer.slipForward", "Slip Forward One Frame", "", "Alt+PageDown", "{layers?}", U, editing::slip_forward),
-    c("layer.trackMatte", "Track Matte", "Layer/Track Matte", "", "{layers?, op: none|alpha|alphaInverted|luma|lumaInverted|above|below}", U, editing::track_matte),
+    c("layer.trackMatte", "Track Matte", "Layer/Track Matte", "", "{layers?, op: none|alpha|alphaInverted|luma|lumaInverted|above|below|layer, matte?: layer (op layer)}", U, editing::track_matte),
     c("layer.transform", "Transform", "Layer/Transform", "", "{layers?, op: reset|center|fit|fitWidth|fitHeight|flipH|flipV}", U, editing::transform),
     c("layer.centerAnchor", "Center Anchor Point in Layer Content", "Layer/Transform", "Cmd+Alt+Home", "{layers?} · keeps the layer in place", U, editing::center_anchor),
     c("mask.remove", "Remove Mask", "", "", "{layer?, mask?: uid|name|index (default selected or first)}", U, editing::mask_remove),

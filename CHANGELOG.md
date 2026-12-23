@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.83.2
+
+A small fix release for track mattes.
+
+### Fixed
+
+- Timeline: the Track Matte menu lists every other layer, above or below, by number and name, so you choose the matte layer there. Before, it held only the four matte types and always used the layer above.
+- Track mattes: choosing another matte layer keeps the type. Before, Luma or Inverted went back to Alpha.
+- Track mattes: a layer hidden because it was the matte shows again when you choose another one or No Track Matte. A layer you had hidden yourself stays hidden.
+- Track mattes: a matte ends with its layer. Before, it went on cutting after the matte layer's out point. Outside the matte layer's in and out points, an Alpha or Luma matte now leaves nothing of the layer and an inverted one leaves all of it, so a project with a matte shorter than its layer can look different.
+- Track mattes: a moving matte layer with Motion Blur on has blurred edges. Before, they stayed sharp.
+- Track mattes: a null, camera, light or sound layer can no longer be used as a matte, which made the layer disappear. Such layers are greyed in the menu.
+- Timeline: the Mode, Track Matte and Parent menus show the right value after Undo and Redo. Before, they kept showing the undone choice until you clicked somewhere else.
+- Menus: a very long layer name no longer makes a value list as wide as the window.
+
+### Changed
+
+- Layer, Track Matte and a layer's right-click menu list the layers too, with a tick on the matte and on its type. Layer Above and Layer Below skip layers with no picture.
+- Agents and scripts: `layer.trackMatte` takes `op: layer` with `matte` for several layers at once, and `layer.setTrackMatte` without `kind` keeps the current type.
+
 ## 0.83.1
 
 A small fix release.

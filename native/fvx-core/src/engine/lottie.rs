@@ -1399,7 +1399,7 @@ impl Im<'_> {
                 None => k.checked_sub(1).and_then(|j| created.get(j)).map(|x| x.1),
             };
             if let (Some(m), Some(l)) = (matte, c.layers.iter_mut().find(|l| l.id == id)) {
-                l.track_matte = Some(Matte { layer: m, kind });
+                l.track_matte = Some(Matte { layer: m, kind, hid: false });
             }
         }
         Ok(cid)

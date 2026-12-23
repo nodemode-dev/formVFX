@@ -763,3 +763,15 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - The terminal is kept because xterm moves its text box under the pointer, so the menu there is Cut, Copy, Paste.
 - Android is skipped: there a long press selects text and no browser menu exists.
 - An extension's window (`ui/extensions.ts`) and a Form extension's panel (`formext/host-bridge.ts`) are frames sandboxed without `allow-same-origin`, so the page cannot reach into them. The shell can: `initialization_script_for_all_frames` runs the same rule in every frame of the main window. The sandbox, the extension's policy and its files stay as they are, and a right-click menu of the extension's own still opens. In a browser, without the shell, these frames keep the browser's menu.
+
+## The Track Matte cell lists the layers (0.83.2)
+
+- Kind: fix. Logged: v0.83.2 · 2026-12-23. Report: other layers do not appear in the Track Matte menu. Refers to `src/panels/timeline.ts` (`createLayer`, `updateLayer`, `TIP_MATTE`), `src/ui/select-list.ts` (`row`, `open`), `src/panels/flowchart.ts` (the matte port), `src/engine/types.ts` (`draws`), `styles/vfx.css`.
+- **Cause.** The cell held only the four types. Choosing one sent the layer above as the matte, so no other layer could be picked there, and on the top layer nothing was sent while the cell showed the type as if it were set.
+- **One list, two choices.** The select has No Track Matte, a rule, the other layers (`L<id>`), a rule, then the types. The cell shows the matte layer, because that is what the row needs to say; its type is in the tooltip and ticked in the list. A select can only have one chosen option, so the type is marked with `data-on`, which `select-list.ts` ticks as well. An `<hr>` in a select is drawn as a rule. Both work for any select.
+- **Not usable, still listed.** A layer that draws nothing (`draws` from the engine) is listed greyed, so the numbers match the Timeline. The types are greyed while there is no matte and no layer above that draws; choosing a layer first always works.
+- **The engine's answer is shown.** On a change the handler puts the current value back and sends the command, and the next state sets the cell. A refused command never leaves a wrong label.
+- **Long names.** The list is at most 420 px wide and cuts a longer name with an ellipsis; before, one long layer name made it as wide as the window.
+- **Flowchart.** Dragging the matte port no longer sends Alpha, so rewiring to another layer keeps the type.
+- The tooltip says any other layer instead of the layer above, in all 23 `tables/everyday/<lang>.json`.
+- **Mode, Matte and Parent follow Undo.** `updateLayer` skipped a select that had the focus, and a select keeps the focus after a choice, so after Undo the cell went on showing the undone value until the person clicked elsewhere. The guard was there for a system list that is open; the window draws its own list from a copy of the options, so the cell can always take the engine's value.

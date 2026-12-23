@@ -170,7 +170,7 @@
   "Timecode: the current time. Click to jump to a time you type (Alt+Shift+J)": "Timecode: gjeldende tid. Klikk for å hoppe til et tidspunkt du skriver inn (Alt+Shift+J)",
   "Timeline zoom": "Zoom for tidslinje",
   "Toggle Switches and Modes columns": "Bytt mellom kolonnene Brytere og Moduser",
-  "Track Matte: use the layer above as a cut-out shape or brightness mask for this layer": "Sporstatte: bruk laget over som utklippsform eller lysstyrkemaske for dette laget",
+  "Track Matte: use any other layer as a cut-out shape or brightness mask for this layer": "Sporstatte: bruk et hvilket som helst annet lag som utklippsform eller lysstyrkemaske for dette laget",
   "Track matte": "Sporstatte",
   "Transparency grid: show a checkerboard behind see-through areas": "Gjennomsiktighetsrutenett: vis et sjakkbrettmønster bak gjennomsiktige områder",
   "Turn this effect back on": "Slå denne effekten på igjen",
