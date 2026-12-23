@@ -2094,13 +2094,7 @@ fn layer_set(it: &mut Interp, c: u64, l: u64, key: &str, v: V) -> Result<(), Flo
         }
         "trackMatteType" => {
             let kind = it.to_string(&v)?;
-            if kind == "none" {
-                exec(it, "layer.setTrackMatte", json!({"comp": c, "layer": l, "matte": null}))?;
-            } else {
-                let above = pj(it).comp(c).and_then(|x| x.index_of(l).and_then(|i| i.checked_sub(1)).and_then(|i| x.layers.get(i)).map(|x| x.id));
-                let Some(m) = above else { return Err(throw("Error", "there is no layer above to use as the matte")) };
-                exec(it, "layer.setTrackMatte", json!({"comp": c, "layer": l, "matte": m, "kind": kind}))?;
-            }
+            exec(it, "layer.trackMatte", json!({"comp": c, "layers": [l], "op": kind}))?;
         }
         "selected" => {
             let on = truthy(&v);

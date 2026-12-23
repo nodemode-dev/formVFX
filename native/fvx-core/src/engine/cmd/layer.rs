@@ -366,7 +366,7 @@ pub fn copy_to_comp(e: &mut Engine, p: &Json) -> Res {
     }
     for nl in copies.iter_mut() {
         nl.parent = nl.parent.and_then(|x| map.get(&x).copied());
-        nl.track_matte = nl.track_matte.and_then(|m| map.get(&m.layer).map(|x| crate::model::Matte { layer: *x, kind: m.kind }));
+        nl.track_matte = nl.track_matte.and_then(|m| map.get(&m.layer).map(|x| crate::model::Matte { layer: *x, ..m }));
     }
     let made: Vec<u64> = copies.iter().map(|l| l.id).collect();
     let c = e.proj().comp_mut(target).ok_or("no target comp")?;
@@ -536,15 +536,47 @@ pub fn set_matte(e: &mut Engine, p: &Json) -> Res {
         None | Some(Json::Null) => None,
         Some(v) => Some(e.layer_in(e.project.comp(cid).unwrap(), v)?),
     };
-    if matte == Some(lid) {
-        return Err("a layer cannot be its own track matte".into());
+    let kind = ps(p, "kind").map(|k| MatteKind::parse(k).ok_or_else(|| format!("unknown matte kind `{k}`"))).transpose()?;
+    let now = put_matte(e, cid, lid, matte.map(|m| (m, kind)))?;
+    Ok(json!({"layer": lid, "matte": matte, "kind": now.map(|m| m.kind.label())}))
+}
+
+pub fn put_matte(e: &mut Engine, cid: u64, lid: u64, next: Option<(u64, Option<MatteKind>)>) -> Result<Option<Matte>, String> {
+    let c = e.project.comp(cid).ok_or("no composition")?;
+    let old = c.layer(lid).ok_or("no such layer")?.track_matte;
+    let new = match next {
+        None => None,
+        Some((m, _)) if m == lid => return Err("a layer cannot be its own track matte".into()),
+        Some((m, kind)) => {
+            let ml = c.layer(m).ok_or("no such layer")?;
+            if !e.project.draws(ml) {
+                return Err(format!("\"{}\" has no picture to use as a track matte", ml.name));
+            }
+            let kept = old.filter(|o| o.layer == m);
+            Some(Matte { layer: m, kind: kind.or(old.map(|o| o.kind)).unwrap_or_default(), hid: kept.map_or(ml.switches.video, |o| o.hid) })
+        }
+    };
+    let c = e.proj().comp_mut(cid).ok_or("no composition")?;
+    if let Some(l) = c.layer_mut(lid) {
+        l.track_matte = new;
     }
-    let kind = ps(p, "kind").map(|k| MatteKind::parse(k).ok_or_else(|| format!("unknown matte kind `{k}`"))).transpose()?.unwrap_or(MatteKind::Alpha);
-    e.layer_mut(cid, lid)?.track_matte = matte.map(|m| Matte { layer: m, kind });
-    if let Some(m) = matte {
-        e.layer_mut(cid, m)?.switches.video = false;
+    let left = old.filter(|o| new.is_none_or(|n| n.layer != o.layer));
+    if let Some(o) = left.filter(|o| o.hid) {
+        match c.layers.iter_mut().filter_map(|l| l.track_matte.as_mut()).find(|m| m.layer == o.layer) {
+            Some(m) => m.hid = true,
+            None => {
+                if let Some(l) = c.layer_mut(o.layer) {
+                    l.switches.video = true;
+                }
+            }
+        }
     }
-    Ok(json!({"layer": lid, "matte": matte, "kind": kind.label()}))
+    if let Some(n) = new.filter(|n| old.is_none_or(|o| o.layer != n.layer))
+        && let Some(l) = c.layer_mut(n.layer)
+    {
+        l.switches.video = false;
+    }
+    Ok(new)
 }
 
 pub fn timing(e: &mut Engine, p: &Json) -> Res {

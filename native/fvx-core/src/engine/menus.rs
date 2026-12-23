@@ -59,7 +59,38 @@ fn recent_list(paths: &[String], run: &'static str, clear: &'static str) -> Vec<
     out
 }
 
-fn tree(recent_paths: &[String], projects: &[String], footage: &[String], axes: &[crate::render::layout::Axis]) -> Vec<M> {
+fn matte_menu(e: &Engine) -> Vec<M> {
+    let op = |l: &'static str, op: &str| M::P("layer.trackMatte", l, json!({"op": op}));
+    let sel = &e.state.selected_layers;
+    let mut out = vec![op("None", "none"), M::S];
+    if let Some(c) = e.state.active_comp.and_then(|c| e.project.comp(c)).filter(|_| !sel.is_empty()) {
+        out.extend(c.layers.iter().enumerate().filter(|(_, l)| sel[..] != [l.id]).map(|(i, l)| M::Owned("layer.trackMatte", format!("{}. {}", i + 1, l.name), json!({"op": "layer", "matte": l.id}))));
+        if out.len() > 2 {
+            out.push(M::S);
+        }
+    }
+    out.extend([op("Alpha", "alpha"), op("Alpha Inverted", "alphaInverted"), op("Luma", "luma"), op("Luma Inverted", "lumaInverted"), M::S, op("Layer Above", "above"), op("Layer Below", "below")]);
+    out
+}
+
+fn matte_state(e: &Engine, params: &Json) -> (bool, Json) {
+    let Some((c, l)) = e.state.active_comp.and_then(|c| e.project.comp(c)).zip(first_layer(e)) else { return (false, Json::Null) };
+    let i = c.index_of(l.id).unwrap_or(0);
+    let above = c.layers[..i].iter().any(|x| e.project.draws(x));
+    let kind = l.track_matte.map(|m| m.kind);
+    match ps(params, "op").unwrap_or("") {
+        "none" => (true, Json::Bool(kind.is_none())),
+        "above" => (above, Json::Null),
+        "below" => (c.layers[i + 1..].iter().any(|x| e.project.draws(x)), Json::Null),
+        "layer" => {
+            let m = params.get("matte").and_then(Json::as_u64);
+            (m.and_then(|m| c.layer(m)).is_some_and(|x| e.project.draws(x)), Json::Bool(m.is_some() && m == l.track_matte.map(|m| m.layer)))
+        }
+        k => (kind.is_some() || above, Json::Bool(kind.is_some() && kind == crate::model::MatteKind::parse(k))),
+    }
+}
+
+fn tree(recent_paths: &[String], projects: &[String], footage: &[String], axes: &[crate::render::layout::Axis], mattes: Vec<M>) -> Vec<M> {
     use M::*;
     let open_recent = recent_list(projects, "file.openRecent", "file.clearRecent");
     let import_recent = recent_list(footage, "file.importRecent", "file.clearRecentFootage");
@@ -274,7 +305,7 @@ fn tree(recent_paths: &[String], projects: &[String], footage: &[String], axes: 
                     "Mask and Shape Path",
                     vec![I("path.rotoBezier"), I("path.closed"), S, I("path.setFirstVertex"), I("path.convertToBezier"), S, I("path.groupShapes"), I("path.ungroupShapes"), S, I("path.freeTransform")],
                 ),
-                Sub("Track Matte", ["None", "Alpha", "Alpha Inverted", "Luma", "Luma Inverted", "Layer Above", "Layer Below"].iter().zip(["none", "alpha", "alphaInverted", "luma", "lumaInverted", "above", "below"]).map(|(l, op)| P("layer.trackMatte", l, json!({"op": op}))).collect()),
+                Sub("Track Matte", mattes),
                 Sub("Switches", vec![I("layer.hideOtherVideo"), I("layer.showAllVideo"), I("layer.unlockAll")]),
                 Sub("Markers", vec![I("layer.markersLock"), I("layer.deleteAllMarkers"), I("layer.updateMarkersFromSource")]),
                 Sub("Cloner", vec![I("cloner.create"), I("cloner.remove")]),
@@ -707,6 +738,7 @@ fn item(e: &Engine, id: &str, label: Option<&str>, params: Json) -> Json {
         "path.closed" => super::cmd::editing::closed_state(e).map(Json::Bool).unwrap_or(Json::Null),
         "layer.setSwitch" => first_layer(e).map(|l| Json::Bool(switch_on(l, params.get("switch").and_then(Json::as_str).unwrap_or("")))).unwrap_or(Json::Null),
         "layer.setBlendMode" => first_layer(e).map(|l| Json::Bool(params.get("mode").and_then(Json::as_str) == Some(l.blend.label()))).unwrap_or(Json::Null),
+        "layer.trackMatte" => matte_state(e, &params).1,
         "view.extendedViewer" => Json::Bool(e.state.viewer.extended),
         "view.shareViewOptions" => Json::Bool(e.state.viewer.share_view_options),
         "playback.scrubAudio" => Json::Bool(e.state.viewer.scrub_audio),
@@ -735,6 +767,7 @@ fn item(e: &Engine, id: &str, label: Option<&str>, params: Json) -> Json {
         "file.clearRecentFootage" => !e.session.recent_footage.is_empty(),
         "file.importVanishingPoint" => false,
         "layer.openSource" | "layer.revealInFinder" | "path.closed" | "layer.selectChildren" | "layer.rename" | "layer.setSwitch" | "layer.setBlendMode" => has_layers,
+        "layer.trackMatte" => matte_state(e, &params).0,
         "layer.invertSelection" => has_comp,
         "file.close" | "comp.setPosterTime" | "comp.revealInProject" | "file.exportTimeline" | "comp.openInEssentialGraphics" | "comp.vr.extractCubemap" => has_comp,
         "comp.vr.createEnvironment" | "camera.stereoRig" => e.state.active_comp.and_then(|c| e.project.comp(c)).is_some_and(|c| c.vr.is_none() && c.stereo.is_none()),
@@ -749,7 +782,7 @@ fn item(e: &Engine, id: &str, label: Option<&str>, params: Json) -> Json {
         _ if id.starts_with("layer.style.") || id.starts_with("layer.mask.") || matches!(id, "layer.timeStretch" | "layer.timeReverse" | "layer.enableTimeRemap" | "layer.freezeFrame" | "layer.freezeOnLastFrame" | "layer.sequence" | "layer.settings" | "layer.revealSource" | "layer.quality" | "path.freeTransform" | "prop.separateDimensions" | "anim.applyPreset" | "anim.applyRecentPreset") => has_layers,
         "comp.trimToWorkArea" | "comp.responsiveTime" | "keys.audioToKeyframes" | "view.takeSnapshot" | "view.newViewer" | "view.splitLockedViewer" | "view.importGuides" | "view.exportGuides" | "comp.saveFrameAsPsd" | "comp.saveFrameAsExr" | "render.aov" | "render.preRender" | "render.saveCurrentPreview" | "file.exportLottie" => has_comp,
         "render.addOutputModule" => !e.project.render_queue.is_empty(),
-        "edit.copyWithPropertyLinks" | "edit.copyWithRelativePropertyLinks" | "edit.liftWorkArea" | "edit.extractWorkArea" | "edit.selectLabelGroup" | "layer.hideOtherVideo" | "layer.markersLock" | "layer.deleteAllMarkers" | "layer.updateMarkersFromSource" | "layer.trackMatte" | "layer.transform" | "layer.centerAnchor" | "layer.sampling" | "layer.alignVideoToData" | "layer.autoTrace" | "layer.sceneEditDetection" | "layer.geometryOptions" | "path.rotoBezier" | "path.setFirstVertex" | "path.convertToBezier" | "path.groupShapes" | "path.ungroupShapes" | "paths.pointsFollowNulls" | "paths.nullsFollowPoints" | "paths.tracePath" => has_layers,
+        "edit.copyWithPropertyLinks" | "edit.copyWithRelativePropertyLinks" | "edit.liftWorkArea" | "edit.extractWorkArea" | "edit.selectLabelGroup" | "layer.hideOtherVideo" | "layer.markersLock" | "layer.deleteAllMarkers" | "layer.updateMarkersFromSource" | "layer.transform" | "layer.centerAnchor" | "layer.sampling" | "layer.alignVideoToData" | "layer.autoTrace" | "layer.sceneEditDetection" | "layer.geometryOptions" | "path.rotoBezier" | "path.setFirstVertex" | "path.convertToBezier" | "path.groupShapes" | "path.ungroupShapes" | "paths.pointsFollowNulls" | "paths.nullsFollowPoints" | "paths.tracePath" => has_layers,
         "effect.applyLast" => has_layers && e.session.last_effect.is_some(),
         "edit.pasteTextFormattingOnly" | "edit.pasteTextMatchFormatting" => has_layers && e.clipboard.is_some(),
         "edit.purgeUndo" => !e.history.undo.is_empty() || !e.history.redo.is_empty(),
@@ -789,7 +822,7 @@ impl Engine {
     pub fn menu_bar(&self, p: &Json) -> Json {
         let only = ps(p, "menu");
         let axes = if only.is_none_or(|m| m == "Animation") { super::cmd::textanim::selected_font_axes(self) } else { vec![] };
-        let t = tree(&self.recent_presets, &self.session.recent_projects, &self.session.recent_footage, &axes);
+        let t = tree(&self.recent_presets, &self.session.recent_projects, &self.session.recent_footage, &axes, matte_menu(self));
         if ps(p, "context") == Some("layer") {
             return Json::Array(render(self, &layer_context(t)));
         }

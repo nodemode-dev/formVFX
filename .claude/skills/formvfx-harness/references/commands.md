@@ -516,7 +516,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `layer.slipForward` Slip Forward One Frame · Alt+PageDown
   `{layers?}`
 - `layer.trackMatte` Track Matte · Layer > Track Matte
-  `{layers?, op: none|alpha|alphaInverted|luma|lumaInverted|above|below}`
+  `{layers?, op: none|alpha|alphaInverted|luma|lumaInverted|above|below|layer, matte?: layer (op layer)}`
 - `layer.transform` Transform · Layer > Transform
   `{layers?, op: reset|center|fit|fitWidth|fitHeight|flipH|flipV}`
 - `layer.centerAnchor` Center Anchor Point in Layer Content · Layer > Transform · Cmd+Alt+Home

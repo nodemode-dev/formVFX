@@ -719,6 +719,8 @@ impl MatteKind {
 pub struct Matte {
     pub layer: u64,
     pub kind: MatteKind,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hid: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -1236,6 +1238,14 @@ impl Project {
         let id = self.new_id();
         self.items.push(Item { id, name: name.into(), parent: None, label: 0, comment: String::new(), kind: ItemKind::Folder, proxy: None });
         id
+    }
+
+    pub fn draws(&self, l: &Layer) -> bool {
+        match l.kind {
+            LayerKind::Camera | LayerKind::Light | LayerKind::Null => false,
+            LayerKind::Footage => !l.environment && l.source.and_then(|s| self.item(s)).is_some_and(|i| matches!(&i.kind, ItemKind::Footage(f) if f.has_video)),
+            _ => !l.environment,
+        }
     }
 
     pub fn source_size(&self, layer: &Layer, comp: &Comp) -> (f64, f64) {
