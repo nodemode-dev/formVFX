@@ -4,7 +4,7 @@ Motion graphics and visual effects in the form family, beside formvis (images) a
 
 Every action in formvfx is a command with an id, so people and agents use the same tools: Claude Code, Codex, Cursor, Antigravity, Grok Build and OpenCode drive formvfx from its embedded terminal through MCP (43 tools), with skills that teach them the workflow, and the Chat panel and the Assistant panel answer without a terminal. The compositing engine is formvfx's own, written in Rust (`native/fvx-core`) and loaded by a Python FastAPI engine service; the interface is vanilla TypeScript and Vite.
 
-**Current version:** v0.83.1 · **Stack:** Rust with PyO3 and wgpu (compositing engine), Python 3.12 and FastAPI (engine service), vanilla TypeScript and Vite (interface), Rust and Tauri 2 (desktop shell), Kotlin and Chaquopy (Android shell) · **Platforms:** macOS, Windows, Linux, web (browser from source), Android 14 or later (arm64)
+**Current version:** v0.83.2 · **Stack:** Rust with PyO3 and wgpu (compositing engine), Python 3.12 and FastAPI (engine service), vanilla TypeScript and Vite (interface), Rust and Tauri 2 (desktop shell), Kotlin and Chaquopy (Android shell) · **Platforms:** macOS, Windows, Linux, web (browser from source), Android 14 or later (arm64)
 
 ## Status at a glance
 
