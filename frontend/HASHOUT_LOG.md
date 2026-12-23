@@ -754,3 +754,12 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - **Themes.** The family's 26 come first. Aurora, Cocoa, Dusk, Fjord and Graphite are new here, and eight others (Ember, Violet Haze, Slate, Mono Ink, Deep Ocean, Rose Noir, Terminal Green, High Contrast) were in the code but marked `retired`. The looks outside the 26 follow under More looks, so a saved choice still has its chip.
 - **Dock tour.** The shared dock is hash-locked and only remembers its tour in its own layout, so the adapter asks `dock-tour.ts` first, which watches the tour's element and saves Seen the moment it is finished, skipped, or the dock closes while it runs.
 - The 23 new sentences and theme names are in every `ui/i18n/tables/everyday/<lang>.json`; es-MX and fr-CA take them from es and fr.
+
+## Right-click never opens the browser's menu (0.83.1)
+
+- Kind: fix. Logged: v0.83.1 · 2026-12-23. Refers to `src/ui/browser-menu.ts` (new, the family's file), `src/main.ts`, `public/splash.html`, `src-tauri/src/browser_menu.rs` (new, the family's file), `src-tauri/src/main.rs`.
+- The window is a web page, so a right-click where no panel had its own menu opened the browser's (Back, Refresh, Save as, Print). `hideBrowserMenu` puts one listener on `document` in the bubble phase: the panels' own menus run first and are not affected. `main.ts` starts the Extended Viewer too, so it is covered; the splash has no module and carries its own line.
+- The menu stays only where text is typed. `closest("input")` alone would also keep it on sliders, checkboxes and colour swatches, so the module lists the input types that take no text.
+- The terminal is kept because xterm moves its text box under the pointer, so the menu there is Cut, Copy, Paste.
+- Android is skipped: there a long press selects text and no browser menu exists.
+- An extension's window (`ui/extensions.ts`) and a Form extension's panel (`formext/host-bridge.ts`) are frames sandboxed without `allow-same-origin`, so the page cannot reach into them. The shell can: `initialization_script_for_all_frames` runs the same rule in every frame of the main window. The sandbox, the extension's policy and its files stay as they are, and a right-click menu of the extension's own still opens. In a browser, without the shell, these frames keep the browser's menu.
