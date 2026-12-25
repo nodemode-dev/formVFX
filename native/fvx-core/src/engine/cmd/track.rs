@@ -1398,7 +1398,7 @@ pub fn face_model_install(_: &mut Engine, p: &Json) -> Res {
 pub fn face_model_download(_: &mut Engine, _: &Json) -> Res {
     use crate::render::facemesh::MODEL;
     let tmp = std::env::temp_dir().join(format!("formvfx-face-{}.task", std::process::id()));
-    let ok = std::process::Command::new("curl").args(["-fsSL", "-o"]).arg(&tmp).arg(MODEL.url).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
+    let ok = crate::render::media::program("curl").args(["-fsSL", "-o"]).arg(&tmp).arg(MODEL.url).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
     if !ok {
         let _ = std::fs::remove_file(&tmp);
         return Err(format!("the download failed; fetch {} yourself and use face.model.install {{path}}", MODEL.url));

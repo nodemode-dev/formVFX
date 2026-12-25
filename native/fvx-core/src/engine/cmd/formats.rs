@@ -379,7 +379,7 @@ pub fn create_proxy(e: &mut Engine, p: &Json) -> Res {
             let (w, h) = (((f.width as f64 * res).round() as u32).max(1), ((f.height as f64 * res).round() as u32).max(1));
             if video && kind == "movie" {
                 let output = out.unwrap_or_else(|| proxy_path(&it.name, "mov"));
-                let st = std::process::Command::new(media::tool("ffmpeg"))
+                let st = media::tool_command("ffmpeg")
                     .args(["-y", "-v", "error", "-i", &f.path, "-vf", &format!("scale={w}:{h}"), "-c:v", "prores_ks", "-profile:v", "0", "-c:a", "pcm_s16le", &output])
                     .status()
                     .map_err(|_| "a movie proxy needs FFmpeg on PATH".to_string())?;

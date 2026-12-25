@@ -157,7 +157,7 @@ fn user_dir() -> PathBuf {
 }
 
 fn ffmpeg_version() -> Option<String> {
-    let out = std::process::Command::new(crate::render::media::tool("ffmpeg")).arg("-version").output().ok()?;
+    let out = crate::render::media::tool_command("ffmpeg").arg("-version").output().ok()?;
     String::from_utf8_lossy(&out.stdout).lines().next().map(str::to_string)
 }
 

@@ -100,10 +100,16 @@ pub fn outside_env(c: &mut Command) {
     }
 }
 
-pub fn tool_command(name: &str) -> Command {
-    let mut c = Command::new(tool(name));
+pub fn program(name: &str) -> Command {
+    let mut c = Command::new(name);
     outside_env(&mut c);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000);
     c
+}
+
+pub fn tool_command(name: &str) -> Command {
+    program(&tool(name))
 }
 
 pub fn has_ffmpeg() -> bool {
