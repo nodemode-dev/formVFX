@@ -865,3 +865,10 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - A frame that was still decoding when its file was forgotten is not put back in memory (`forgets` counts, and each cache compares it under its own lock).
 - The key also follows compositions used as a texture, the source of a VR or stereo composition, and footage swapped in through Template Controls. Changing one of those used to return the old frame.
 - Checked through the Python module with the cache on: a still edited outside before a project change, Reload Footage and Purge; frame 3 of a sequence; a proxy; a swapped footage item; a hidden layer in a texture composition. Each returned the old frame before.
+
+## Idle decoders are closed (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `render/media.rs` (`rest`, `purge`), `engine/mod.rs` (`tick`, `reset`).
+- Each movie that was looked at kept its FFmpeg process until its footage was reloaded, also after another project was opened. A decoder unused for 30 s is closed now, from the engine's tick and before a new one starts; the next look costs one process start. A count limit was not used, because a composition with more movies than the limit would start a process for every layer of every frame. A decoder in use is held by its render and closes after it.
+- `Engine::reset` (New, Open, the demo, a template) purges the media, so the last project's pictures, sound and decoders go with it. Within a project stills and sound still have no size limit.
+- Checked through the Python module: three movies looked at, no FFmpeg left after 31 s or after New Project, and looking again works.

@@ -4,7 +4,7 @@ use std::path::Path;
 use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use parking_lot::Mutex;
 use rayon::prelude::*;
@@ -327,6 +327,10 @@ pub fn shared() -> Option<Arc<Media>> {
     SHARED.get()?.lock().upgrade()
 }
 
+const DECODER_IDLE: Duration = Duration::from_secs(30);
+
+type Slot = Arc<Mutex<Option<Decoder>>>;
+
 fn file_stamp(path: &str) -> Option<(u64, u64)> {
     let m = std::fs::metadata(path).ok()?;
     let ms = m.modified().ok().and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
@@ -339,7 +343,7 @@ pub struct Media {
     stills: Mutex<HashMap<String, Arc<Img>>>,
     psd: Mutex<HashMap<String, Arc<super::psd::Doc>>>,
     frames: Mutex<Frames>,
-    decoders: Mutex<HashMap<String, Arc<Mutex<Option<Decoder>>>>>,
+    decoders: Mutex<HashMap<String, (Instant, Slot)>>,
     audio: Mutex<HashMap<(String, u32), Arc<Vec<f32>>>>,
     aux: Mutex<VecDeque<(String, Arc<super::exr::Aux>)>>,
     stamps: Mutex<HashMap<String, String>>,
@@ -364,6 +368,17 @@ impl Media {
             self.stamps.lock().insert(key, s.clone());
         }
         s
+    }
+
+    pub fn rest(&self) {
+        let mut old = vec![];
+        self.decoders.lock().retain(|_, (used, slot)| {
+            let keep = used.elapsed() < DECODER_IDLE;
+            if !keep {
+                old.push(slot.clone());
+            }
+            keep
+        });
     }
 
     pub fn aux(&self, f: &Footage, source_t: f64) -> Option<Arc<super::exr::Aux>> {
@@ -540,9 +555,15 @@ impl Media {
         if let Some(i) = self.frames.lock().get(&key) {
             return Some(i);
         }
+        self.rest();
         let seen = self.forgets();
         self.stamp(f);
-        let slot = self.decoders.lock().entry(fk.clone()).or_default().clone();
+        let slot = {
+            let mut decoders = self.decoders.lock();
+            let (used, slot) = decoders.entry(fk.clone()).or_insert_with(|| (Instant::now(), Slot::default()));
+            *used = Instant::now();
+            slot.clone()
+        };
         let mut dec = slot.lock();
         if let Some(i) = self.frames.lock().get(&key) {
             return Some(i);
@@ -647,6 +668,8 @@ impl Media {
         drop(fr);
         self.audio.lock().clear();
         self.aux.lock().clear();
+        let old = std::mem::take(&mut *self.decoders.lock());
+        drop(old);
         self.stamps.lock().clear();
         self.forgets.fetch_add(1, Ordering::SeqCst);
     }

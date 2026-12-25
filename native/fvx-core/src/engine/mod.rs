@@ -406,6 +406,7 @@ impl Engine {
         if self.session.watch.as_ref().is_some_and(|w| w.busy()) {
             busy.push("watchFolder");
         }
+        self.media.rest();
         let autosave = cmd::session::tick(self, now);
         json!({"busy": busy, "autosave": autosave, "revision": self.revision})
     }
@@ -515,6 +516,7 @@ impl Engine {
         self.project = Arc::new(project);
         self.opened += 1;
         self.path = path;
+        self.media.purge();
         self.history = History::default();
         self.state = State { view_layout: 1, snapping: true, ..State::default() };
         self.revision += 1;
