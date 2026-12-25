@@ -6,6 +6,7 @@ use super::select_only;
 use crate::engine::jobs::{self, Apply};
 use crate::engine::{Clip, Engine, Res, pb, pf, ps, pu};
 use crate::eval::Eval;
+use crate::model::key::{Ease, ease_dims};
 use crate::model::path::BezPath;
 use crate::model::prop::{Expr, Group, GroupKind, Node};
 use crate::model::{ItemKind, Layer, LayerKind, MatteKind, Value};
@@ -295,15 +296,78 @@ fn get_xy(ev: &Eval, l: &Layer, id: &str) -> [f64; 3] {
     l.props.sub("transform").and_then(|t| t.get(id)).map(|pr| ev.value(l, pr).vec3()).unwrap_or([0.0; 3])
 }
 
+fn map_keys(l: &mut Layer, id: &str, f: impl Fn(Option<f64>, [f64; 3]) -> [f64; 3]) {
+    let Some(pr) = l.props.sub_mut("transform").and_then(|t| t.get_mut(id)) else { return };
+    let put = |t: Option<f64>, v: &Value| match v {
+        Value::Num(x) => Value::Num(f(t, [*x, 0.0, 0.0])[0]),
+        Value::Vec2(q) => {
+            let r = f(t, [q[0], q[1], 0.0]);
+            Value::Vec2([r[0], r[1]])
+        }
+        Value::Vec3(q) => Value::Vec3(f(t, *q)),
+        v => v.clone(),
+    };
+    pr.value = put(None, &pr.value);
+    for k in pr.keys.iter_mut() {
+        k.value = put(Some(k.time), &k.value);
+    }
+}
+
+fn shift_to(l: &mut Layer, id: &str, lt: f64, to: [f64; 2]) {
+    let Some(at) = l.transform().and_then(|t| t.get(id)).map(|pr| pr.at(lt).vec3()) else { return };
+    map_keys(l, id, |_, v| [v[0] - at[0] + to[0], v[1] - at[1] + to[1], v[2]]);
+}
+
+fn split_position(l: &Layer) -> bool {
+    l.transform().is_some_and(|t| t.get("xPosition").is_some())
+}
+
+fn place_at(l: &mut Layer, lt: f64, to: [f64; 2]) {
+    if split_position(l) {
+        shift_to(l, "xPosition", lt, [to[0], 0.0]);
+        shift_to(l, "yPosition", lt, [to[1], 0.0]);
+    } else {
+        shift_to(l, "position", lt, to);
+    }
+}
+
+fn times_scale(l: &mut Layer, k: [f64; 2]) {
+    map_keys(l, "scale", |_, v| [v[0] * k[0], v[1] * k[1], v[2]]);
+    let Some(pr) = l.props.sub_mut("transform").and_then(|t| t.get_mut("scale")) else { return };
+    let dims = ease_dims(&pr.value, pr.spatial);
+    for key in pr.keys.iter_mut() {
+        for list in [&mut key.in_ease, &mut key.out_ease] {
+            if let Some(first) = list.first().copied() {
+                *list = (0..dims).map(|d| list.get(d).copied().unwrap_or(first)).enumerate().map(|(d, e)| Ease { speed: e.speed * k.get(d).copied().unwrap_or(1.0), ..e }).collect();
+            }
+        }
+    }
+}
+
+fn scale_to(l: &mut Layer, lt: f64, to: [f64; 2]) {
+    let Some(pr) = l.transform().and_then(|t| t.get("scale")) else { return };
+    if pr.keys.is_empty() {
+        return set_xy(l, "scale", |v| [to[0], to[1], v[2]]);
+    }
+    let at = pr.at(lt).vec3();
+    let base = [0, 1].map(|d| if at[d].abs() > 1e-6 { at[d] } else { pr.keys.iter().map(|k| k.value.vec3()[d]).max_by(|a, b| a.abs().total_cmp(&b.abs())).unwrap_or(0.0) });
+    if base.iter().any(|b| b.abs() <= 1e-6) {
+        return map_keys(l, "scale", |_, v| [to[0], to[1], v[2]]);
+    }
+    times_scale(l, [to[0] / base[0], to[1] / base[1]]);
+}
+
 pub fn transform(e: &mut Engine, p: &Json) -> Res {
     let (cid, ids) = e.layers_param(p)?;
     let op = ps(p, "op").ok_or("pass `op` (reset, center, fit, fitWidth, fitHeight, flipH, flipV)")?.to_string();
     let c = e.project.comp(cid).ok_or("no composition")?.clone();
     let (cw, ch) = (c.width as f64, c.height as f64);
+    let t = now(e, cid);
     for id in &ids {
         let l = c.layer(*id).ok_or("no such layer")?;
         let (sw, sh) = e.project.source_size(l, &c);
         let l = e.layer_mut(cid, *id)?;
+        let lt = l.layer_time(t);
         match op.as_str() {
             "reset" => {
                 set_xy(l, "anchor", |v| [sw / 2.0, sh / 2.0, v[2] * 0.0]);
@@ -323,23 +387,17 @@ pub fn transform(e: &mut Engine, p: &Json) -> Res {
                     pr.value = Value::Num(100.0);
                 }
             }
-            "center" => set_xy(l, "position", |v| [cw / 2.0, ch / 2.0, v[2]]),
-            "fit" => set_xy(l, "scale", |v| [100.0 * cw / sw.max(1.0), 100.0 * ch / sh.max(1.0), v[2]]),
-            "fitWidth" => set_xy(l, "scale", |v| {
-                let k = 100.0 * cw / sw.max(1.0);
-                [k, k, v[2]]
-            }),
-            "fitHeight" => set_xy(l, "scale", |v| {
-                let k = 100.0 * ch / sh.max(1.0);
-                [k, k, v[2]]
-            }),
-            "flipH" => set_xy(l, "scale", |v| [-v[0], v[1], v[2]]),
-            "flipV" => set_xy(l, "scale", |v| [v[0], -v[1], v[2]]),
+            "center" => place_at(l, lt, [cw / 2.0, ch / 2.0]),
+            "fit" => scale_to(l, lt, [100.0 * cw / sw.max(1.0), 100.0 * ch / sh.max(1.0)]),
+            "fitWidth" => scale_to(l, lt, [100.0 * cw / sw.max(1.0); 2]),
+            "fitHeight" => scale_to(l, lt, [100.0 * ch / sh.max(1.0); 2]),
+            "flipH" => times_scale(l, [-1.0, 1.0]),
+            "flipV" => times_scale(l, [1.0, -1.0]),
             other => return Err(format!("`{other}` is not a transform operation")),
         }
         if matches!(op.as_str(), "fit" | "fitWidth" | "fitHeight") {
-            set_xy(l, "position", |v| [cw / 2.0, ch / 2.0, v[2]]);
-            set_xy(l, "anchor", |v| [sw / 2.0, sh / 2.0, v[2]]);
+            place_at(l, lt, [cw / 2.0, ch / 2.0]);
+            shift_to(l, "anchor", lt, [sw / 2.0, sh / 2.0]);
         }
     }
     e.set_label("Transform");
@@ -364,13 +422,25 @@ pub fn center_anchor(e: &mut Engine, p: &Json) -> Res {
         };
         let na = [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0];
         let a = get_xy(&ev, l, "anchor");
-        let s = get_xy(&ev, l, "scale");
-        let r = l.props.sub("transform").and_then(|tr| tr.get("rotation")).map(|pr| ev.value(l, pr).num()).unwrap_or(0.0).to_radians();
-        let (dx, dy) = ((na[0] - a[0]) * s[0] / 100.0, (na[1] - a[1]) * s[1] / 100.0);
-        let (rx, ry) = (dx * r.cos() - dy * r.sin(), dx * r.sin() + dy * r.cos());
+        let moved = |key: Option<f64>| {
+            let ev = ev.at(key.map_or(t, |k| l.comp_time(k)));
+            let s = get_xy(&ev, l, "scale");
+            let r = l.props.sub("transform").and_then(|tr| tr.get("rotation")).map(|pr| ev.value(l, pr).num()).unwrap_or(0.0).to_radians();
+            let (dx, dy) = ((na[0] - a[0]) * s[0] / 100.0, (na[1] - a[1]) * s[1] / 100.0);
+            [dx * r.cos() - dy * r.sin(), dx * r.sin() + dy * r.cos()]
+        };
         let lm = e.layer_mut(cid, id)?;
-        set_xy(lm, "anchor", |v| [na[0], na[1], v[2]]);
-        set_xy(lm, "position", |v| [v[0] + rx, v[1] + ry, v[2]]);
+        shift_to(lm, "anchor", l.layer_time(t), na);
+        let by = |k: Option<f64>, v: [f64; 3]| {
+            let d = moved(k);
+            [v[0] + d[0], v[1] + d[1], v[2]]
+        };
+        if split_position(lm) {
+            map_keys(lm, "xPosition", by);
+            map_keys(lm, "yPosition", |k, v| [v[0] + moved(k)[1], 0.0, 0.0]);
+        } else {
+            map_keys(lm, "position", by);
+        }
         out.push(json!({"layer": id, "anchor": na}));
     }
     e.set_label("Center Anchor Point in Layer Content");
