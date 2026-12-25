@@ -810,3 +810,12 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 
 - Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/rq.rs` (`project_name`, `render_item`).
 - `[projectName]` was replaced by an empty text. `render_item` takes the name now: the project file's name without its ending, or "Untitled Project" before the first save, as Collect Files has it. A project rendered from a watched folder gives its own name.
+
+## A render cannot strand the queue, and its result goes to its own item (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/mod.rs` (`no_panic`, `keep_renders`, `opened`), `engine/export.rs` (`render`, `poll`, `Engine::is_rendering`), `engine/rq.rs` (`render_item`, `editable`, `same_work`), `py.rs` (`drawn`), `backend/app/engine/host.py` (`_run`).
+- **A panic ends one item, not the queue.** It unwound the render thread before `running` was cleared, so every later render was refused until a restart. `render_item` turns it into that item's error, for every caller (the queue, previews, timeline export, the watch folder), and the queue goes on with the next item. The preview, thumbnail, sound and peaks jobs do the same in `py.rs`: Python got a `PanicException`, which is no `Exception`, and the viewer's socket stopped serving frames. The engine thread passes one on as an `EngineError`.
+- **Only the project that was rendered.** Item ids start over in each project, so a render that ended after another project was opened marked an unrelated item Done and ran its post-render action there. `reset` counts the projects opened; `poll` changes the queue only when it is the same one, or the same file opened again (Revert). The notice still says what was rendered.
+- **Only the item as it was rendered.** The render works from a copy. The item being rendered can no longer be removed or edited (the old check looked for a status that nothing ever wrote), and one that was edited while it waited stays Queued.
+- **Undo leaves results alone.** Done, Failed and the error are written outside the history, so an undo step from before the render still had Queued. Undo and Redo carry them over for an item whose settings are the same on both sides; when the step undoes the item's own settings, the status that belongs to those settings comes back.
+- Starting a render first takes in results that are still waiting, which it used to throw away.

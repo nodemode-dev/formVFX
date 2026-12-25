@@ -460,11 +460,20 @@ fn module_index(it: &RenderItem, p: &Json) -> Result<usize, String> {
     }
 }
 
-fn editable(r: &RenderItem) -> Result<(), String> {
-    if r.status == "Rendering" {
-        return Err("that item is rendering".into());
+pub fn editable(e: &Engine, i: usize) -> Result<(), String> {
+    if e.is_rendering(e.project.render_queue[i].id) {
+        return Err("that item is rendering; stop the queue first".into());
     }
     Ok(())
+}
+
+pub fn same_work(a: &RenderItem, b: &RenderItem) -> bool {
+    let work = |r: &RenderItem| {
+        let mut r = r.clone();
+        r.fix();
+        RenderItem { render: true, status: String::new(), progress: 0.0, error: None, log: String::new(), ..r }
+    };
+    work(a) == work(b)
 }
 
 pub fn set_render_settings(e: &mut Engine, p: &Json) -> Res {
@@ -475,7 +484,7 @@ pub fn set_render_settings(e: &mut Engine, p: &Json) -> Res {
     }
     let wa = {
         let r = &e.project.render_queue[i];
-        editable(r)?;
+        editable(e, i)?;
         e.project.comp(r.comp).map(|c| (c.work_area, c.duration)).unwrap_or(([0.0, 10.0], 10.0))
     };
     let r = &mut e.proj().render_queue[i];
@@ -504,7 +513,7 @@ pub fn span_from(r: &mut RenderItem, p: &Json, wa: [f64; 2], dur: f64) {
 
 pub fn set_output_module(e: &mut Engine, p: &Json) -> Res {
     let i = item_index(e, p)?;
-    editable(&e.project.render_queue[i])?;
+    editable(e, i)?;
     let r = &mut e.proj().render_queue[i];
     r.fix();
     let k = module_index(r, p)?;
@@ -519,7 +528,7 @@ pub fn set_output_module(e: &mut Engine, p: &Json) -> Res {
 
 pub fn add_output_module(e: &mut Engine, p: &Json) -> Res {
     let i = item_index(e, p)?;
-    editable(&e.project.render_queue[i])?;
+    editable(e, i)?;
     let r = &mut e.proj().render_queue[i];
     r.fix();
     let mut m = r.modules.last().cloned().unwrap_or_default();
@@ -637,7 +646,7 @@ pub fn set_template_default(_: &mut Engine, p: &Json) -> Res {
 
 pub fn apply_template(e: &mut Engine, p: &Json) -> Res {
     let i = item_index(e, p)?;
-    editable(&e.project.render_queue[i])?;
+    editable(e, i)?;
     let rs = ps(p, "renderSettings").map(|n| settings_template(n).ok_or_else(|| format!("no Render Settings template `{n}`"))).transpose()?;
     let om = ps(p, "outputModule").map(|n| module_template(n).ok_or_else(|| format!("no Output Module template `{n}`"))).transpose()?;
     if rs.is_none() && om.is_none() {
@@ -1437,6 +1446,10 @@ pub fn project_name(path: Option<&str>) -> String {
 }
 
 pub fn render_item(project: &Project, project_name: &str, media: &Media, it: &RenderItem, progress: &Mutex<Progress>, stop: &AtomicBool, batch: usize) -> Result<String, String> {
+    super::no_panic("the render stopped unexpectedly", || render_frames(project, project_name, media, it, progress, stop, batch))?
+}
+
+fn render_frames(project: &Project, project_name: &str, media: &Media, it: &RenderItem, progress: &Mutex<Progress>, stop: &AtomicBool, batch: usize) -> Result<String, String> {
     let mut it = it.clone();
     it.fix();
     let (pj, opts) = prepared(project, &it);

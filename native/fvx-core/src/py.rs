@@ -20,6 +20,10 @@ fn err(e: String) -> PyErr {
     PyValueError::new_err(e)
 }
 
+fn drawn<T: Send>(py: Python<'_>, f: impl FnOnce() -> T + Send) -> PyResult<T> {
+    py.detach(|| engine::no_panic("this could not be rendered", f)).map_err(err)
+}
+
 #[pyclass(unsendable, module = "fvx_core")]
 pub struct Engine {
     e: engine::Engine,
@@ -192,10 +196,10 @@ pub struct PyFrameJob {
 
 #[pymethods]
 impl PyFrameJob {
-    fn run<'py>(&self, py: Python<'py>) -> (u32, u32, Bound<'py, PyBytes>) {
+    fn run<'py>(&self, py: Python<'py>) -> PyResult<(u32, u32, Bound<'py, PyBytes>)> {
         let job = &self.job;
-        let (w, h, px) = py.detach(|| job.run());
-        (w, h, PyBytes::new(py, &px))
+        let (w, h, px) = drawn(py, || job.run())?;
+        Ok((w, h, PyBytes::new(py, &px)))
     }
 }
 
@@ -208,7 +212,7 @@ pub struct PyObjectJob {
 impl PyObjectJob {
     fn run(&self, py: Python<'_>) -> PyResult<String> {
         let job = &self.job;
-        py.detach(|| job.run()).map(|v| v.to_string()).map_err(err)
+        drawn(py, || job.run())?.map(|v| v.to_string()).map_err(err)
     }
 }
 
@@ -219,14 +223,14 @@ pub struct PyAudioJob {
 
 #[pymethods]
 impl PyAudioJob {
-    fn run<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
+    fn run<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
         let job = &self.job;
-        let samples = py.detach(|| job.run());
+        let samples = drawn(py, || job.run())?;
         let mut bytes = Vec::with_capacity(samples.len() * 4);
         for s in samples {
             bytes.extend_from_slice(&s.to_le_bytes());
         }
-        PyBytes::new(py, &bytes)
+        Ok(PyBytes::new(py, &bytes))
     }
 }
 
@@ -237,10 +241,9 @@ pub struct PyThumbJob {
 
 #[pymethods]
 impl PyThumbJob {
-    fn run<'py>(&self, py: Python<'py>) -> Option<(u32, u32, Bound<'py, PyBytes>)> {
-        let job = self.job.lock().ok()?.take()?;
-        let (w, h, px) = py.detach(move || job.run())?;
-        Some((w, h, PyBytes::new(py, &px)))
+    fn run<'py>(&self, py: Python<'py>) -> PyResult<Option<(u32, u32, Bound<'py, PyBytes>)>> {
+        let Some(job) = self.job.lock().ok().and_then(|mut j| j.take()) else { return Ok(None) };
+        Ok(drawn(py, move || job.run())?.map(|(w, h, px)| (w, h, PyBytes::new(py, &px))))
     }
 }
 
@@ -258,16 +261,16 @@ impl PyPeaksJob {
         PEAK_BINS
     }
 
-    fn run<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
+    fn run<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
         let job = &self.job;
-        let peaks = py.detach(|| job.run());
+        let peaks = drawn(py, || job.run())?;
         let mut bytes = Vec::with_capacity(peaks.len() * 16);
         for p in peaks {
             for v in p {
                 bytes.extend_from_slice(&v.to_le_bytes());
             }
         }
-        PyBytes::new(py, &bytes)
+        Ok(PyBytes::new(py, &bytes))
     }
 }
 

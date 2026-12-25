@@ -40,11 +40,25 @@ pub struct Queue {
     pub results: Vec<Json>,
     pub stop: Arc<AtomicBool>,
     pub thread: Option<std::thread::JoinHandle<()>>,
+    pub started: Vec<RenderItem>,
+    pub opened: u64,
+    pub path: Option<String>,
 }
 
 impl Queue {
     pub fn busy(&self) -> bool {
         self.progress.lock().running
+    }
+}
+
+impl Engine {
+    fn renders_here(&self) -> bool {
+        self.render.opened == self.opened || self.render.path.is_some() && self.render.path == self.path
+    }
+
+    pub fn is_rendering(&self, item: u64) -> bool {
+        let pr = self.render.progress.lock();
+        pr.running && pr.item == item && self.renders_here()
     }
 }
 
@@ -153,6 +167,7 @@ pub fn set_color(e: &mut Engine, p: &Json) -> Res {
 }
 
 pub fn list(e: &mut Engine, _: &Json) -> Res {
+    let here = e.renders_here();
     let pr = e.render.progress.lock();
     let rows: Vec<Json> = e
         .project
@@ -161,7 +176,7 @@ pub fn list(e: &mut Engine, _: &Json) -> Res {
         .enumerate()
         .map(|(i, r)| {
             let mut row = rq::item_json(&e.project, r, i);
-            if pr.running && pr.item == r.id {
+            if here && pr.running && pr.item == r.id {
                 row["status"] = json!("Rendering");
                 row["progress"] = json!(if pr.total > 0 { pr.done as f64 / pr.total as f64 } else { 0.0 });
             }
@@ -173,6 +188,7 @@ pub fn list(e: &mut Engine, _: &Json) -> Res {
 
 fn item_mut<'a>(e: &'a mut Engine, p: &Json) -> Result<&'a mut RenderItem, String> {
     let i = rq::item_index(e, p)?;
+    rq::editable(e, i)?;
     let r = &mut e.proj().render_queue[i];
     r.fix();
     Ok(r)
@@ -180,11 +196,8 @@ fn item_mut<'a>(e: &'a mut Engine, p: &Json) -> Result<&'a mut RenderItem, Strin
 
 pub fn remove(e: &mut Engine, p: &Json) -> Res {
     let i = rq::item_index(e, p)?;
-    let pj = e.proj();
-    if pj.render_queue[i].status == "Rendering" {
-        return Err("that item is rendering; stop the queue first".into());
-    }
-    let it = pj.render_queue.remove(i);
+    rq::editable(e, i)?;
+    let it = e.proj().render_queue.remove(i);
     Ok(json!({"removed": it.id}))
 }
 
@@ -199,7 +212,9 @@ pub fn set_output(e: &mut Engine, p: &Json) -> Res {
 }
 
 pub fn set_render(e: &mut Engine, p: &Json) -> Res {
-    let r = item_mut(e, p)?;
+    let i = rq::item_index(e, p)?;
+    let r = &mut e.proj().render_queue[i];
+    r.fix();
     r.render = pb(p, "render").unwrap_or(!r.render);
     if r.render && r.status == "Done" {
         r.status = "Queued".into();
@@ -229,11 +244,18 @@ pub fn render(e: &mut Engine, p: &Json) -> Res {
     if e.render.busy() {
         return Err("the Render Queue is already rendering".into());
     }
+    if !poll(e).is_empty() {
+        e.revision += 1;
+    }
     let mut items: Vec<RenderItem> = e.project.render_queue.iter().filter(|r| r.render && r.status != "Done").cloned().collect();
     if items.is_empty() {
         return Err("nothing is queued (renderQueue.add)".into());
     }
+    let started = items.clone();
     resolve_outputs(e.path.as_deref(), &mut items)?;
+    e.render.started = started;
+    e.render.opened = e.opened;
+    e.render.path = e.path.clone();
     let name = rq::project_name(e.path.as_deref());
     let project = e.project.clone();
     let media = e.media.clone();
@@ -243,6 +265,7 @@ pub fn render(e: &mut Engine, p: &Json) -> Res {
     {
         let mut pr = progress.lock();
         pr.running = true;
+        pr.item = items[0].id;
         pr.finished.clear();
     }
     let wait = pb(p, "wait").unwrap_or(true);
@@ -296,19 +319,23 @@ pub fn poll(e: &mut Engine) -> Vec<Json> {
     if finished.is_empty() {
         return vec![];
     }
+    let here = e.renders_here();
     let mut out = vec![];
     for (id, r) in finished {
-        let msg;
+        let msg = match &r {
+            Ok(paths) => format!("Rendered {}", paths.replace('\n', ", ")),
+            Err(err) => format!("Render failed: {err}"),
+        };
         let mut actions = vec![];
         let first = e.project.render_queue.iter().find(|x| x.id == id).map_or(0, |it| rq::first_frame(it, e.project.comp(it.comp).map_or(0.0, |c| c.frame_rate)));
-        if let Some(it) = Arc::make_mut(&mut e.project).render_queue.iter_mut().find(|x| x.id == id) {
+        let rendered = e.render.started.iter().find(|x| x.id == id).filter(|_| here);
+        if let Some(it) = Arc::make_mut(&mut e.project).render_queue.iter_mut().find(|x| rendered.is_some_and(|s| rq::same_work(s, x))) {
             it.fix();
             match &r {
                 Ok(paths) => {
                     it.status = "Done".into();
                     it.progress = 1.0;
                     it.error = None;
-                    msg = format!("Rendered {}", paths.replace('\n', ", "));
                     for (m, path) in it.modules.iter().zip(paths.lines()) {
                         if m.post_render != "none" {
                             actions.push((it.comp, m.post_render.clone(), path.to_string(), m.format.clone(), first));
@@ -318,11 +345,8 @@ pub fn poll(e: &mut Engine) -> Vec<Json> {
                 Err(err) => {
                     it.status = "Failed".into();
                     it.error = Some(err.clone());
-                    msg = format!("Render failed: {err}");
                 }
             }
-        } else {
-            msg = String::new();
         }
         let mut imported = vec![];
         for (comp, action, path, fmt, first) in actions {

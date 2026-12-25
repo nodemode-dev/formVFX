@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use serde_json::{Value as Json, json};
 
-use crate::model::{Comp, ItemKind, Layer, Project};
+use crate::model::{Comp, ItemKind, Layer, Project, RenderItem};
 use crate::render::Media;
 
 pub mod cmd;
@@ -168,6 +168,7 @@ pub struct Engine {
     pub imported_from: Option<String>,
     pub jobs: jobs::Jobs,
     pub multi_frame: bool,
+    pub opened: u64,
     pub session: cmd::session::Session,
 }
 
@@ -191,6 +192,13 @@ pub fn pb(p: &Json, k: &str) -> Option<bool> {
 
 pub fn pu(p: &Json, k: &str) -> Option<u64> {
     p.get(k).and_then(|v| v.as_u64().or_else(|| v.as_f64().map(|x| x.max(0.0) as u64)))
+}
+
+pub fn no_panic<T>(what: &str, f: impl FnOnce() -> T) -> Result<T, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).map_err(|p| {
+        let why = p.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| p.downcast_ref::<String>().cloned());
+        why.map_or_else(|| what.to_string(), |w| format!("{what}: {w}"))
+    })
 }
 
 impl Engine {
@@ -235,6 +243,7 @@ impl Engine {
             imported_from: None,
             jobs: jobs::Jobs::default(),
             multi_frame: true,
+            opened: 0,
             session: cmd::session::Session::load(),
         };
         cmd::session::apply_label_prefs(&engine.prefs);
@@ -458,6 +467,7 @@ impl Engine {
     pub fn undo(&mut self) -> Res {
         let Some(step) = self.history.undo.pop() else { return Err("nothing to undo".into()) };
         let cur = std::mem::replace(&mut self.project, step.project);
+        self.keep_renders(&cur);
         self.history.redo.push(Step { label: step.label.clone(), project: cur });
         self.history.merge = None;
         self.revision += 1;
@@ -468,11 +478,26 @@ impl Engine {
     pub fn redo(&mut self) -> Res {
         let Some(step) = self.history.redo.pop() else { return Err("nothing to redo".into()) };
         let cur = std::mem::replace(&mut self.project, step.project);
+        self.keep_renders(&cur);
         self.history.undo.push(Step { label: step.label.clone(), project: cur });
         self.history.merge = None;
         self.revision += 1;
         self.after_history();
         Ok(json!({"redone": step.label}))
+    }
+
+    fn keep_renders(&mut self, left: &Project) {
+        let known = |it: &RenderItem| left.render_queue.iter().find(|x| x.id == it.id && x.render == it.render && x.status != it.status && rq::same_work(x, it));
+        if !self.project.render_queue.iter().any(|it| known(it).is_some()) {
+            return;
+        }
+        for it in Arc::make_mut(&mut self.project).render_queue.iter_mut() {
+            if let Some(x) = known(it) {
+                it.status = x.status.clone();
+                it.progress = x.progress;
+                it.error = x.error.clone();
+            }
+        }
     }
 
     fn after_history(&mut self) {
@@ -488,6 +513,7 @@ impl Engine {
 
     pub fn reset(&mut self, project: Project, path: Option<String>) {
         self.project = Arc::new(project);
+        self.opened += 1;
         self.path = path;
         self.history = History::default();
         self.state = State { view_layout: 1, snapping: true, ..State::default() };
