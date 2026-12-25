@@ -1066,6 +1066,15 @@ struct Writer {
     used: Vec<(String, String)>,
 }
 
+fn keeps_alpha(m: &OutputModule) -> bool {
+    match m.format.as_str() {
+        "png" | "tiff" | "exr" | "gif" => true,
+        "prores" => matches!(m.prores_profile.as_str(), "4444" | "4444xq"),
+        "webm" => m.webm_codec != "av1",
+        _ => false,
+    }
+}
+
 fn audio_len(span: (f64, f64), fps: f64, rate: u32) -> usize {
     let frames = (((span.1 - span.0) * fps) - 1e-6).ceil().max(1.0);
     (frames / fps * rate as f64 - 1e-6).ceil() as usize
@@ -1085,7 +1094,7 @@ impl Writer {
                 }
                 return cur;
             }
-            "rgba" => {}
+            "rgba" if keeps_alpha(&self.m) => {}
             _ => cur = cur.flattened(self.bg),
         }
         if let Some(p) = &self.proc {

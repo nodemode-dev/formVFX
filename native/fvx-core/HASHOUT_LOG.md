@@ -907,3 +907,9 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - **`-shortest` is gone.** The mix is always made to length, so there is no tail for it to cut. Kept, it dropped the last piece of sound (up to 18 ms with AAC) because the rounded-up mix ends a fraction of a sample after the picture; with the mix rounded down it dropped the last frame again. Measured with FFmpeg 6.1 for H.264, ProRes and WebM at five frame rates and two sample rates.
 - **Mix file.** The temporary WAV was named after the queue item, so two output modules, or the watch folder rendering an item with the same id, wrote and deleted each other's. The name carries a counter now, and `MixFile` deletes its file when it is dropped, so an output that fails before FFmpeg starts leaves nothing behind.
 - Checked by rendering H.264 at 48 kHz and ProRes at 22.05 kHz from one item at 29.97, 23.976 and 30: every frame, the right pitch in both, no WAV left.
+
+## RGB + Alpha in a format without alpha is flattened (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/rq.rs` (`keeps_alpha`, `Writer::shape`).
+- Frames with alpha went to H.264, HEVC, AV1, ProRes below 4444 and JPEG as they were and the format dropped the alpha, so soft edges and clear areas ignored the composition's background. `shape` now flattens over the background unless the format keeps alpha: PNG, TIFF, EXR, ProRes 4444 and 4444 XQ, WebM with VP9, and GIF, whose palette keeps clear pixels. The choice is not refused, because saved items and templates carry it.
+- Checked by rendering a half-clear red layer over green to each format and reading the first frame back.
