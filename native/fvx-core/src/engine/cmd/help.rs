@@ -469,10 +469,11 @@ pub fn storage_persist(_: &mut Engine, _: &Json) -> Res {
 }
 
 fn used_paths(e: &Engine) -> Vec<String> {
-    e.project.items.iter().filter_map(|i| match &i.kind {
-        ItemKind::Footage(f) => Some(f.path.clone()),
+    let own = e.project.items.iter().filter_map(|i| match &i.kind {
+        ItemKind::Footage(f) => Some(f),
         _ => None,
-    }).collect()
+    });
+    own.chain(e.project.items.iter().filter_map(|i| i.proxy.as_ref().map(|p| &p.footage))).flat_map(|f| std::iter::once(&f.path).chain(&f.sequence).cloned()).collect()
 }
 
 pub fn storage_clear(e: &mut Engine, p: &Json) -> Res {
@@ -515,7 +516,12 @@ pub fn storage_clear(e: &mut Engine, p: &Json) -> Res {
     };
     if matches!(what, "media" | "all") {
         let keep = used_paths(e);
-        sweep(vec![user_dir().join("imports")], &keep, &mut entries, &mut bytes);
+        let imports = user_dir().join("imports");
+        let drops: Vec<PathBuf> = std::fs::read_dir(&imports).into_iter().flatten().flatten().map(|d| d.path()).filter(|d| d.is_dir()).collect();
+        sweep(std::iter::once(imports).chain(drops.iter().cloned()).collect(), &keep, &mut entries, &mut bytes);
+        for d in drops {
+            let _ = std::fs::remove_dir(d);
+        }
         cleared.push("media");
     }
     if matches!(what, "autoSaves" | "all") {

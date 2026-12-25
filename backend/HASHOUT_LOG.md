@@ -587,3 +587,9 @@ Living context for the engine service. Code carries almost no comments; the reas
 - The `render` tool added an item and then ran the whole Render Queue, so whatever the person had queued was rendered with it. `renderQueue.render` takes `items` now, and the tool passes the one it added. Without `items` the command renders every item marked to render, as before.
 - The Live Link render opens the saved project in a second engine, where the project's own queue ran too, and it answered with the path whatever the result. It renders its item only, and a failed render is an error with FFmpeg's reason; an older file at that path had made a failure look like a success.
 - Checked with a project that has another queued item, through `tools.call` and `link.render`, with a good and an impossible output path.
+
+## Each drop has a folder of its own (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `app/routers/files.py` (`upload`), `native/fvx-core/src/engine/cmd/help.rs` (`used_paths`, `storage_clear`).
+- Files dropped on the window were all kept in one `imports` folder. A frame that was there already got a number at the end of its name ("IMG_0001 1.png"), so a sequence dropped a second time fell apart into stills, and one numbered photo joined the frames of an earlier drop. `upload` makes a new `drop-...` folder each time and keeps the names.
+- Clearing the media storage looks into these folders too. It kept only the first frame of a sequence the open project uses, and no proxy; it keeps every frame and the proxies now.
