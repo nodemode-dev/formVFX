@@ -885,3 +885,11 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - Only a folder moved onto itself was skipped. Moved into a folder inside it, the two held each other, the Project panel (which draws from the root) showed neither, and Reveal in Project walked round for ever. The move is refused with a sentence; when several items are moved, the ones that can go do and `notMoved` lists the rest.
 - `folders_of` is the one walk up, and stops when a folder repeats. A project saved with such a loop opens with the first folder of the loop back at the root, so its items are visible again.
 - Checked through the Python module, with a project file edited to hold a loop.
+
+## Align under a parent, and resizing a composition with a camera (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/layer.rs` (`shift_layer`), `engine/cmd/comp.rs` (`settings`).
+- Align and Distribute measure in the composition and wrote the distance into the layer's own position, which is in its parent's space. The distance goes through the parent's inverse matrix now, so a scaled or turned parent no longer sends the layer elsewhere.
+- Composition Settings moved a camera and left its point of interest, so the camera turned. Both move, as they already did when a VR face is cut.
+- Both also handle a position split into X and Y.
+- Checked through the Python module: Align under a parent at 200% turned by 90 degrees, and a camera composition resized from its centre.

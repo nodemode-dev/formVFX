@@ -222,12 +222,16 @@ pub fn settings(e: &mut Engine, p: &Json) -> Res {
             if l.parent.is_some() || l.frame_anchor.is_some() || rules.iter().any(|r| r.matches(l)) {
                 continue;
             }
-            if let Some(pr) = l.props.sub_mut("transform").and_then(|t| t.get_mut("position")) {
+            let Some(tr) = l.props.sub_mut("transform") else { continue };
+            for (id, d) in [("position", [dx, dy]), ("poi", [dx, dy]), ("xPosition", [dx, 0.0]), ("yPosition", [dy, 0.0])] {
+                let Some(pr) = tr.get_mut(id) else { continue };
                 let shift = |v: &mut crate::model::Value| {
-                    let mut q = v.vec3();
-                    q[0] += dx;
-                    q[1] += dy;
-                    *v = crate::model::Value::Vec3(q);
+                    *v = if let crate::model::Value::Num(x) = v {
+                        crate::model::Value::Num(*x + d[0])
+                    } else {
+                        let q = v.vec3();
+                        crate::model::Value::Vec3([q[0] + d[0], q[1] + d[1], q[2]])
+                    };
                 };
                 shift(&mut pr.value);
                 for k in pr.keys.iter_mut() {

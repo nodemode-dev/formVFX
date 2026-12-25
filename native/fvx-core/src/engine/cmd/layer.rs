@@ -825,16 +825,27 @@ pub(crate) fn layer_box(e: &Engine, cid: u64, lid: u64) -> Option<[f64; 4]> {
 
 pub(crate) fn shift_layer(e: &mut Engine, cid: u64, lid: u64, dx: f64, dy: f64) -> Result<(), String> {
     let now = e.time_of(cid);
+    let comp = e.project.comp(cid).ok_or("no composition")?;
+    let up = Eval::new(&e.project, cid, comp, now).parent_to_comp(e.layer_ref(cid, lid)?);
+    let [dx, dy] = up.inverse().map_or([dx, dy], |m| m.apply_vec(dx, dy));
     let l = e.layer_mut(cid, lid)?;
     let lt = l.layer_time(now);
-    let Some(pr) = l.props.sub_mut("transform").and_then(|t| t.get_mut("position")) else { return Ok(()) };
-    let mut v = pr.at(lt).vec3();
-    v[0] += dx;
-    v[1] += dy;
-    if pr.keys.is_empty() {
-        pr.value = Value::Vec3(v);
-    } else {
-        crate::model::key::insert(&mut pr.keys, crate::model::Key::new(lt, Value::Vec3(v), true));
+    let Some(tr) = l.props.sub_mut("transform") else { return Ok(()) };
+    let split = tr.get("xPosition").is_some();
+    for (id, d) in if split { vec![("xPosition", [dx, 0.0]), ("yPosition", [dy, 0.0])] } else { vec![("position", [dx, dy])] } {
+        let Some(pr) = tr.get_mut(id) else { continue };
+        let v = match pr.at(lt) {
+            Value::Num(x) => Value::Num(x + d[0]),
+            v => {
+                let q = v.vec3();
+                Value::Vec3([q[0] + d[0], q[1] + d[1], q[2]])
+            }
+        };
+        if pr.keys.is_empty() {
+            pr.value = v;
+        } else if d != [0.0, 0.0] {
+            crate::model::key::insert(&mut pr.keys, crate::model::Key::new(lt, v, !split));
+        }
     }
     Ok(())
 }
