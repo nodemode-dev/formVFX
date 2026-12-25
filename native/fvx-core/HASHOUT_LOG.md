@@ -846,3 +846,12 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - Position split into X, Y and Z is handled in all of them; before, the hidden combined position was changed and nothing moved.
 - Reset still clears the animation (the owner's choice). It is one undo step, and Undo brings every keyframe back.
 - Checked through the Python module at two playhead times, with and without keys, with a split position, and with a layer that turns while it moves (no pixel changes at its keys after Center Anchor Point).
+
+## Sound follows the picture's time (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `render/audio.rs` (`layer_source`, `sample`).
+- **Pre-compositions.** Their sound read only the stretch, so a time remap moved the picture and not the sound. The sub composition is now mixed once over the span its source time covers, and read through that time per 1,024 samples, as footage is: the remap when there is one, else the same `responsive_time` the picture uses (protected regions of a stretched pre-comp). Unstretched and not remapped still mixes straight through. The span is clamped to the sub composition, so a remap of a million seconds cannot ask for the memory.
+- **Looped footage** wraps its sound at the length the pictures wrap at.
+- **Between samples.** Positions were cut to a whole index. `(k / 48000) * 48000` often lands just under `k`, so the mix read about one sample in ten twice and skipped the next, a crackle on every footage layer in previews and renders. `sample` interpolates between the two neighbours.
+- **A frozen time is silent.** It used to repeat one sample, which is a constant offset in the mix.
+- Checked through the Python module with a 440 then 880 Hz file: remap to half speed, freeze, stretch 200, reverse, two loops. A 440 Hz tone started at 0.3 s had noise 31 dB under it before and 74 dB now.
