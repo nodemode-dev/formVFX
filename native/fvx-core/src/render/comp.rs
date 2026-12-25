@@ -59,6 +59,18 @@ fn convert_frame(img: std::sync::Arc<Img>, key: &str, p: &super::ocio::Proc) -> 
     out
 }
 
+fn opaque(img: &Img) -> std::sync::Arc<Img> {
+    let mut o = img.clone();
+    o.px.par_chunks_mut(4).for_each(|p| {
+        let a = p[3].max(1e-6);
+        p[0] /= a;
+        p[1] /= a;
+        p[2] /= a;
+        p[3] = 1.0;
+    });
+    std::sync::Arc::new(o)
+}
+
 pub struct MaskEval {
     pub path: BezPath,
     pub mode: MaskMode,
@@ -710,20 +722,7 @@ impl<'a> Renderer<'a> {
                 } else {
                     self.media.frame(f, lt)?
                 };
-                let img = match f.alpha {
-                    AlphaMode::Ignore => {
-                        let mut o = (*img).clone();
-                        o.px.par_chunks_mut(4).for_each(|p| {
-                            let a = p[3].max(1e-6);
-                            p[0] /= a;
-                            p[1] /= a;
-                            p[2] /= a;
-                            p[3] = 1.0;
-                        });
-                        std::sync::Arc::new(o)
-                    }
-                    _ => img,
-                };
+                let img = if f.alpha == AlphaMode::Ignore { opaque(&img) } else { img };
                 let img = match self.pipe.footage(f) {
                     Some(p) => {
                         let cfg = self.pipe.cfg.as_ref().map(|c| std::sync::Arc::as_ptr(c) as usize).unwrap_or(0);
@@ -741,6 +740,7 @@ impl<'a> Renderer<'a> {
                 let lt = if l.props.get("timeRemap").is_some() { ev.source_time(l) } else { responsive_time(sub, l, ev.t) };
                 if let Some(p) = self.project.item(src).and_then(|i| i.proxy.as_ref()).filter(|p| p.enabled && !p.footage.missing) {
                     let img = self.media.frame(&p.footage, lt)?;
+                    let img = if p.footage.alpha == AlphaMode::Ignore { opaque(&img) } else { img };
                     let img = match self.pipe.footage(&p.footage) {
                         Some(pr) => convert_frame(img, &format!("proxy|{}|{}|{}|{}", self.pipe.working, self.pipe.linear, p.footage.color_profile, p.footage.transfer), &pr),
                         None => img,

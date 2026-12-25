@@ -775,3 +775,8 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - **Flowchart.** Dragging the matte port no longer sends Alpha, so rewiring to another layer keeps the type.
 - The tooltip says any other layer instead of the layer above, in all 23 `tables/everyday/<lang>.json`.
 - **Mode, Matte and Parent follow Undo.** `updateLayer` skipped a select that had the focus, and a select keeps the focus after a choice, so after Undo the cell went on showing the undone value until the person clicked elsewhere. The guard was there for a system list that is open; the window draws its own list from a copy of the options, so the cell can always take the engine's value.
+
+## Interpret Footage opens from the Project panel's menu (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `src/panels/project.ts` (`menu2`).
+- `ctx.invoke` opens a command's form only when it is called with no parameters. The menu passed the item, so the command ran at once with nothing to set and the window showed no form. The right-click already selects the item and the command works on the selection, so the menu passes nothing now.

@@ -693,3 +693,13 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - A project template's media never replaces a different file that is already in the footage folder: the new file gets a number in front, and a file with the same content is used as it is. The folder of a template named only with dots is called Template.
 - An extension archive's names may hold no colon, and the file name of a picture inside a Lottie document has its separators replaced.
 - Checked through the Python module: a template with any other kind of media name is refused and writes nothing; a normal project template and a normal graphics template still bring their pictures in.
+
+## Premultiplied footage (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `render/media.rs` (`keep_file_colour`, `decode`, `frame`, the two cache keys), `render/comp.rs` (`opaque`).
+- Interpret Footage stored Premultiplied and nothing read it: every reader multiplies colour by alpha, so footage that came multiplied was multiplied twice and its soft edges went dark.
+- `keep_file_colour` runs once after decoding, for stills, sequence frames and movies, and gives the file's own colour back. Colour is held at or below alpha, as an unmultiply that clips at white would give, so a compressed movie's noise in clear areas stays clear. It sits in `media.rs` and not in the compositor, so thumbnails, the Footage panel, the Lottie export and proxies of compositions get it too, and it is cached. The cache keys say whether it ran.
+- EXR is left alone in every mode: the format is premultiplied and is read as it is. PDF and `.ai` pages are drawn here, so there is no file colour to keep.
+- Alpha Ignore now works on a composition's proxy as well.
+- This changes the picture of footage already set to Premultiplied, which is the setting doing its work.
+- Checked through the Python module: a gradient saved straight and premultiplied gives the same frame within 3 of 255 as a PNG and 4 as a movie; before, 64.

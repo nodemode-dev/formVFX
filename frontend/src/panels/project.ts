@@ -282,7 +282,7 @@ export class ProjectPanel implements Panel {
       ...(it.type !== 'Folder' ? [{ label: 'Duplicate', run: () => void this.ctx.run('project.duplicate', { items: [id] }) }] : []),
       { label: 'Label', children: LABELS.map((name, i) => ({ label: name, run: () => void this.ctx.run('project.setLabel', { items: [id], label: i }) })) },
       ...(it.type === 'Footage' ? [
-        { label: 'Interpret Footage...', run: () => void this.ctx.invoke('file.interpretFootage', { items: [id] }) },
+        { label: 'Interpret Footage...', run: () => void this.ctx.invoke('file.interpretFootage') },
         { label: 'Remember Interpretation', run: () => void this.ctx.run('file.rememberInterpretation', { item: id }) },
         { label: 'Apply Interpretation', run: () => void this.ctx.run('file.applyInterpretation', { items: [id] }) },
         { label: 'Replace Footage', children: [

@@ -5,6 +5,7 @@ use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::Arc;
 
 use parking_lot::Mutex;
+use rayon::prelude::*;
 use serde_json::Value as Json;
 
 use super::image::Img;
@@ -231,6 +232,15 @@ fn open_image(path: &str) -> Option<Img> {
     })
 }
 
+fn keep_file_colour(img: &mut Img) {
+    img.px.par_chunks_mut(4).for_each(|p| {
+        let a = p[3];
+        for v in p[..3].iter_mut() {
+            *v = if a > 0.0 { (*v / a).min(a) } else { 0.0 };
+        }
+    });
+}
+
 struct Decoder {
     child: Child,
     out: ChildStdout,
@@ -393,11 +403,11 @@ impl Media {
     }
 
     fn frame_key(f: &Footage) -> String {
-        format!("{}\u{1}{:?}\u{1}{}\u{1}{}\u{1}{}\u{1}{}x{}\u{1}{}\u{1}{}", f.path, f.layer, f.layer_name, f.layer_size, f.page, f.width, f.height, f.frame_rate, f.transfer.is_empty())
+        format!("{}\u{1}{:?}\u{1}{}\u{1}{}\u{1}{}\u{1}{}x{}\u{1}{}\u{1}{}\u{1}{}", f.path, f.layer, f.layer_name, f.layer_size, f.page, f.width, f.height, f.frame_rate, f.transfer.is_empty(), f.alpha == AlphaMode::Premultiplied)
     }
 
     fn still_of(&self, f: &Footage, path: &str) -> Option<Arc<Img>> {
-        let key = format!("{path}\u{1}{:?}\u{1}{}\u{1}{}\u{1}{}\u{1}{}x{}", f.layer, f.layer_name, f.layer_size, f.page, f.width, f.height);
+        let key = format!("{path}\u{1}{:?}\u{1}{}\u{1}{}\u{1}{}\u{1}{}x{}\u{1}{}", f.layer, f.layer_name, f.layer_size, f.page, f.width, f.height, f.alpha == AlphaMode::Premultiplied);
         if let Some(i) = self.stills.lock().get(&key) {
             return Some(i.clone());
         }
@@ -407,7 +417,8 @@ impl Media {
     }
 
     fn decode(&self, f: &Footage, path: &str) -> Option<Img> {
-        Some(match ext(path).as_str() {
+        let e = ext(path);
+        let mut img = match e.as_str() {
             "exr" => super::exr::read(path, (!f.layer_name.is_empty()).then_some(f.layer_name.as_str())).ok()?,
             "psd" | "psb" => {
                 let d = self.psd_doc(path)?;
@@ -419,7 +430,11 @@ impl Media {
             }
             "pdf" | "ai" => super::pdf::render(path, f.page as usize, f.width.max(1) as usize, f.height.max(1) as usize).ok()?,
             _ => open_image(path)?,
-        })
+        };
+        if f.alpha == AlphaMode::Premultiplied && !matches!(e.as_str(), "exr" | "pdf" | "ai") {
+            keep_file_colour(&mut img);
+        }
+        Some(img)
     }
 
     pub fn still(&self, path: &str) -> Option<Arc<Img>> {
@@ -494,10 +509,13 @@ impl Media {
             let Some(d) = dec.as_mut() else { break };
             while d.next <= n {
                 let idx = d.next;
-                let Some(img) = d.read() else {
+                let Some(mut img) = d.read() else {
                     *dec = None;
                     break;
                 };
+                if f.alpha == AlphaMode::Premultiplied {
+                    keep_file_colour(&mut img);
+                }
                 let img = Arc::new(img);
                 self.frames.lock().put((fk.clone(), idx), img.clone());
                 if idx == n {
