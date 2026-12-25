@@ -27,7 +27,8 @@ Drag footage from the Project panel into the Timeline or the viewer, or use File
 
 ## Footage settings
 
-- **Interpret Footage** sets frame rate, alpha, loops, pixel aspect and the colour profile.
+- **Interpret Footage** sets frame rate, alpha, loops, pixel aspect and the colour profile. Choose Premultiplied for footage whose colour is already multiplied by its transparency, when its soft edges look dark.
+- **Reload Footage** reads the files again after they changed on disk. A sequence stays a sequence, with any new frames, and your Interpret Footage settings stay.
 - **Proxies**: File > Set Proxy, Use Proxy and Create Proxy, for footage and compositions.
 - **File > Dependencies**: Collect Files, Consolidate Footage, Remove Unused Footage and Reduce Project. The Find Missing command (Cmd or Ctrl+K) lists missing footage, effects and fonts.
 

@@ -54,7 +54,7 @@ pub static COMMANDS: &[Cmd] = &[
     c("file.projectSettings", "Project Settings...", "File", "Cmd+Alt+Shift+K", "{bitDepth?: 8|16|32, timeDisplay?: timecode|frames, frameStart?, audioRate?, colorEngine?: profiles|ocio, ocioConfig? (.ocio path, empty for the built-in ACES config), workingSpace? (none, srgb, rec709, rec2020, p3, acescg ... or an OCIO colour space), linearize?: bool, blendLinear?: bool, anchor? 0-8 (default anchor for composition resizes, 4 = centre), display?, view? (OCIO), hdr?: clip|toneMap, outputSpace?, renderer?: gpu|cpu}", U, file::project_settings),
     c("file.cycleBitDepth", "Cycle Bit Depth", "", "", "{}", U, file::cycle_bit_depth),
     c("file.interpretFootage", "Interpret Footage...", "File/Interpret Footage", "Cmd+Alt+G", "{items?: [id], frameRate?, alpha?: straight|premultiplied|ignore, loops?, pixelAspect?, colorProfile? (auto, a profile id or an OCIO colour space), preserveRgb?: bool}", U, file::interpret),
-    c("file.replaceFootage", "Replace Footage...", "File/Replace Footage", "Cmd+H", "{path, items?: [id]}", U, file::replace_footage),
+    c("file.replaceFootage", "Replace Footage...", "File/Replace Footage", "Cmd+H", "{path, items?: [id], sequence?: bool (numbered stills as one sequence; default true in place of a movie or a sequence, false in place of a still)}", U, file::replace_footage),
     c("file.reloadFootage", "Reload Footage", "File", "Cmd+Alt+L", "{items?: [id]}", U, file::reload_footage),
     c("file.newCompFromSelection", "New Comp from Selection", "File", "", "{items?: [id]}", U, file::new_comp_from_selection),
     c("file.importSolid", "Solid...", "File/Import", "", "{name?, color?, width?, height?}", U, layer::new_solid_item),

@@ -468,8 +468,14 @@ pub fn replace_footage(e: &mut Engine, p: &Json) -> Res {
     let path = ps(p, "path").ok_or("pass `path`")?.to_string();
     let ids = items_param(e, p);
     let id = *ids.first().ok_or("select the footage to replace")?;
-    let f: Footage = media::probe(&path)?;
-    let name = Path::new(&path).file_name().and_then(|n| n.to_str()).unwrap_or(&path).to_string();
+    let moving = matches!(e.project.item(id).map(|i| &i.kind), Some(ItemKind::Footage(f)) if !f.is_still());
+    let mut warnings = vec![];
+    let mut q = p.clone();
+    q["sequence"] = json!(pb(p, "sequence").unwrap_or(moving));
+    let (f, name) = formats::probe(&path, &q, &mut warnings)?;
+    for w in &warnings {
+        e.toast(w, true);
+    }
     let media = e.media.clone();
     let pj = e.proj();
     let it = pj.item_mut(id).ok_or("no such item")?;
@@ -478,26 +484,37 @@ pub fn replace_footage(e: &mut Engine, p: &Json) -> Res {
     }
     it.kind = ItemKind::Footage(f);
     it.name = name;
-    Ok(json!({"item": id}))
+    Ok(json!({"item": id, "warnings": warnings}))
 }
 
 pub fn reload_footage(e: &mut Engine, p: &Json) -> Res {
     let ids = items_param(e, p);
     let mut n = 0;
+    let mut warnings = vec![];
+    let mut errors = vec![];
     for id in ids {
-        let path = match e.project.item(id).map(|i| &i.kind) {
-            Some(ItemKind::Footage(f)) => f.path.clone(),
+        let old = match e.project.item(id).map(|i| &i.kind) {
+            Some(ItemKind::Footage(f)) if !f.path.is_empty() => f.clone(),
             _ => continue,
         };
-        e.media.forget(&path);
-        if let Ok(f) = media::probe(&path) {
-            if let Some(it) = e.proj().item_mut(id) {
-                it.kind = ItemKind::Footage(f);
+        e.media.forget(&old.path);
+        match formats::reprobe(&old, &mut warnings) {
+            Ok(f) => {
+                if let Some(it) = e.proj().item_mut(id) {
+                    it.kind = ItemKind::Footage(f);
+                }
+                n += 1;
             }
-            n += 1;
+            Err(err) => errors.push(err),
         }
     }
-    Ok(json!({"reloaded": n}))
+    if n == 0 && !errors.is_empty() {
+        return Err(errors.join("; "));
+    }
+    for w in warnings.iter().chain(&errors) {
+        e.toast(w, true);
+    }
+    Ok(json!({"reloaded": n, "warnings": warnings, "errors": errors}))
 }
 
 pub fn new_comp_from_selection(e: &mut Engine, p: &Json) -> Res {

@@ -33,7 +33,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `file.interpretFootage` Interpret Footage · File > Interpret Footage · Cmd+Alt+G
   `{items?: [id], frameRate?, alpha?: straight|premultiplied|ignore, loops?, pixelAspect?, colorProfile? (auto, a profile id or an OCIO colour space), preserveRgb?: bool}`
 - `file.replaceFootage` Replace Footage · File > Replace Footage · Cmd+H
-  `{path, items?: [id]}`
+  `{path, items?: [id], sequence?: bool (numbered stills as one sequence; default true in place of a movie or a sequence, false in place of a still)}`
 - `file.reloadFootage` Reload Footage · File · Cmd+Alt+L
   `{items?: [id]}`
 - `file.newCompFromSelection` New Comp from Selection · File

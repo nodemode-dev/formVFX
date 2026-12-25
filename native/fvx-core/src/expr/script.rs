@@ -1742,7 +1742,7 @@ fn footage_replace(it: &mut Interp, this: &V, a: Vec<V>) -> R {
     let h = this_h(this)?;
     let H::Footage(id) = &*h else { return Ok(V::Undef) };
     let path = path_arg(it, &arg(&a, 0))?;
-    exec(it, "file.replaceFootage", json!({"path": path, "items": [id]}))?;
+    exec(it, "file.replaceFootage", json!({"path": path, "items": [id], "sequence": false}))?;
     Ok(V::Undef)
 }
 

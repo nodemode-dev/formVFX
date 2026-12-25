@@ -571,6 +571,7 @@ impl Media {
         }
         fr.order.retain(|k| k.0 != path && !k.0.starts_with(&prefix));
         self.audio.lock().retain(|k, _| k.0 != path);
+        self.aux.lock().clear();
     }
 
     pub fn purge(&self) {

@@ -724,3 +724,14 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - Every chosen file ran the sequence search by itself, so five frames of one sequence made five equal items. `import` remembers the frames of each sequence it brought in and skips a later path that is one of them. Paths are compared as paths, so mixed separators on Windows still match. Recent footage lists only the files that made an item.
 - One frame still brings in the whole sequence, and `sequence: false` still makes stills; the interface asks which one is meant (see the interface log).
 - Checked through the Python module: five frames give one item, five with `sequence: false` give five, frames of two sequences in one call give two.
+
+## Reload and Replace Footage know sequences (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/formats.rs` (`reprobe`), `engine/cmd/file.rs` (`reload_footage`, `replace_footage`), `render/media.rs` (`forget`), `expr/script.rs` (`footage_replace`).
+- Both commands described the file with `media::probe`, which knows one file: a sequence became a still, and a PSD layer, a PDF page or an EXR layer became the whole document. Reload also dropped everything set in Interpret Footage.
+- `reprobe` goes through the import's own `probe` with the item's sequence, layer and page, then puts back alpha, loops, pixel aspect, colour profile and Preserve RGB. Size, length, transfer and the frame list are measured again. A PSD layer is found by its place when the name there still matches, and by name otherwise.
+- **Frame rate.** A sequence keeps its rate. A movie keeps a rate that differs from its native one, because the person set it, and takes the file's rate otherwise; the length follows.
+- A sequence with one frame left stays a sequence, so its layers do not turn into stills. A first frame that is gone is replaced by the first that is there.
+- A reload that reads nothing says why; it used to answer with zero. Gaps in the numbering are reported as at import. The EXR channel cache is emptied with the rest.
+- **Replace** looks for a sequence when a movie or a sequence is replaced, and takes the one file when a still is; `sequence` decides otherwise. A script's `replace()` means one file, so it passes false. The new material keeps no interpretation, as before.
+- Checked through the Python module: a sequence re-rendered with four more frames, a movie that grew from 1 to 3 s with its own rate and pixel aspect, a numbered still, and the three replacements.
