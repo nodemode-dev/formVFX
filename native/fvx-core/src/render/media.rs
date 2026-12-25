@@ -3,6 +3,8 @@ use std::io::Read;
 use std::path::Path;
 use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::SystemTime;
 
 use parking_lot::Mutex;
 use rayon::prelude::*;
@@ -325,6 +327,12 @@ pub fn shared() -> Option<Arc<Media>> {
     SHARED.get()?.lock().upgrade()
 }
 
+fn file_stamp(path: &str) -> Option<(u64, u64)> {
+    let m = std::fs::metadata(path).ok()?;
+    let ms = m.modified().ok().and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
+    Some((m.len(), ms))
+}
+
 #[derive(Default)]
 pub struct Media {
     pub models: super::model3d::ModelCache,
@@ -334,9 +342,30 @@ pub struct Media {
     decoders: Mutex<HashMap<String, Arc<Mutex<Option<Decoder>>>>>,
     audio: Mutex<HashMap<(String, u32), Arc<Vec<f32>>>>,
     aux: Mutex<VecDeque<(String, Arc<super::exr::Aux>)>>,
+    stamps: Mutex<HashMap<String, String>>,
+    forgets: AtomicU64,
 }
 
 impl Media {
+    pub fn forgets(&self) -> u64 {
+        self.forgets.load(Ordering::SeqCst)
+    }
+
+    pub fn stamp(&self, f: &Footage) -> String {
+        let one = std::slice::from_ref(&f.path);
+        let (files, key) = if f.kind == FootageKind::Sequence && !f.sequence.is_empty() { (f.sequence.as_slice(), format!("{}\u{1}{}", f.path, f.sequence.len())) } else { (one, f.path.clone()) };
+        let held = matches!(f.kind, FootageKind::Image | FootageKind::Sequence | FootageKind::Video);
+        if held && let Some(s) = self.stamps.lock().get(&key) {
+            return s.clone();
+        }
+        let found: Vec<Option<(u64, u64)>> = files.iter().map(|p| file_stamp(p)).collect();
+        let s = super::roto::sha256_hex(format!("{key}{files:?}{found:?}").as_bytes());
+        if held && found.first().is_some_and(Option::is_some) {
+            self.stamps.lock().insert(key, s.clone());
+        }
+        s
+    }
+
     pub fn aux(&self, f: &Footage, source_t: f64) -> Option<Arc<super::exr::Aux>> {
         if f.missing {
             return None;
@@ -358,8 +387,13 @@ impl Media {
         if let Some(a) = self.aux.lock().iter().find(|a| a.0 == path) {
             return Some(a.1.clone());
         }
+        let seen = self.forgets();
+        self.stamp(f);
         let a = Arc::new(super::exr::read_aux(&path).ok()?);
         let mut q = self.aux.lock();
+        if self.forgets() != seen {
+            return Some(a);
+        }
         q.push_back((path, a.clone()));
         while q.len() > 8 {
             q.pop_front();
@@ -371,8 +405,12 @@ impl Media {
         if let Some(d) = self.psd.lock().get(path) {
             return Some(d.clone());
         }
+        let seen = self.forgets();
         let d = Arc::new(super::psd::open(path).ok()?);
-        self.psd.lock().insert(path.to_string(), d.clone());
+        let mut psd = self.psd.lock();
+        if self.forgets() == seen {
+            psd.insert(path.to_string(), d.clone());
+        }
         Some(d)
     }
 
@@ -411,8 +449,13 @@ impl Media {
         if let Some(i) = self.stills.lock().get(&key) {
             return Some(i.clone());
         }
+        let seen = self.forgets();
+        self.stamp(f);
         let out = Arc::new(self.decode(f, path)?);
-        self.stills.lock().insert(key, out.clone());
+        let mut stills = self.stills.lock();
+        if self.forgets() == seen {
+            stills.insert(key, out.clone());
+        }
         Some(out)
     }
 
@@ -471,8 +514,13 @@ impl Media {
             if let Some(i) = self.frames.lock().get(&key) {
                 return Some(i);
             }
+            let seen = self.forgets();
+            self.stamp(f);
             let img = Arc::new(self.decode(f, &f.sequence[n as usize])?);
-            self.frames.lock().put(key, img.clone());
+            let mut frames = self.frames.lock();
+            if self.forgets() == seen {
+                frames.put(key, img.clone());
+            }
             return Some(img);
         }
         if f.kind == FootageKind::Vector {
@@ -492,6 +540,8 @@ impl Media {
         if let Some(i) = self.frames.lock().get(&key) {
             return Some(i);
         }
+        let seen = self.forgets();
+        self.stamp(f);
         let slot = self.decoders.lock().entry(fk.clone()).or_default().clone();
         let mut dec = slot.lock();
         if let Some(i) = self.frames.lock().get(&key) {
@@ -517,7 +567,11 @@ impl Media {
                     keep_file_colour(&mut img);
                 }
                 let img = Arc::new(img);
-                self.frames.lock().put((fk.clone(), idx), img.clone());
+                let mut frames = self.frames.lock();
+                if self.forgets() == seen {
+                    frames.put((fk.clone(), idx), img.clone());
+                }
+                drop(frames);
                 if idx == n {
                     last = Some(img);
                 }
@@ -542,6 +596,7 @@ impl Media {
         if let Some(a) = self.audio.lock().get(&key) {
             return Some(a.clone());
         }
+        let seen = self.forgets();
         let out = tool_command("ffmpeg")
             .args(["-v", "error", "-nostdin", "-i", path, "-vn", "-sn", "-f", "f32le", "-ac", "2", "-ar", &rate.to_string(), "-"])
             .stdin(Stdio::null())
@@ -553,11 +608,15 @@ impl Media {
         }
         let samples: Vec<f32> = out.stdout.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
         let a = Arc::new(samples);
-        self.audio.lock().insert(key, a.clone());
+        let mut audio = self.audio.lock();
+        if self.forgets() == seen {
+            audio.insert(key, a.clone());
+        }
         Some(a)
     }
 
     pub fn forget(&self, path: &str) {
+        self.forgets.fetch_add(1, Ordering::SeqCst);
         self.stills.lock().retain(|k, _| k != path && !k.starts_with(&format!("{path}\u{1}")));
         self.psd.lock().remove(path);
         let prefix = format!("{path}\u{1}");
@@ -570,11 +629,15 @@ impl Media {
             }
         }
         fr.order.retain(|k| k.0 != path && !k.0.starts_with(&prefix));
+        drop(fr);
         self.audio.lock().retain(|k, _| k.0 != path);
         self.aux.lock().clear();
+        self.stamps.lock().retain(|k, _| k != path && !k.starts_with(&prefix));
+        self.forgets.fetch_add(1, Ordering::SeqCst);
     }
 
     pub fn purge(&self) {
+        self.forgets.fetch_add(1, Ordering::SeqCst);
         self.stills.lock().clear();
         self.psd.lock().clear();
         let mut fr = self.frames.lock();
@@ -584,5 +647,7 @@ impl Media {
         drop(fr);
         self.audio.lock().clear();
         self.aux.lock().clear();
+        self.stamps.lock().clear();
+        self.forgets.fetch_add(1, Ordering::SeqCst);
     }
 }

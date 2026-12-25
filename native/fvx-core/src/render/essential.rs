@@ -7,6 +7,17 @@ pub fn overridden(pr: &Prop) -> bool {
     !pr.keys.is_empty() || pr.expr.as_ref().is_some_and(|x| x.enabled && !x.text.trim().is_empty()) || pr.value != pr.default
 }
 
+pub fn media_items(project: &Project, l: &Layer) -> Vec<u64> {
+    let Some(g) = l.props.sub(GROUP) else { return vec![] };
+    let Some(sub) = l.source.and_then(|s| project.comp(s)) else { return vec![] };
+    let mut out = vec![];
+    for ip in sub.essential.iter().filter(|c| c.kind == "media").filter_map(|c| g.get(&c.id)) {
+        out.push(ip.value.num().round() as u64);
+        out.extend(ip.keys.iter().map(|k| k.value.num().round() as u64));
+    }
+    out
+}
+
 pub fn patched(project: &Project, ev: &Eval, l: &Layer, src: u64) -> Option<Project> {
     let g = l.props.sub(GROUP)?;
     let sub = project.comp(src)?;

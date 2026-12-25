@@ -855,3 +855,13 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - **Between samples.** Positions were cut to a whole index. `(k / 48000) * 48000` often lands just under `k`, so the mix read about one sample in ten twice and skipped the next, a crackle on every footage layer in previews and renders. `sample` interpolates between the two neighbours.
 - **A frozen time is silent.** It used to repeat one sample, which is a constant offset in the mix.
 - Checked through the Python module with a 440 then 880 Hz file: remap to half speed, freeze, stretch 200, reverse, two loops. A 440 Hz tone started at 0.3 s had noise 31 dB under it before and 74 dB now.
+
+## The disk cache key names the pixels in memory (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `render/media.rs` (`stamp`, `forgets`, `forget`), `render/diskcache.rs` (`closure_hash`), `render/essential.rs` (`media_items`), `engine/state.rs` (`FrameJob::keyed`).
+- **Cause.** The key took a file's size and time from the disk while the pixels came from the memory cache. After an edit in another program, the next project change stored the old picture under the new file's key, and Reload Footage or a restart then read it back.
+- `Media::stamp` remembers the stamp from the moment a file is first read, and Reload Footage, Replace and Purge drop it together with the pixels. The key always describes what is in memory: the old picture stays until Reload Footage, as before, and never enters the new file's frames. Models and SVG are read again by themselves when the file changes, so theirs is taken fresh each time.
+- A sequence is stamped over all its frames, once, so a re-render of frames 30 to 60 counts too. Proxies are stamped.
+- A frame that was still decoding when its file was forgotten is not put back in memory (`forgets` counts, and each cache compares it under its own lock).
+- The key also follows compositions used as a texture, the source of a VR or stereo composition, and footage swapped in through Template Controls. Changing one of those used to return the old frame.
+- Checked through the Python module with the cache on: a still edited outside before a project change, Reload Footage and Purge; frame 3 of a sequence; a proxy; a swapped footage item; a hidden layer in a texture composition. Each returned the old frame before.

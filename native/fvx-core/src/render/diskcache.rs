@@ -7,6 +7,7 @@ use std::time::SystemTime;
 use parking_lot::Mutex;
 use serde_json::{Map, Value as Json, json};
 
+use super::media::Media;
 use crate::model::{ItemKind, Project};
 
 pub fn data_dir() -> PathBuf {
@@ -230,14 +231,16 @@ fn stamp(path: &str) -> Json {
     }
 }
 
-type Prefix = Mutex<Option<(std::sync::Arc<Project>, u64, String)>>;
+type Prefix = Mutex<Option<(std::sync::Arc<Project>, u64, (usize, u64), String)>>;
 
-pub fn closure_hash(project: &std::sync::Arc<Project>, comp: u64) -> String {
+pub fn closure_hash(project: &std::sync::Arc<Project>, comp: u64, media: &Media) -> String {
     static P: OnceLock<Prefix> = OnceLock::new();
     let cache = P.get_or_init(|| Mutex::new(None));
-    if let Some((p, c, h)) = cache.lock().as_ref()
+    let held = (std::ptr::from_ref(media) as usize, media.forgets());
+    if let Some((p, c, m, h)) = cache.lock().as_ref()
         && std::sync::Arc::ptr_eq(p, project)
         && *c == comp
+        && *m == held
     {
         return h.clone();
     }
@@ -248,13 +251,17 @@ pub fn closure_hash(project: &std::sync::Arc<Project>, comp: u64) -> String {
             continue;
         }
         if let Some(cc) = project.comp(c) {
+            let mut used: Vec<u64> = cc.vr.iter().map(|v| v.source).chain(cc.stereo.iter().map(|s| s.source)).collect();
             for l in &cc.layers {
-                if let Some(s) = l.source {
-                    if project.comp(s).is_some() {
-                        stack.push(s);
-                    } else {
-                        ids.insert(s);
-                    }
+                used.extend(l.source);
+                used.extend(super::comp::comp_texture(l).map(|t| t.0));
+                used.extend(super::essential::media_items(project, l));
+            }
+            for s in used {
+                if project.comp(s).is_some() {
+                    stack.push(s);
+                } else {
+                    ids.insert(s);
                 }
             }
         }
@@ -267,10 +274,14 @@ pub fn closure_hash(project: &std::sync::Arc<Project>, comp: u64) -> String {
     let mut stamps: Vec<Json> = ids
         .iter()
         .filter_map(|id| project.item(*id))
-        .filter_map(|it| match &it.kind {
-            ItemKind::Footage(f) => Some(stamp(f.sequence.first().map(String::as_str).unwrap_or(&f.path))),
-            _ => None,
+        .flat_map(|it| {
+            let own = match &it.kind {
+                ItemKind::Footage(f) => Some(f),
+                _ => None,
+            };
+            own.into_iter().chain(it.proxy.as_ref().filter(|p| p.enabled).map(|p| &p.footage))
         })
+        .map(|f| json!(media.stamp(f)))
         .collect();
     const EXT: [&str; 11] = [".cube", ".3dl", ".spi1d", ".spi3d", ".spimtx", ".clf", ".ctf", ".cc", ".ccc", ".cdl", ".ocio"];
     for tok in text.split('"') {
@@ -282,6 +293,6 @@ pub fn closure_hash(project: &std::sync::Arc<Project>, comp: u64) -> String {
     text.push_str(&serde_json::to_string(&stamps).unwrap_or_default());
     text.push_str(env!("CARGO_PKG_VERSION"));
     let h = super::roto::sha256_hex(text.as_bytes());
-    *cache.lock() = Some((project.clone(), comp, h.clone()));
+    *cache.lock() = Some((project.clone(), comp, held, h.clone()));
     h
 }

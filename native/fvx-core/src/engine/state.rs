@@ -639,7 +639,7 @@ impl FrameJob {
 
     fn keyed(mut self, e: &Engine) -> FrameJob {
         if crate::render::diskcache::enabled() {
-            let base = crate::render::diskcache::closure_hash(&self.project, self.comp);
+            let base = crate::render::diskcache::closure_hash(&self.project, self.comp, &self.media);
             let disp = format!("{:?}|{}", crate::engine::cmd::color::display_of(e), e.project.settings.renderer);
             let text = format!("{base}|{:.6}|{:.5}|{}|{}|{:?}|{}|{:?}|{disp}|{}|{:?}|{}", self.t, self.scale, self.guides, self.transparent, self.bg, self.channel, self.view, self.exposure, self.custom_rgb, self.fast);
             self.cache_key = Some(crate::render::roto::sha256_hex(text.as_bytes()));
