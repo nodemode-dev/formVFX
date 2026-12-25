@@ -74,13 +74,9 @@ pub fn delete(e: &mut Engine, p: &Json) -> Res {
         }
         i += 1;
     }
+    super::links::drop_sources(e, &all.iter().copied().collect())?;
     let pj = e.proj();
     pj.items.retain(|it| !all.contains(&it.id));
-    for it in pj.items.iter_mut() {
-        if let ItemKind::Comp(c) = &mut it.kind {
-            c.layers.retain(|l| !l.source.is_some_and(|s| all.contains(&s)));
-        }
-    }
     pj.render_queue.retain(|r| !all.contains(&r.comp));
     e.state.project_selection.clear();
     e.state.open_comps.retain(|c| !all.contains(c));

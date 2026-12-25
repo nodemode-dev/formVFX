@@ -16,7 +16,7 @@ Layer > New adds **Text**, **Solid**, **Light**, **Camera**, **Null Object**, **
 - **Switches**: video, audio, solo, lock, shy, collapse, quality, effects, frame blending, motion blur, adjustment and 3D.
 - **Blend mode** (39 modes), **parent** and **track matte** per layer.
 - **Track Matte** (the Timeline column, or the Layer menu) cuts a layer with any other layer: choose the matte layer, then Alpha, Alpha Inverted, Luma or Luma Inverted. The matte layer is hidden while it is used and comes back when the matte is removed or changed. Greyed layers have no picture to cut with. The matte works between its layer's in and out points.
-- **Layer > Pre-compose** moves layers into a precomp.
+- **Layer > Pre-compose** moves layers into a precomp. A matte layer pre-composed on its own stays the matte of the layers that used it.
 - **Layer > Time**: time stretch, time remapping, freeze frames, time reversal and Reset Time Offset.
 - **Layer > Frame Blending**, including Pixel Motion.
 - **Layer > Layer Styles**: the nine styles with Blending Options and Global Light.

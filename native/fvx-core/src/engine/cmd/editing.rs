@@ -1067,8 +1067,7 @@ fn work_area_edit(e: &mut Engine, p: &Json, extract: bool) -> Res {
                 }
             }
             (false, false) => {
-                let cm = e.proj().comp_mut(cid).ok_or("no composition")?;
-                cm.layers.retain(|x| x.id != id);
+                super::links::take_out(e, cid, &[id])?;
             }
         }
     }

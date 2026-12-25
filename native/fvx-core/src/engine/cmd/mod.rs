@@ -29,6 +29,7 @@ pub mod keys;
 pub mod keytools;
 pub mod layer;
 pub mod layermisc;
+pub mod links;
 pub mod markers;
 pub mod mask;
 pub mod maskshape;

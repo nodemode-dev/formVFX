@@ -15,6 +15,18 @@ pub fn new_project(e: &mut Engine, _: &Json) -> Res {
 }
 
 pub fn read_project(path: &str) -> Result<(Project, bool), String> {
+    let (mut p, imported) = parse_project(path)?;
+    for it in p.items.iter_mut() {
+        let ItemKind::Comp(c) = &mut it.kind else { continue };
+        let ids: HashSet<u64> = c.layers.iter().map(|l| l.id).collect();
+        for l in c.layers.iter_mut() {
+            l.track_matte = l.track_matte.filter(|m| ids.contains(&m.layer));
+        }
+    }
+    Ok((p, imported))
+}
+
+fn parse_project(path: &str) -> Result<(Project, bool), String> {
     let ext = Path::new(path).extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
     if !Path::new(path).is_file() {
         return Err(format!("no project at {path}"));

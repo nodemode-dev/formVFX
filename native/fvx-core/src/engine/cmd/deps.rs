@@ -30,27 +30,24 @@ pub fn used_by(p: &Project, roots: &[u64]) -> HashSet<u64> {
     keep
 }
 
-fn drop_items(e: &mut Engine, gone: &HashSet<u64>) {
+fn drop_items(e: &mut Engine, gone: &HashSet<u64>) -> Result<(), String> {
+    super::links::drop_sources(e, gone)?;
     let pj = e.proj();
     pj.items.retain(|it| !gone.contains(&it.id));
-    for it in pj.items.iter_mut() {
-        if let ItemKind::Comp(c) = &mut it.kind {
-            c.layers.retain(|l| !l.source.is_some_and(|s| gone.contains(&s)));
-        }
-    }
     pj.render_queue.retain(|r| !gone.contains(&r.comp));
     e.state.project_selection.retain(|i| !gone.contains(i));
     e.state.open_comps.retain(|c| !gone.contains(c));
     if e.state.active_comp.is_some_and(|c| gone.contains(&c)) {
         e.state.active_comp = e.state.open_comps.last().copied();
     }
+    Ok(())
 }
 
 pub fn remove_unused(e: &mut Engine, _: &Json) -> Res {
     let p = &e.project;
     let gone: HashSet<u64> = p.items.iter().filter(|it| matches!(it.kind, ItemKind::Footage(_) | ItemKind::Solid(_)) && p.uses_item(it.id) == 0).map(|it| it.id).collect();
     let n = gone.len();
-    drop_items(e, &gone);
+    drop_items(e, &gone)?;
     e.set_label("Remove Unused Footage");
     Ok(json!({"removed": n}))
 }
@@ -84,7 +81,7 @@ pub fn consolidate(e: &mut Engine, _: &Json) -> Res {
         }
     }
     let gone: HashSet<u64> = remap.iter().map(|x| x.0).collect();
-    drop_items(e, &gone);
+    drop_items(e, &gone)?;
     e.set_label("Consolidate All Footage");
     Ok(json!({"consolidated": n}))
 }
@@ -100,7 +97,7 @@ pub fn reduce(e: &mut Engine, _: &Json) -> Res {
     let keep = used_by(&e.project, &roots);
     let gone: HashSet<u64> = e.project.items.iter().map(|i| i.id).filter(|i| !keep.contains(i)).collect();
     let n = gone.len();
-    drop_items(e, &gone);
+    drop_items(e, &gone)?;
     e.set_label("Reduce Project");
     Ok(json!({"removed": n, "kept": keep.len()}))
 }

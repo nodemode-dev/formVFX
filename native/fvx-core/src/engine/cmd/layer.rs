@@ -484,38 +484,7 @@ pub fn set_parent(e: &mut Engine, p: &Json) -> Res {
         if cyc {
             return Err("that parent would create a loop".into());
         }
-        let l = comp.layer(*id).ok_or("no layer")?;
-        let world = ev.world_matrix(l);
-        let new_parent_world = parent.and_then(|pid| comp.layer(pid)).map(|pl| ev.world_matrix(pl)).unwrap_or_default();
-        let local = new_parent_world.inverse().map(|inv| inv * world);
-        let lm = e.layer_mut(cid, *id)?;
-        lm.parent = parent;
-        if let Some(local) = local
-            && !lm.props.sub("transform").and_then(|t| t.get("position")).is_some_and(|q| q.is_animated())
-        {
-            let m = &local.0;
-            let anchor = lm.props.sub("transform").and_then(|t| t.get("anchor")).map(|a| a.value.vec3()).unwrap_or([0.0; 3]);
-            let pos = local.apply(anchor);
-            let sx = (m[0][0] * m[0][0] + m[1][0] * m[1][0] + m[2][0] * m[2][0]).sqrt();
-            let sy = (m[0][1] * m[0][1] + m[1][1] * m[1][1] + m[2][1] * m[2][1]).sqrt();
-            let rot = m[1][0].atan2(m[0][0]).to_degrees();
-            if let Some(t) = lm.props.sub_mut("transform") {
-                if let Some(q) = t.get_mut("position") {
-                    q.value = Value::Vec3(pos);
-                }
-                if let Some(q) = t.get_mut("scale")
-                    && !q.is_animated()
-                {
-                    let z = q.value.vec3()[2];
-                    q.value = Value::Vec3([sx * 100.0, sy * 100.0, z]);
-                }
-                if let Some(q) = t.get_mut("rotation")
-                    && !q.is_animated()
-                {
-                    q.value = Value::Num(rot);
-                }
-            }
-        }
+        super::links::reparent(&ev, e.layer_mut(cid, *id)?, parent);
     }
     Ok(json!({"layers": ids, "parent": parent}))
 }
@@ -562,14 +531,7 @@ pub fn put_matte(e: &mut Engine, cid: u64, lid: u64, next: Option<(u64, Option<M
     }
     let left = old.filter(|o| new.is_none_or(|n| n.layer != o.layer));
     if let Some(o) = left.filter(|o| o.hid) {
-        match c.layers.iter_mut().filter_map(|l| l.track_matte.as_mut()).find(|m| m.layer == o.layer) {
-            Some(m) => m.hid = true,
-            None => {
-                if let Some(l) = c.layer_mut(o.layer) {
-                    l.switches.video = true;
-                }
-            }
-        }
+        super::links::free_matte(c, o.layer);
     }
     if let Some(n) = new.filter(|n| old.is_none_or(|o| o.layer != n.layer))
         && let Some(l) = c.layer_mut(n.layer)
@@ -734,27 +696,37 @@ pub fn precompose(e: &mut Engine, p: &Json) -> Res {
     let name = ps(p, "name").map(str::to_string).unwrap_or_else(|| format!("Pre-comp {n}"));
     let moved: Vec<crate::model::Layer> = ids.iter().filter_map(|id| comp.layer(*id).cloned()).collect();
     let top = ids.iter().filter_map(|id| comp.index_of(*id)).min().unwrap_or(0);
+    let was = e.project.clone();
+    let ev = Eval::new(&was, cid, &comp, e.time_of(cid));
+    let left: Vec<(u64, Matte)> = comp.layers.iter().filter(|l| !ids.contains(&l.id)).filter_map(|l| Some((l.id, l.track_matte.filter(|m| ids.contains(&m.layer))?))).collect();
+    let drawn: Vec<u64> = moved.iter().filter(|l| was.draws(l)).map(|l| l.id).collect();
     let nid = super::comp::make_comp(e, &name, comp.width, comp.height, comp.frame_rate, comp.duration, comp.background);
     if let Some(nc) = e.proj().comp_mut(nid) {
         nc.layers = moved.clone();
         for l in nc.layers.iter_mut() {
             if l.parent.is_some_and(|pp| !ids.contains(&pp)) {
-                l.parent = None;
+                super::links::reparent(&ev, l, None);
             }
             if l.track_matte.is_some_and(|m| !ids.contains(&m.layer)) {
                 l.track_matte = None;
             }
         }
-    }
-    let c = e.proj().comp_mut(cid).ok_or("no comp")?;
-    c.layers.retain(|l| !ids.contains(&l.id));
-    for l in c.layers.iter_mut() {
-        if l.parent.is_some_and(|pp| ids.contains(&pp)) {
-            l.parent = None;
+        for (_, m) in left.iter().filter(|x| x.1.hid || drawn == [x.1.layer]) {
+            super::links::free_matte(nc, m.layer);
         }
     }
+    super::links::take_out(e, cid, &ids)?;
     let l = footage_layer(e, cid, nid, 0.0, None, None)?;
     let lid = add_layer(e, cid, l, Some(top));
+    let c = e.proj().comp_mut(cid).ok_or("no comp")?;
+    for (id, m) in left.iter().filter(|x| drawn == [x.1.layer]) {
+        if let Some(l) = c.layer_mut(*id) {
+            l.track_matte = Some(Matte { layer: lid, ..*m });
+        }
+        if let Some(l) = c.layer_mut(lid) {
+            l.switches.video = comp.layer(m.layer).is_some_and(|x| x.switches.video);
+        }
+    }
     select_only(e, &[lid]);
     if pb(p, "open").unwrap_or(false) {
         e.state.active_comp = Some(nid);
@@ -1048,18 +1020,7 @@ pub fn duplicate(e: &mut Engine, p: &Json) -> Res {
 }
 
 pub fn delete_layers(e: &mut Engine, cid: u64, ids: &[u64]) -> Result<usize, String> {
-    let c = e.proj().comp_mut(cid).ok_or("no comp")?;
-    let before = c.layers.len();
-    c.layers.retain(|l| !ids.contains(&l.id));
-    for l in c.layers.iter_mut() {
-        if l.parent.is_some_and(|p| ids.contains(&p)) {
-            l.parent = None;
-        }
-        if l.track_matte.is_some_and(|m| ids.contains(&m.layer)) {
-            l.track_matte = None;
-        }
-    }
-    let n = before - c.layers.len();
+    let n = super::links::take_out(e, cid, ids)?;
     e.state.selected_layers.retain(|l| !ids.contains(l));
     e.state.selected_props.retain(|(l, _)| !ids.contains(l));
     Ok(n)
