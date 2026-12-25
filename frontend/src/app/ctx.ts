@@ -13,7 +13,7 @@ import { sequenceChoice } from '../ui/import-choice';
 import { runProjectSettings } from '../ui/project-settings';
 import { toast } from '../ui/toast';
 
-const REPLACES_PROJECT = new Set(['file.open', 'file.newProject', 'file.closeProject', 'file.openRecent', 'file.openDemoProject', 'templates.create']);
+const REPLACES_PROJECT = new Set(['file.open', 'file.newProject', 'file.closeProject', 'file.revert', 'file.openRecent', 'file.openDemoProject', 'templates.create']);
 
 export type ToolId =
   | 'selection' | 'hand' | 'zoom' | 'rotation' | 'orbit' | 'pan3d' | 'dolly' | 'panBehind'

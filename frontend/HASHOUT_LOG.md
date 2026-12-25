@@ -788,3 +788,8 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - The import dialog and both drop places ask. The Media Browser does not: it already shows a run of stills as one row that says so.
 - The four sentences are in all 23 `tables/everyday/<lang>.json`; es-MX and fr-CA take them from es and fr.
 - Checked in Chrome with the module on its own page: the three answers, Escape, the focus going back to where it was, and the German text. Not seen inside the running app.
+
+## Revert asks about unsaved changes (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `src/app/ctx.ts` (`REPLACES_PROJECT`), `backend/app/agent/tools.py` (`REPLACING_COMMANDS`), `native/fvx-core/src/engine/menus.rs` (`item`).
+- `file.revert` opens the saved file again, which clears Undo, but it was in neither list of commands that replace the project. The window now asks Save, Don't Save or Cancel first, and an agent is refused without `discard`, as for Open. A project without a file has nothing to go back to, so the menu entry is greyed there.

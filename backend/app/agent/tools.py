@@ -58,7 +58,7 @@ GUIDES = {
 RENDER_WAIT_SECONDS = 600
 COMFY_MEDIA = frozenset({"image", "mask", "frames", "movie", "video", "keyframes", "media"})
 REPLACING_ACTIONS = ("new", "open", "close", "demo")
-REPLACING_COMMANDS = frozenset({"file.newProject", "file.open", "file.closeProject", "file.openRecent", "file.openDemoProject", "templates.create"})
+REPLACING_COMMANDS = frozenset({"file.newProject", "file.open", "file.closeProject", "file.revert", "file.openRecent", "file.openDemoProject", "templates.create"})
 RENDER_NEXT = "The render runs in the engine, independent of this call: call wait {timeout} until it is done, or execute renderQueue.list for progress and renderQueue.stop to cancel."
 PROMPTS = [{"name": "workflow", "title": "How to build in formvfx", "description": "The loop for compositions, layers, animation, effects, looking at the result and rendering.", "arguments": []}]
 
@@ -83,7 +83,7 @@ TOOLS = [
     _tool("list_commands", "formvfx's commands (every menu item, button and drag is one): id, label, menu path, parameter summary, enabled now. Filter by text or namespace (layer, comp, keys, effect, mask, text, shape, camera, track, renderQueue, view, file...).",
           {"filter": {"type": "string"}, "namespace": {"type": "string"}, "enabledOnly": {"type": "boolean", "default": False}, "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 200}}, read=True, idempotent=True),
     _tool("describe_command", "One command in full: label, menu, parameter documentation and JSON Schema, whether it is undoable and enabled now.", {"command": {"type": "string"}}, ["command"], read=True, idempotent=True),
-    _tool("execute", "Runs one formvfx command by id with its parameters (see describe_command) and returns its result. Undoable commands are one step in the person's History. Commands that replace the open project (file.newProject, file.open, file.closeProject, file.openRecent, file.openDemoProject, templates.create) refuse while it has unsaved changes unless discard is true.",
+    _tool("execute", "Runs one formvfx command by id with its parameters (see describe_command) and returns its result. Undoable commands are one step in the person's History. Commands that replace the open project (file.newProject, file.open, file.closeProject, file.revert, file.openRecent, file.openDemoProject, templates.create) refuse while it has unsaved changes unless discard is true.",
           {"command": {"type": "string"}, "params": {"type": "object", "description": "The command's parameters.", "additionalProperties": True}, "discard": _DISCARD}, ["command"]),
     _tool("batch", "Runs several commands as one undo step. Each step is {command, params}; a string \"$N.key\" in a later step's params is replaced by step N's result field, counting steps from 1, e.g. {\"layer\": \"$1.layer\"} is the layer the first step made. atomic (default true) undoes everything if one step fails.",
           {"steps": {"type": "array", "items": {"type": "object", "properties": {"command": {"type": "string"}, "params": {"type": "object", "additionalProperties": True}}, "required": ["command"]}, "minItems": 1, "maxItems": 500},
