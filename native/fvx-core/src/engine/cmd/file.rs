@@ -175,11 +175,15 @@ pub fn increment_and_save(e: &mut Engine, _: &Json) -> Res {
     let cur = e.path.clone().ok_or("save the project first")?;
     let pb_ = Path::new(&cur);
     let stem = pb_.file_stem().and_then(|s| s.to_str()).unwrap_or("Project");
-    let base = stem.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end_matches([' ', '_']);
+    let base = stem.trim_end_matches(|c: char| c.is_ascii_digit());
+    let digits = &stem[base.len()..];
+    let (base, width, mut n) = match digits.parse::<u64>().ok().and_then(|n| n.checked_add(1)) {
+        Some(n) => (base.to_string(), digits.len(), n),
+        None => (format!("{stem} "), 1, 2),
+    };
     let dir = pb_.parent().map(Path::to_path_buf).unwrap_or_default();
-    let mut n = 2;
     let path = loop {
-        let cand = dir.join(format!("{base} {n}.{EXTENSION}"));
+        let cand = dir.join(format!("{base}{n:0width$}.{EXTENSION}"));
         if !cand.exists() {
             break cand;
         }

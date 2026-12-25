@@ -778,3 +778,8 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 
 - Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/layer.rs` (`select`), `engine/cmd/comp.rs` (`new`, `open`), `engine/cmd/text.rs` (`edit`).
 - `edit.clear` and `edit.copy` look at the selected keyframes first, and selecting another layer kept them, so Delete removed keyframes of the layer selected before instead of the highlighted layer. Selecting a layer, opening a composition and starting a text edit now drop the keyframes of layers that are no longer selected, as `select` already did for properties and mask points. Taking one layer out of the selection drops all three for that layer only. Adding a layer keeps them, so a key selection can span layers, and `keys.select` can still pick keys on a layer that is not selected.
+
+## Increment and Save counts on from the number in the name (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/file.rs` (`increment_and_save`).
+- The command cut the number off and looked for the first free one from 2, so "Shot 010" was saved as "Shot 2". It now adds one to the number at the end of the name and keeps its zeros and whatever stands before it ("Shot_009" becomes "Shot_010", "v2024" becomes "v2025"). A name without a number still gets " 2", and names that exist are still skipped.
