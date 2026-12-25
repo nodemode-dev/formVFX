@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use serde_json::{Value as Json, json};
 
@@ -503,6 +503,19 @@ fn read_template(path: &str) -> Result<(Json, HashMap<String, Vec<u8>>), String>
     Ok((doc, files))
 }
 
+pub fn packed_media(files: &HashMap<String, Vec<u8>>) -> Result<Vec<(&str, &Vec<u8>)>, String> {
+    let mut out = vec![];
+    for (n, b) in files {
+        let Some(rest) = n.strip_prefix("media/").filter(|r| !r.is_empty() && !r.ends_with('/')) else { continue };
+        let mut parts = Path::new(rest).components();
+        match (parts.next(), parts.next()) {
+            (Some(Component::Normal(x)), None) if x == rest => out.push((rest, b)),
+            _ => return Err(format!("{n}: a template may only hold plain file names under media/")),
+        }
+    }
+    Ok(out)
+}
+
 fn digest(path: &str) -> String {
     let b = std::fs::read(path).unwrap_or_default();
     crate::render::roto::sha256_hex(&b)[..12].to_string()
@@ -518,19 +531,18 @@ pub fn import_template(e: &mut Engine, p: &Json) -> Res {
         return Ok(r);
     }
     let (doc, files) = read_template(&path)?;
+    let media = packed_media(&files)?;
     let name = doc.get("name").and_then(Json::as_str).unwrap_or("Template").to_string();
     let dir = templates_dir().join(".imported").join(format!("{}-{}", safe(&name), digest(&path)));
     std::fs::create_dir_all(&dir).map_err(|x| format!("{}: {x}", dir.display()))?;
-    for (n, b) in &files {
-        if let Some(rest) = n.strip_prefix("media/") {
-            let target = dir.join(rest);
-            if !target.exists() {
-                std::fs::write(&target, b).map_err(|x| format!("{}: {x}", target.display()))?;
-            }
+    for (n, b) in media {
+        let target = dir.join(n);
+        if !target.exists() {
+            std::fs::write(&target, b).map_err(|x| format!("{}: {x}", target.display()))?;
         }
     }
     let mut pj: Project = serde_json::from_value(doc.get("project").cloned().ok_or("the template has no project")?).map_err(|x| format!("{path}: {x}"))?;
-    let at = |n: &str| if n.is_empty() { String::new() } else { dir.join(n).to_string_lossy().to_string() };
+    let at = |n: &str| Path::new(n).file_name().map(|x| dir.join(x).to_string_lossy().to_string()).unwrap_or_default();
     let fix = |f: &mut crate::model::Footage| {
         f.path = at(&f.path);
         f.sequence = f.sequence.iter().map(|s| at(s)).collect();

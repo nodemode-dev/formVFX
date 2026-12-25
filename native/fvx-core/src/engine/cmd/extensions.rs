@@ -102,7 +102,7 @@ pub fn install(e: &mut Engine, p: &Json) -> Res {
         let bytes = std::fs::read(&src).map_err(|x| format!("{}: {x}", src.display()))?;
         let files = crate::engine::lottie::unzip(&bytes).map_err(|x| format!("{}: {x}", src.display()))?;
         for (n, b) in files {
-            if n.ends_with('/') || n.starts_with('/') || n.contains('\\') || n.starts_with("META-INF/") || n.split('/').any(|seg| seg == ".." || seg.is_empty()) {
+            if n.ends_with('/') || n.starts_with('/') || n.contains(['\\', ':']) || n.starts_with("META-INF/") || n.split('/').any(|seg| seg == ".." || seg.is_empty()) {
                 continue;
             }
             let to = dest.join(&n);
