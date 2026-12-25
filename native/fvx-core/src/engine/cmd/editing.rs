@@ -372,6 +372,12 @@ pub fn transform(e: &mut Engine, p: &Json) -> Res {
             "reset" => {
                 set_xy(l, "anchor", |v| [sw / 2.0, sh / 2.0, v[2] * 0.0]);
                 set_xy(l, "position", |_| [cw / 2.0, ch / 2.0, 0.0]);
+                for (part, v) in [("xPosition", cw / 2.0), ("yPosition", ch / 2.0), ("zPosition", 0.0)] {
+                    if let Some(pr) = l.props.sub_mut("transform").and_then(|t| t.get_mut(part)) {
+                        pr.keys.clear();
+                        pr.value = Value::Num(v);
+                    }
+                }
                 set_xy(l, "scale", |_| [100.0, 100.0, 100.0]);
                 for r in ["rotation", "rotationX", "rotationY", "orientation"] {
                     if let Some(pr) = l.props.sub_mut("transform").and_then(|t| t.get_mut(r)) {

@@ -847,7 +847,7 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - **Position and anchor** are offset: every key moves by the difference between the target and the keyframed value at the current time, so the layer is where the command says at the playhead and its path keeps its shape. **Scale** is multiplied instead, and the eases' speeds with it (a speed is value per second), so a layer that grows from 0 still does. When the scale at the playhead is 0 the largest key stands in for it; when every key is 0 the target is written to all of them. A layer without keys gets the exact target as before.
 - **Center Anchor Point** works out the position change at each position key's own time, with the scale and rotation of that time, so the layer does not move at its keys. Between keys it can drift when scale or rotation is animated too, which no change of the keys alone can avoid.
 - Position split into X, Y and Z is handled in all of them; before, the hidden combined position was changed and nothing moved.
-- Reset still clears the animation (the owner's choice). It is one undo step, and Undo brings every keyframe back.
+- Reset still clears the animation, a position split into X, Y and Z included. It is one undo step, and Undo brings every keyframe back.
 - Checked through the Python module at two playhead times, with and without keys, with a split position, and with a layer that turns while it moves (no pixel changes at its keys after Center Anchor Point).
 
 ## Sound follows the picture's time (0.84.0)
