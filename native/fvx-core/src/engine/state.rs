@@ -741,11 +741,12 @@ impl FrameJob {
                 shown.to_rgba8()
             }
         };
-        match self.channel.as_str() {
-            "Red" | "Green" | "Blue" => {
-                let k = match self.channel.as_str() {
-                    "Red" => 0,
-                    "Green" => 1,
+        let channel = self.channel.to_ascii_lowercase();
+        match channel.as_str() {
+            "red" | "green" | "blue" => {
+                let k = match channel.as_str() {
+                    "red" => 0,
+                    "green" => 1,
                     _ => 2,
                 };
                 for c in px.chunks_exact_mut(4) {
@@ -756,7 +757,21 @@ impl FrameJob {
                     c[3] = 255;
                 }
             }
-            "Alpha" => {
+            "rgbstraight" => {
+                let mut lit = img.clone();
+                for p in lit.px.chunks_exact_mut(4) {
+                    let a = p[3];
+                    for v in p[..3].iter_mut() {
+                        *v = if a > 1e-6 { *v / a } else { 0.0 };
+                    }
+                    p[3] = 1.0;
+                }
+                if let Some(d) = &self.display {
+                    d.apply_img(&mut lit);
+                }
+                px = lit.to_rgba8();
+            }
+            "alpha" => {
                 let a: Vec<u8> = img.px.chunks_exact(4).map(|p| crate::render::image::to8(p[3])).collect();
                 for (c, v) in px.chunks_exact_mut(4).zip(a) {
                     c[0] = v;
@@ -765,7 +780,7 @@ impl FrameJob {
                     c[3] = 255;
                 }
             }
-            "Custom" => {
+            "custom" => {
                 for c in px.chunks_exact_mut(4) {
                     for k in 0..3 {
                         if !self.custom_rgb[k] {

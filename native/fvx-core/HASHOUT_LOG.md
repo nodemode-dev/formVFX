@@ -828,3 +828,11 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - Roving had the same lookup: with several roving keys selected, all but the first left the selection.
 - Two keys can still end on one time, as before; neither is deleted, since a drag passes over keys on its way.
 - Checked through the Python module: neighbouring keys and five evenly spaced keys moved by their own spacing, a drag there and back, one key dragged left and right across three others, the graph's drag, Undo; the module's keyframe tests.
+
+## The viewer's channels (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/state.rs` (`FrameJob::render`), `engine/cmd/edit.rs` (`view_channel`, `view_exposure`).
+- The menu sends `red`, `alpha`, `rgbStraight` and the renderer compared with `Red` and `Alpha`, so every channel showed RGB. The comparison ignores case now; the stored text stays as it came.
+- `rgbStraight` had no code at all. It shows the colours divided by alpha, without the background, and black where nothing is drawn.
+- A channel or Reset Exposure changes no revision (the project is not edited), so the window went on playing preview frames in the old look. Both send `purgeCaches` when the value changes.
+- Checked through the Python module on a half-clear orange layer over grey: each channel's pixels, and the event only when the value changes. Not seen in a window.

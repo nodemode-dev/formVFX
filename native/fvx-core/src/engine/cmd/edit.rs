@@ -367,7 +367,11 @@ pub fn time_go(e: &mut Engine, p: &Json) -> Res {
 }
 
 pub fn view_channel(e: &mut Engine, p: &Json) -> Res {
-    e.state.viewer.channel = ps(p, "channel").unwrap_or("RGB").to_string();
+    let channel = ps(p, "channel").unwrap_or("RGB").to_string();
+    if !channel.eq_ignore_ascii_case(&e.state.viewer.channel) {
+        e.state.viewer.channel = channel;
+        e.emit(json!({"type": "purgeCaches"}));
+    }
     Ok(json!({"channel": e.state.viewer.channel}))
 }
 
@@ -387,7 +391,11 @@ pub fn view_roi(e: &mut Engine, p: &Json) -> Res {
 }
 
 pub fn view_exposure(e: &mut Engine, p: &Json) -> Res {
-    e.state.viewer.exposure = pf(p, "value").unwrap_or(0.0);
+    let v = pf(p, "value").unwrap_or(0.0);
+    if v != e.state.viewer.exposure {
+        e.state.viewer.exposure = v;
+        e.emit(json!({"type": "purgeCaches"}));
+    }
     Ok(json!({"exposure": e.state.viewer.exposure}))
 }
 
