@@ -819,6 +819,9 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - **Only the item as it was rendered.** The render works from a copy. The item being rendered can no longer be removed or edited (the old check looked for a status that nothing ever wrote), and one that was edited while it waited stays Queued.
 - **Undo leaves results alone.** Done, Failed and the error are written outside the history, so an undo step from before the render still had Queued. Undo and Redo carry them over for an item whose settings are the same on both sides; when the step undoes the item's own settings, the status that belongs to those settings comes back.
 - Starting a render first takes in results that are still waiting, which it used to throw away.
+- **A panic in a command** left a batch half done, with nothing to undo, and the raised batch depth stopped every later command from making an undo step. `Engine::execute` puts the project, the change flag and the depth back and answers with an error.
+- **Analysis stops with its project.** Tracking, stabilizing and the other background jobs name their layer by id too, so `reset` stops them; a result can no longer land on a layer of the next project.
+- `renderQueue.render` refuses `items` that is not a list. It used to fall back to the whole queue.
 
 ## A keyframe drag holds the key, not its time (0.84.0)
 

@@ -316,7 +316,13 @@ impl Engine {
 
     pub fn execute(&mut self, id: &str, params: Json) -> Res {
         let started = std::time::Instant::now();
-        let r = self.run_command(id, params);
+        let (before, changed, depth) = (self.project.clone(), self.changed, self.batch_depth);
+        let r = no_panic("the command stopped unexpectedly", || self.run_command(id, params)).unwrap_or_else(|err| {
+            self.project = before;
+            self.changed = changed;
+            self.batch_depth = depth;
+            Err(err)
+        });
         cmd::help::after(self, id, &r, started.elapsed().as_secs_f64());
         r
     }
@@ -516,6 +522,8 @@ impl Engine {
         self.project = Arc::new(project);
         self.opened += 1;
         self.path = path;
+        self.jobs.stop(None);
+        self.jobs = jobs::Jobs::default();
         self.media.purge();
         self.history = History::default();
         self.state = State { view_layout: 1, snapping: true, ..State::default() };
