@@ -1042,12 +1042,6 @@ impl MixFile {
     }
 }
 
-impl AsRef<Path> for MixFile {
-    fn as_ref(&self) -> &Path {
-        &self.0
-    }
-}
-
 impl Drop for MixFile {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
@@ -1160,9 +1154,6 @@ impl Writer {
         if let Sink::Pipe(mut p) = std::mem::replace(&mut self.sink, Sink::Skip) {
             drop(p.stdin.take());
             let out = p.child.wait_with_output().map_err(|e| e.to_string())?;
-            if let Some(a) = &self.wav {
-                let _ = std::fs::remove_file(a);
-            }
             if !out.status.success() {
                 return Err(format!("FFmpeg: {}", String::from_utf8_lossy(&out.stderr).trim()));
             }
@@ -1170,17 +1161,16 @@ impl Writer {
         if let Some(part) = self.part.take() {
             part.keep(&self.path)?;
         }
-        Ok(self.path)
+        Ok(std::mem::take(&mut self.path))
     }
+}
 
-    fn abort(mut self) {
-        if let Sink::Pipe(mut p) = std::mem::replace(&mut self.sink, Sink::Skip) {
+impl Drop for Writer {
+    fn drop(&mut self) {
+        if let Sink::Pipe(p) = &mut self.sink {
             drop(p.stdin.take());
             let _ = p.child.kill();
             let _ = p.child.wait();
-        }
-        if let Some(a) = &self.wav {
-            let _ = std::fs::remove_file(a);
         }
     }
 }
@@ -1521,9 +1511,6 @@ fn render_frames(project: &Project, project_name: &str, media: &Media, it: &Rend
         match opened {
             Ok(wr) => writers.push(wr),
             Err(e) => {
-                for wr in writers {
-                    wr.abort();
-                }
                 write_log(&it, &cname, &log, Some(&e));
                 return Err(e);
             }
@@ -1535,9 +1522,6 @@ fn render_frames(project: &Project, project_name: &str, media: &Media, it: &Rend
         let mut k = 0;
         for chunk in all.chunks(batch.max(1)) {
             if stop.load(Ordering::SeqCst) {
-                for wr in writers {
-                    wr.abort();
-                }
                 write_log(&it, &cname, &log, Some("stopped"));
                 return Err("stopped".into());
             }
@@ -1555,9 +1539,6 @@ fn render_frames(project: &Project, project_name: &str, media: &Media, it: &Rend
             for (img, o) in imgs.iter().zip(chunk) {
                 for wr in writers.iter_mut() {
                     if let Err(e) = wr.push(img, n0 + o, &overflow) {
-                        for w2 in writers {
-                            w2.abort();
-                        }
                         write_log(&it, &cname, &log, Some(&e));
                         return Err(e);
                     }
@@ -1571,12 +1552,10 @@ fn render_frames(project: &Project, project_name: &str, media: &Media, it: &Rend
         }
     }
     let mut outs = vec![];
-    let mut writers = writers.into_iter();
-    while let Some(wr) = writers.next() {
+    for wr in writers {
         match wr.finish() {
             Ok(p) => outs.push(p),
             Err(e) => {
-                writers.for_each(Writer::abort);
                 write_log(&it, &cname, &log, Some(&e));
                 return Err(e);
             }
