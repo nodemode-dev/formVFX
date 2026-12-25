@@ -710,3 +710,10 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - An adjustment layer takes its own branch in both render loops and left before the matte was read, so its effects covered the whole picture. `adjust` multiplies its coverage by the matte now, next to the layer's area and masks. The factor for one pixel is `matte_factor`, which `apply_matte` uses too, so all four types agree. The GPU loop hands adjustment layers to the same function.
 - The adjustment layer's own blend mode is still not used.
 - Checked through the Python module, on the CPU and on the shader path with a software Vulkan driver: Invert with a half-frame matte, in the four types.
+
+## Alpha Add closes the seam (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `render/blend.rs` (`blend_px`), `render/gpu.wgsl` (case 36).
+- The alphas were added and the colours were not, so two edges that meet reached full alpha with part of the colour missing: a grey line. The layer below now gives as much of itself as there is room for, `min(1, (1 - sa) / da)` of its colour, which is the same share the added alpha takes.
+- Adding the plain colours would also close the seam, and would turn two opaque layers into their sum. With this rule an opaque layer below or above gives the Normal result, as before, and colour never passes alpha.
+- Checked through the Python module, on the CPU and on the shader path with a software Vulkan driver: two half-transparent white layers give full white (192 of 255 before), two opaque greys give the upper one.

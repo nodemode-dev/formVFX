@@ -182,7 +182,7 @@ fn blend_px(mode: u32, d: vec4<f32>, s: vec4<f32>) -> vec4<f32> {
             let l = lum3(s.xyz);
             return vec4<f32>(d.xyz * (1.0 - l), da * (1.0 - l));
         }
-        case 36u: { return vec4<f32>(s.xyz + d.xyz * (1.0 - sa), min(sa + da, 1.0)); }
+        case 36u: { return vec4<f32>(s.xyz + d.xyz * min((1.0 - sa) / max(da, 1e-6), 1.0), min(sa + da, 1.0)); }
         case 37u: { return vec4<f32>(min(s.xyz + d.xyz, vec3<f32>(1.0)), sa + da * (1.0 - sa)); }
         default: {
             if ((mode == 9u || mode == 14u) && da >= 0.999) {

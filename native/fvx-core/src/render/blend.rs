@@ -266,7 +266,10 @@ pub fn blend_px(mode: BlendMode, d: [f32; 4], s: [f32; 4], x: i64, y: i64) -> [f
             let l = lum([s[0], s[1], s[2]]);
             [d[0] * (1.0 - l), d[1] * (1.0 - l), d[2] * (1.0 - l), da * (1.0 - l)]
         }
-        BlendMode::AlphaAdd => [s[0] + d[0] * (1.0 - sa), s[1] + d[1] * (1.0 - sa), s[2] + d[2] * (1.0 - sa), (sa + da).min(1.0)],
+        BlendMode::AlphaAdd => {
+            let k = ((1.0 - sa) / da.max(1e-6)).min(1.0);
+            [s[0] + d[0] * k, s[1] + d[1] * k, s[2] + d[2] * k, (sa + da).min(1.0)]
+        }
         BlendMode::LuminescentPremul => [(s[0] + d[0]).min(1.0), (s[1] + d[1]).min(1.0), (s[2] + d[2]).min(1.0), sa + da * (1.0 - sa)],
         BlendMode::Add | BlendMode::LinearDodge if da >= 0.999 => [(s[0] + d[0]).min(1.0), (s[1] + d[1]).min(1.0), (s[2] + d[2]).min(1.0), 1.0],
         _ => {
