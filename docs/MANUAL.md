@@ -128,7 +128,7 @@ Composition > Composition Flowchart shows the composition as a graph and works a
 
 ## Colour
 
-File > Project Settings sets 8, 16 or 32 bits per channel, the working space (sRGB to ACEScg) with Linearize Working Space and 1.0-gamma blending, and the colour engine (formvfx's own or OCIO with ACES 1.3 built in or any `.ocio` config). View > Use Display Color Management and Simulate Output check the result; Interpret Footage assigns footage profiles; output modules tag HDR (PQ, HLG) renders.
+File > Project Settings sets 8, 16 or 32 bits per channel, the working space (sRGB to ACEScg) with Linearize Working Space and 1.0-gamma blending, and the colour engine (formvfx's own or OCIO with ACES 1.3 built in or any `.ocio` config). View > Use Display Color Management and Simulate Output check the result; Interpret Footage assigns footage profiles; output modules tag HDR (PQ, HLG) renders. Movies hold Rec. 709 video and are tagged so, or Rec. 2020 video when the output profile is Rec. 2020, PQ or HLG.
 
 ## Live Link
 

@@ -9,7 +9,7 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 
-use super::export::{FORMATS, Progress, color_args, ext_of, renders_dir};
+use super::export::{FORMATS, Progress, color_args, color_matrix, ext_of, renders_dir};
 use super::{Engine, Res, pb, pf, ps, pu};
 use crate::model::{Comp, ItemKind, OutputModule, Project, RenderItem, RenderSettings};
 use crate::render::{Img, Media, RenderOpts, Renderer, audio, exr, media};
@@ -1225,6 +1225,9 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
     if interlaced {
         pad = format!("{pad},{field_vf}");
     }
+    let shown = if space.is_empty() { &project.settings.working_space } else { &space };
+    let to_yuv = format!("scale=out_color_matrix={}:out_range=tv", color_matrix(shown));
+    pad = format!("{pad},{to_yuv}");
     let gop = if m.keyframe_interval > 0 { Some(m.keyframe_interval.to_string()) } else { None };
     let aac = |cmd: &mut Command| {
         cmd.args(["-c:a", "aac", "-b:a", &format!("{}k", m.audio_bitrate), "-ar", &m.sample_rate.to_string(), "-ac", if mono { "1" } else { "2" }, "-shortest"]);
@@ -1307,7 +1310,9 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
                 cmd.args(["-alpha_bits", "16"]);
             }
             if interlaced {
-                cmd.args(["-vf", field_vf, "-flags", "+ildct+ilme"]);
+                cmd.args(["-vf", &format!("{field_vf},{to_yuv}"), "-flags", "+ildct+ilme"]);
+            } else {
+                cmd.args(["-vf", &to_yuv]);
             }
             if wr.wav.is_some() {
                 let pcm = match m.audio_format {
@@ -1325,7 +1330,7 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
                 rate(&mut cmd, 18.0, 50.0);
                 cmd.args(["-pix_fmt", "yuv420p"]);
             } else {
-                cmd.args(["-c:v", "libvpx-vp9", "-row-mt", "1"]);
+                cmd.args(["-vf", &to_yuv, "-c:v", "libvpx-vp9", "-row-mt", "1"]);
                 if m.bitrate > 0 {
                     cmd.args(["-b:v", &format!("{}k", m.bitrate)]);
                 } else {
@@ -1347,7 +1352,7 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
         cmd.args(["-g", g]);
     }
     if m.format != "gif" {
-        cmd.args(color_args(&space));
+        cmd.args(color_args(shown));
     }
     cmd.arg(&path);
     let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| format!("could not start FFmpeg: {e}"))?;

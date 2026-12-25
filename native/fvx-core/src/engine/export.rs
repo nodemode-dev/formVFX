@@ -351,6 +351,14 @@ pub fn color_args(space: &str) -> Vec<&'static str> {
         Some("rec2020") => vec!["-color_primaries", "bt2020", "-color_trc", "bt2020-10", "-colorspace", "bt2020nc"],
         Some("rec709") => vec!["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"],
         Some("srgb") => vec!["-color_primaries", "bt709", "-color_trc", "iec61966-2-1", "-colorspace", "bt709"],
-        _ => vec![],
+        None if matches!(space, "" | "none") => vec!["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"],
+        _ => vec!["-colorspace", "bt709"],
+    }
+}
+
+pub fn color_matrix(space: &str) -> &'static str {
+    match crate::render::color::find(space).map(|s| s.id) {
+        Some("rec2100pq" | "rec2100hlg" | "rec2020") => "bt2020",
+        _ => "bt709",
     }
 }
