@@ -703,3 +703,10 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - Alpha Ignore now works on a composition's proxy as well.
 - This changes the picture of footage already set to Premultiplied, which is the setting doing its work.
 - Checked through the Python module: a gradient saved straight and premultiplied gives the same frame within 3 of 255 as a PNG and 4 as a movie; before, 64.
+
+## A track matte on an adjustment layer (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `render/comp.rs` (`adjust`), `render/blend.rs` (`matte_factor`).
+- An adjustment layer takes its own branch in both render loops and left before the matte was read, so its effects covered the whole picture. `adjust` multiplies its coverage by the matte now, next to the layer's area and masks. The factor for one pixel is `matte_factor`, which `apply_matte` uses too, so all four types agree. The GPU loop hands adjustment layers to the same function.
+- The adjustment layer's own blend mode is still not used.
+- Checked through the Python module, on the CPU and on the shader path with a software Vulkan driver: Invert with a half-frame matte, in the four types.

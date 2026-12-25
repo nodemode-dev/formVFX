@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use rayon::prelude::*;
 
-use super::blend::{apply_matte, composite};
+use super::blend::{apply_matte, composite, matte_factor};
 use super::image::{Img, Tile, warp};
 use super::media::Media;
 use super::vector::{self, DrawOp, OpKind, Paint};
@@ -382,7 +382,7 @@ impl<'a> Renderer<'a> {
             }
             if l.switches.adjustment {
                 let mut c = g.download(&canvas)?;
-                self.adjust(&ev, l, &mut c, s, cam.as_ref(), 0);
+                self.adjust(&ev, l, &mut c, s, cam.as_ref(), 0, scene.as_ref());
                 self.pipe.quantize(&mut c);
                 g.write(&canvas, &c);
                 continue;
@@ -487,10 +487,10 @@ impl<'a> Renderer<'a> {
             if l.switches.adjustment {
                 if let Some((dec, enc)) = &self.pipe.blend {
                     enc.apply_img(&mut canvas);
-                    self.adjust(&ev, l, &mut canvas, s, cam.as_ref(), depth);
+                    self.adjust(&ev, l, &mut canvas, s, cam.as_ref(), depth, scene.as_ref());
                     dec.apply_img(&mut canvas);
                 } else {
-                    self.adjust(&ev, l, &mut canvas, s, cam.as_ref(), depth);
+                    self.adjust(&ev, l, &mut canvas, s, cam.as_ref(), depth, scene.as_ref());
                     self.pipe.quantize(&mut canvas);
                 }
                 continue;
@@ -963,7 +963,8 @@ impl<'a> Renderer<'a> {
         Some(Tile { x0: 0, y0: 0, img })
     }
 
-    fn adjust(&self, ev: &Eval, l: &Layer, canvas: &mut Img, s: f64, cam: Option<&Camera>, _depth: u32) {
+    #[allow(clippy::too_many_arguments)]
+    fn adjust(&self, ev: &Eval, l: &Layer, canvas: &mut Img, s: f64, cam: Option<&Camera>, depth: u32, scene: Option<&super::light::Scene>) {
         if !self.effects_on(l) {
             return;
         }
@@ -980,6 +981,10 @@ impl<'a> Renderer<'a> {
         let masks = active_masks(ev, l);
         if let Some(mc) = mask_coverage(&masks, &m, cw, ch, 0, 0) {
             cov.iter_mut().zip(mc.iter()).for_each(|(a, b)| *a *= b);
+        }
+        if let Some(m) = l.track_matte {
+            let mt = self.matte_tile(ev, comp, m.layer, s, cam, depth, scene);
+            cov.par_iter_mut().enumerate().for_each(|(i, a)| *a *= matte_factor(mt.as_ref(), m.kind, (i % cw) as i64, (i / cw) as i64));
         }
         let op = ev.opacity(l) as f32;
         let lt = l.layer_time(ev.t);
