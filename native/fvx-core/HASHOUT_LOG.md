@@ -819,3 +819,12 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - **Only the item as it was rendered.** The render works from a copy. The item being rendered can no longer be removed or edited (the old check looked for a status that nothing ever wrote), and one that was edited while it waited stays Queued.
 - **Undo leaves results alone.** Done, Failed and the error are written outside the history, so an undo step from before the render still had Queued. Undo and Redo carry them over for an item whose settings are the same on both sides; when the step undoes the item's own settings, the status that belongs to those settings comes back.
 - Starting a render first takes in results that are still waiting, which it used to throw away.
+
+## A keyframe drag holds the key, not its time (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/keys.rs` (`Held`, `hold`, `place`, `move_keys`, `transform`, `bake_roving`), `engine/mod.rs` (`key_drag`).
+- **Cause.** Every selected key was looked up by its time while the times were being changed. When two selected keys were one step apart, the first moved onto the second's time, was found again and moved twice, and the second stayed, so the two values changed places. The timeline sends `keys.move` once a frame, so neighbouring keys were enough. A key dragged to the left over an unselected one handed the drag to that key.
+- `hold` resolves each selected key to its index before anything moves, `place` changes them by index, sorts once and follows each index through the sort. `key_drag` keeps the held keys for the whole gesture, so a key that lands on another key's time is still itself at the next step. An index that no longer matches (something else changed the property in between) falls back to the time. `keys.move` starts again when the selection changed under the same merge key, because agents send merge keys of their own.
+- Roving had the same lookup: with several roving keys selected, all but the first left the selection.
+- Two keys can still end on one time, as before; neither is deleted, since a drag passes over keys on its way.
+- Checked through the Python module: neighbouring keys and five evenly spaced keys moved by their own spacing, a drag there and back, one key dragged left and right across three others, the graph's drag, Undo; the module's keyframe tests.

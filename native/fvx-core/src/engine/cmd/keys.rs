@@ -1,7 +1,7 @@
 use serde_json::{Value as Json, json};
 
 use crate::engine::{Engine, KeyRef, Res, pb, pf, ps};
-use crate::model::key::{EASY_INFLUENCE, EaseDir, EaseKind, Ease, Easing, Interp, Tangent, ease_dims, same_time, sort};
+use crate::model::key::{EASY_INFLUENCE, EaseDir, EaseKind, Ease, Easing, Interp, Key, Tangent, ease_dims, same_time, sort};
 use crate::model::{Prop, Value};
 
 fn resolve_key(e: &Engine, k: &Json) -> Result<KeyRef, String> {
@@ -198,20 +198,20 @@ pub fn interpolation(e: &mut Engine, p: &Json) -> Res {
 
 pub fn bake_roving(e: &mut Engine) -> Result<(), String> {
     let cid = e.comp_id(None)?;
-    let sel = e.state.selected_keys.clone();
-    let mut new_sel = vec![];
-    for r in &sel {
-        let Ok(l) = e.layer_mut(cid, r.layer) else { continue };
-        let Some(pr) = l.props.find_mut(r.prop) else { continue };
-        let idx = pr.keys.iter().position(|k| same_time(k.time, r.time));
+    let mut held = hold(e, cid);
+    for h in &held {
+        let Ok(l) = e.layer_mut(cid, h.at.layer) else { continue };
+        let Some(pr) = l.props.find_mut(h.at.prop) else { continue };
         if pr.spatial && crate::model::key::has_roving(&pr.keys) {
             pr.keys = crate::model::key::roving_times(&pr.keys);
         }
-        if let Some(i) = idx {
-            new_sel.push(crate::engine::KeyRef { layer: r.layer, prop: r.prop, time: pr.keys[i].time });
+    }
+    for h in held.iter_mut() {
+        if let Some(k) = e.layer_ref(cid, h.at.layer).ok().and_then(|l| l.props.find(h.at.prop)).and_then(|pr| pr.keys.get(h.index)) {
+            h.at.time = k.time;
         }
     }
-    e.state.selected_keys = new_sel;
+    e.state.selected_keys = held.into_iter().map(|h| h.at).collect();
     Ok(())
 }
 
@@ -271,29 +271,74 @@ pub fn set(e: &mut Engine, p: &Json) -> Res {
     Ok(json!({"time": new_time.unwrap_or(r.time)}))
 }
 
+#[derive(Clone, Debug)]
+pub struct Held {
+    at: KeyRef,
+    index: usize,
+    time: f64,
+    value: Json,
+}
+
+fn hold(e: &Engine, cid: u64) -> Vec<Held> {
+    let mut held: Vec<Held> = vec![];
+    for r in &e.state.selected_keys {
+        let Ok(l) = e.layer_ref(cid, r.layer) else { continue };
+        let Some(pr) = l.props.find(r.prop) else { continue };
+        let free = |i: usize| !held.iter().any(|h| h.at.layer == r.layer && h.at.prop == r.prop && h.index == i);
+        if let Some(i) = pr.keys.iter().enumerate().position(|(i, k)| same_time(k.time, r.time) && free(i)) {
+            held.push(Held { at: r.clone(), index: i, time: pr.keys[i].time, value: pr.keys[i].value.to_json() });
+        }
+    }
+    held
+}
+
+fn place(e: &mut Engine, cid: u64, held: &mut Vec<Held>, set: impl Fn(&Held, &mut Key)) {
+    let mut props: Vec<(u64, u64)> = held.iter().map(|h| (h.at.layer, h.at.prop)).collect();
+    props.sort_unstable();
+    props.dedup();
+    for (layer, prop) in props {
+        let mut mine: Vec<&mut Held> = held.iter_mut().filter(|h| h.at.layer == layer && h.at.prop == prop).collect();
+        let Some(pr) = e.layer_mut(cid, layer).ok().and_then(|l| l.props.find_mut(prop)) else {
+            mine.iter_mut().for_each(|h| h.index = usize::MAX);
+            continue;
+        };
+        for h in mine.iter_mut() {
+            if !pr.keys.get(h.index).is_some_and(|k| same_time(k.time, h.at.time)) {
+                h.index = pr.keys.iter().position(|k| same_time(k.time, h.at.time)).unwrap_or(usize::MAX);
+            }
+        }
+        for h in &mine {
+            if let Some(k) = pr.keys.get_mut(h.index) {
+                set(h, k);
+            }
+        }
+        let mut order: Vec<usize> = (0..pr.keys.len()).collect();
+        order.sort_by(|a, b| pr.keys[*a].time.total_cmp(&pr.keys[*b].time));
+        sort(&mut pr.keys);
+        for h in mine {
+            if let Some(i) = order.iter().position(|o| *o == h.index) {
+                h.index = i;
+                h.at.time = pr.keys[i].time;
+            }
+        }
+    }
+    held.retain(|h| h.index != usize::MAX);
+}
+
 pub fn move_keys(e: &mut Engine, p: &Json) -> Res {
     let d = pf(p, "delta").ok_or("pass `delta` (seconds)")?;
     let cid = e.comp_id(None)?;
-    let sel = e.state.selected_keys.clone();
-    for r in &sel {
-        let Ok(l) = e.layer_mut(cid, r.layer) else { continue };
-        let Some(pr) = l.props.find_mut(r.prop) else { continue };
-        if let Some(k) = pr.keys.iter_mut().find(|k| same_time(k.time, r.time)) {
-            k.time += d;
-        }
-    }
-    for r in &sel {
-        if let Ok(l) = e.layer_mut(cid, r.layer)
-            && let Some(pr) = l.props.find_mut(r.prop)
-        {
-            sort(&mut pr.keys);
-        }
-    }
-    for s in e.state.selected_keys.iter_mut() {
-        s.time += d;
-    }
+    let merge = ps(p, "merge").unwrap_or("").to_string();
+    let mut held = match e.key_drag.take() {
+        Some((m, held)) if !merge.is_empty() && m == merge && held.iter().map(|h| &h.at).eq(e.state.selected_keys.iter()) => held,
+        _ => hold(e, cid),
+    };
+    place(e, cid, &mut held, |_, k| k.time += d);
+    e.state.selected_keys = held.iter().map(|h| h.at.clone()).collect();
+    let n = held.len();
+    e.key_drag = Some((merge, held));
     e.set_label("Move Keyframes");
-    Ok(json!({"moved": sel.len()}))
+    Ok(json!({"moved": n}))
 }
 
 pub fn transform(e: &mut Engine, p: &Json) -> Res {
@@ -304,21 +349,12 @@ pub fn transform(e: &mut Engine, p: &Json) -> Res {
     let cid = e.comp_id(None)?;
     let fresh = e.key_drag.as_ref().is_none_or(|(m, _)| *m != merge || merge.is_empty());
     if fresh {
-        let mut orig = vec![];
-        for r in &e.state.selected_keys {
-            if let Ok(l) = e.layer_ref(cid, r.layer)
-                && let Some(pr) = l.props.find(r.prop)
-                && let Some(k) = pr.keys.iter().find(|k| same_time(k.time, r.time))
-            {
-                orig.push((r.clone(), k.time, k.value.to_json()));
-            }
-        }
-        e.key_drag = Some((merge.clone(), orig));
+        e.key_drag = Some((merge.clone(), hold(e, cid)));
     }
     let mut orig = e.key_drag.take().map(|x| x.1).unwrap_or_default();
     let spread = match p.get("active").and_then(Json::as_u64) {
         Some(active) => {
-            let mut ids: Vec<u64> = orig.iter().map(|(r, _, _)| r.layer).collect();
+            let mut ids: Vec<u64> = orig.iter().map(|h| h.at.layer).collect();
             ids.push(active);
             ids.sort();
             ids.dedup();
@@ -331,13 +367,8 @@ pub fn transform(e: &mut Engine, p: &Json) -> Res {
         }
         None => Default::default(),
     };
-    let mut new_sel = vec![];
-    for (r, t0, v0) in orig.iter_mut() {
-        let dt = spread.get(&r.layer).copied().unwrap_or(dt);
-        let Ok(l) = e.layer_mut(cid, r.layer) else { continue };
-        let Some(pr) = l.props.find_mut(r.prop) else { continue };
-        let Some(i) = pr.keys.iter().position(|k| same_time(k.time, r.time)) else { continue };
-        let base = pr.keys[i].value.parse_like(v0, &[]).unwrap_or_else(|_| pr.keys[i].value.clone());
+    place(e, cid, &mut orig, |h, k| {
+        let base = k.value.parse_like(&h.value, &[]).unwrap_or_else(|_| k.value.clone());
         let mut comps = base.components();
         if dv != 0.0 {
             match dim {
@@ -346,12 +377,10 @@ pub fn transform(e: &mut Engine, p: &Json) -> Res {
             }
         }
         let nv = base.with_components(&comps);
-        pr.keys[i].value = if matches!(base, Value::Path(_)) { base } else { nv };
-        pr.keys[i].time = *t0 + dt;
-        sort(&mut pr.keys);
-        r.time = *t0 + dt;
-        new_sel.push(r.clone());
-    }
+        k.value = if matches!(base, Value::Path(_)) { base } else { nv };
+        k.time = h.time + spread.get(&h.at.layer).copied().unwrap_or(dt);
+    });
+    let new_sel = orig.iter().map(|h| h.at.clone()).collect();
     let n = orig.len();
     e.key_drag = Some((merge, orig));
     e.state.selected_keys = new_sel;

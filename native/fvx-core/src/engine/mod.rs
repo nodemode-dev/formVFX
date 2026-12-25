@@ -159,7 +159,7 @@ pub struct Engine {
     pub recent_presets: Vec<String>,
     pub snapshot_seq: u64,
     pub render: export::Queue,
-    pub key_drag: Option<(String, Vec<(KeyRef, f64, Json)>)>,
+    pub key_drag: Option<(String, Vec<cmd::keys::Held>)>,
     pub multi_edit: cmd::multi::Settings,
     pub multi_drag: Option<cmd::multi::Drag>,
     pub merge_hint: Option<String>,
