@@ -167,12 +167,7 @@ pub fn set_poster_time(e: &mut Engine, p: &Json) -> Res {
 
 pub fn reveal_in_project(e: &mut Engine, p: &Json) -> Res {
     let id = e.comp_id(p.get("comp"))?;
-    let mut open = vec![];
-    let mut at = e.project.item(id).and_then(|i| i.parent);
-    while let Some(f) = at {
-        open.push(f);
-        at = e.project.item(f).and_then(|i| i.parent);
-    }
+    let open = e.project.folders_of(id);
     e.state.project_selection = vec![id];
     e.frontend("window.panel", json!({"panel": "project"}));
     e.emit(json!({"type": "uiAction", "action": "revealItem", "item": id, "folders": open}));

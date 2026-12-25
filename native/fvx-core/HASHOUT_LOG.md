@@ -878,3 +878,10 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `render/media.rs` (`program`, `tool_command`), `engine/cmd/formats.rs`, `engine/cmd/help.rs`, `engine/cmd/roto.rs`, `engine/cmd/track.rs`.
 - `program` cleans the library paths and sets `CREATE_NO_WINDOW`. Every FFmpeg and FFprobe call goes through it; Create Proxy and the FFmpeg version in the system information started FFmpeg on their own. The model downloads start `curl` through it.
 - The flag was compiled for `x86_64-pc-windows-gnu`; not seen on Windows.
+
+## Folders cannot be moved into themselves (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/project.rs` (`move_items`), `model/project.rs` (`folders_of`, `open_folder_loops`), `engine/cmd/comp.rs` (`reveal_in_project`), `engine/cmd/file.rs` (`open`, `import_project`).
+- Only a folder moved onto itself was skipped. Moved into a folder inside it, the two held each other, the Project panel (which draws from the root) showed neither, and Reveal in Project walked round for ever. The move is refused with a sentence; when several items are moved, the ones that can go do and `notMoved` lists the rest.
+- `folders_of` is the one walk up, and stops when a folder repeats. A project saved with such a loop opens with the first folder of the loop back at the root, so its items are visible again.
+- Checked through the Python module, with a project file edited to hold a loop.

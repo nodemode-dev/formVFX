@@ -1191,6 +1191,27 @@ impl Project {
         self.items.iter_mut().find(|i| i.id == id)
     }
 
+    pub fn folders_of(&self, id: u64) -> Vec<u64> {
+        let mut out = vec![];
+        let mut at = self.item(id).and_then(|i| i.parent);
+        while let Some(f) = at.filter(|f| !out.contains(f)) {
+            out.push(f);
+            at = self.item(f).and_then(|i| i.parent);
+        }
+        out
+    }
+
+    pub fn open_folder_loops(&mut self) {
+        let folders: Vec<u64> = self.items.iter().filter(|i| i.parent.is_some() && matches!(i.kind, ItemKind::Folder)).map(|i| i.id).collect();
+        for id in folders {
+            if self.folders_of(id).contains(&id)
+                && let Some(it) = self.item_mut(id)
+            {
+                it.parent = None;
+            }
+        }
+    }
+
     pub fn comp(&self, id: u64) -> Option<&Comp> {
         match &self.item(id)?.kind {
             ItemKind::Comp(c) => Some(c),

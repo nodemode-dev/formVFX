@@ -61,6 +61,7 @@ pub fn open(e: &mut Engine, p: &Json) -> Res {
     let (mut project, imported) = read_project(&path)?;
     relink(&mut project, &path);
     project.upgrade_3d(None);
+    project.open_folder_loops();
     if project.uid.is_empty() {
         project.uid = crate::model::project::new_project_uid();
     }
@@ -223,6 +224,7 @@ fn import_one(e: &mut Engine, path: &str, folder: Option<u64>, p: &Json, warning
 pub fn import_project(e: &mut Engine, path: &str, folder: Option<u64>) -> Result<u64, String> {
     let (mut sub, _) = read_project(path)?;
     relink(&mut sub, path);
+    sub.open_folder_loops();
     let pj = e.proj();
     let fid = pj.new_id();
     let name = Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or("Project").to_string();
