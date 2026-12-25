@@ -793,3 +793,9 @@ Living context for the interface. Code carries almost no comments; the reasoning
 
 - Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `src/app/ctx.ts` (`REPLACES_PROJECT`), `backend/app/agent/tools.py` (`REPLACING_COMMANDS`), `native/fvx-core/src/engine/menus.rs` (`item`).
 - `file.revert` opens the saved file again, which clears Undo, but it was in neither list of commands that replace the project. The window now asks Save, Don't Save or Cancel first, and an agent is refused without `discard`, as for Open. A project without a file has nothing to go back to, so the menu entry is greyed there.
+
+## Timecode reads back the frame it shows (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `src/engine/time.ts` (`parseTimecode`), `native/fvx-core/src/engine/cmd/edit.rs` (`time_set`).
+- `timecode` counts frames at the rounded rate, but the parser read hours, minutes and seconds as real seconds, so at 29.97 and 23.976 confirming the shown time moved the playhead back, two frames a minute. Both ways count frames now and only the total is divided by the real rate. A leading minus is read too. Timecode stays non-drop: a semicolon is only a separator.
+- A duration typed as 0:00:10:00 at 29.97 is 300 frames (10.01 s), which is what the field already showed.

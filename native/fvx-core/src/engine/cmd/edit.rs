@@ -242,13 +242,15 @@ pub fn time_set(e: &mut Engine, p: &Json) -> Res {
         f / fr
     } else if let Some(tc) = ps(p, "timecode") {
         let parts: Vec<f64> = tc.split([':', ';']).filter_map(|x| x.parse().ok()).collect();
-        match parts.len() {
-            4 => parts[0] * 3600.0 + parts[1] * 60.0 + parts[2] + parts[3] / fr,
-            3 => parts[0] * 60.0 + parts[1] + parts[2] / fr,
-            2 => parts[0] + parts[1] / fr,
-            1 => parts[0] / fr,
+        let rate = fr.round().max(1.0);
+        let frames = match parts.len() {
+            4 => (parts[0] * 3600.0 + parts[1] * 60.0 + parts[2]) * rate + parts[3],
+            3 => (parts[0] * 60.0 + parts[1]) * rate + parts[2],
+            2 => parts[0] * rate + parts[1],
+            1 => parts[0],
             _ => return Err("bad timecode".into()),
-        }
+        };
+        frames / fr
     } else {
         return Err("pass `time` (seconds), `frame` or `timecode`".into());
     };
