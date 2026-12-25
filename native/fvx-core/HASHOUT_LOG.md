@@ -799,3 +799,8 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - FFmpeg's own conversion from RGB uses the BT.601 matrix at every size, and nothing in the command said otherwise, while the file was tagged BT.709 or not at all. Players read HD video as BT.709, so pure red came back as 255,24,0 and green as 0,216,0. Every movie now goes through `scale=out_color_matrix=...:out_range=tv`, with BT.2020 for Rec. 2020, PQ and HLG and BT.709 for the rest, and the tag names the same matrix. The filter's name for the BT.2020 matrix is `bt2020`; `bt2020nc` is only the tag's name, and FFmpeg 6.1 does not know it in the filter.
 - With no output profile the frames are in the working space, so the tag follows that. Without colour management the movie is tagged BT.709 in full. For a profile FFmpeg has no plain tag for here (P3, ACES, an OCIO display) only the matrix is tagged, because naming primaries that are not in the file would be wrong. GIF and stills stay RGB.
 - This changes the look of new renders of old projects, which is the point of the fix.
+
+## The project's name in an output name (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/rq.rs` (`project_name`, `render_item`).
+- `[projectName]` was replaced by an empty text. `render_item` takes the name now: the project file's name without its ending, or "Untitled Project" before the first save, as Collect Files has it. A project rendered from a watched folder gives its own name.

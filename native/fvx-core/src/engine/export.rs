@@ -214,6 +214,7 @@ pub fn render(e: &mut Engine, p: &Json) -> Res {
         return Err("nothing is queued (renderQueue.add)".into());
     }
     resolve_outputs(e.path.as_deref(), &mut items)?;
+    let name = rq::project_name(e.path.as_deref());
     let project = e.project.clone();
     let media = e.media.clone();
     let progress = e.render.progress.clone();
@@ -236,7 +237,7 @@ pub fn render(e: &mut Engine, p: &Json) -> Res {
                 pr.done = 0;
                 pr.total = 0;
             }
-            let r = rq::render_item(&project, &media, &it, &progress, &stop, batch);
+            let r = rq::render_item(&project, &name, &media, &it, &progress, &stop, batch);
             progress.lock().finished.push((it.id, r));
             if stop.load(Ordering::SeqCst) {
                 break;

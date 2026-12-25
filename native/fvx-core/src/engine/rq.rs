@@ -702,7 +702,7 @@ pub fn save_current_preview(e: &mut Engine, p: &Json) -> Res {
     it.modules.push(m);
     let progress = Mutex::new(Progress::default());
     let stop = AtomicBool::new(false);
-    let out = render_item(&e.project, &e.media, &it, &progress, &stop, if e.multi_frame { rayon::current_num_threads().clamp(1, 16) } else { 1 })?;
+    let out = render_item(&e.project, &project_name(e.path.as_deref()), &e.media, &it, &progress, &stop, if e.multi_frame { rayon::current_num_threads().clamp(1, 16) } else { 1 })?;
     Ok(json!({"path": out}))
 }
 
@@ -1405,7 +1405,11 @@ fn blank(img: &Img) -> bool {
     img.px.iter().all(|v| *v == 0.0)
 }
 
-pub fn render_item(project: &Project, media: &Media, it: &RenderItem, progress: &Mutex<Progress>, stop: &AtomicBool, batch: usize) -> Result<String, String> {
+pub fn project_name(path: Option<&str>) -> String {
+    path.and_then(|p| Path::new(p).file_stem()).and_then(|s| s.to_str()).unwrap_or("Untitled Project").to_string()
+}
+
+pub fn render_item(project: &Project, project_name: &str, media: &Media, it: &RenderItem, progress: &Mutex<Progress>, stop: &AtomicBool, batch: usize) -> Result<String, String> {
     let mut it = it.clone();
     it.fix();
     let (pj, opts) = prepared(project, &it);
@@ -1421,7 +1425,6 @@ pub fn render_item(project: &Project, media: &Media, it: &RenderItem, progress: 
     progress.lock().total = total;
     let r = Renderer::new(&pj, media, opts);
     let (fw, fh) = r.comp_size(&comp, it.settings.resolution);
-    let project_name = String::new();
     let overflow: Vec<String> = if s.storage_overflow { OVERFLOW.lock().clone() } else { vec![] };
     let mut log = vec![format!("Render of {cname} started"), format!("Render settings: {}", serde_json::to_string(&s).unwrap_or_default())];
     let mut writers = vec![];
@@ -1431,7 +1434,7 @@ pub fn render_item(project: &Project, media: &Media, it: &RenderItem, progress: 
             let ch = (fh as i32 - m.crop[0] - m.crop[2]).max(1) as usize;
             m.resize.map(|[a, b]| (a as usize, b as usize)).unwrap_or((cw, ch))
         };
-        let path = tokens(&m.output, &cname, m, &s, w, h, out_fps, &project_name);
+        let path = tokens(&m.output, &cname, m, &s, w, h, out_fps, project_name);
         if it.log != "errorsOnly" {
             log.push(format!("Output module {}: {path}", m.template));
         }
