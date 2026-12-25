@@ -755,3 +755,9 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - A path written on Windows is taken apart on the other systems too, so a collected folder can change computers.
 - The watch folder and project import use the same function.
 - Checked through the Python module: a collected project with stills, a sequence, a proxy and a LUT, opened after the folder moved and the originals were gone, then with one frame deleted, then with its Footage folder deleted.
+
+## Consolidate compares everything that shows (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/deps.rs` (`consolidate`).
+- The key named five fields of the footage and left out the layer, the page, the colour profile, Preserve RGB and the frames, so two layers of one PSD became one. The key is the whole footage record with its proxy now, apart from the missing flag, so a field added later is covered. The item's name, label and comment are not part of it.
+- Checked through the Python module: the same file imported three times, one with another colour profile, leaves two items.

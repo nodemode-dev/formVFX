@@ -63,7 +63,7 @@ pub fn consolidate(e: &mut Engine, _: &Json) -> Res {
         if f.path.is_empty() {
             continue;
         }
-        let key = format!("{}|{}|{:?}|{}|{}", f.path, f.frame_rate, f.alpha, f.loops, f.pixel_aspect);
+        let key = serde_json::to_string(&(Footage { missing: false, ..f.clone() }, &it.proxy)).map_err(|x| x.to_string())?;
         match seen.iter().find(|(k, _)| *k == key) {
             Some((_, keep)) => remap.push((it.id, *keep)),
             None => seen.push((key, it.id)),
