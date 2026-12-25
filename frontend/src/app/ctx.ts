@@ -9,6 +9,7 @@ import type { CompCatalog } from '../ui/comp-settings-model';
 import { askSaveChanges } from '../ui/dialogs';
 import { pickFiles } from '../ui/file-dialog';
 import { commandForm, prefill } from '../ui/forms';
+import { sequenceChoice } from '../ui/import-choice';
 import { runProjectSettings } from '../ui/project-settings';
 import { toast } from '../ui/toast';
 
@@ -197,6 +198,11 @@ export class Ctx {
         const r = await commandForm(importSpec, { ...p, importAs: 'footage' });
         if (!r) return undefined;
         return this.runChecked(command, { ...r.params, [picker.key]: p[picker.key] });
+      }
+      if (command === 'file.import' || command === 'file.importMultiple') {
+        const how = await sequenceChoice(got);
+        if (!how) return undefined;
+        Object.assign(p, how);
       }
       return this.runChecked(command === 'file.save' ? 'file.saveAs' : command, p);
     }

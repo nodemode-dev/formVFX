@@ -195,5 +195,9 @@
   "steps": "steg",
   "this chat": "den här chatten",
   "tokens": "tokens",
-  "untitled": "namnlös"
+  "untitled": "namnlös",
+  "Image Sequence": "Bildsekvens",
+  "Numbered Images": "Numrerade bilder",
+  "Separate Stills": "Separata stillbilder",
+  "These files are numbered. Import them as one image sequence, or each as a separate still?": "De här filerna är numrerade. Vill du importera dem som en bildsekvens eller var och en som en separat stillbild?"
 }

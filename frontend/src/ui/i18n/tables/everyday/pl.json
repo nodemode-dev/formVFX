@@ -195,5 +195,9 @@
   "steps": "kroków",
   "this chat": "ten czat",
   "tokens": "tokeny",
-  "untitled": "bez tytułu"
+  "untitled": "bez tytułu",
+  "Image Sequence": "Sekwencja obrazów",
+  "Numbered Images": "Numerowane obrazy",
+  "Separate Stills": "Osobne obrazy",
+  "These files are numbered. Import them as one image sequence, or each as a separate still?": "Te pliki są ponumerowane. Zaimportować je jako jedną sekwencję obrazów czy każdy jako osobny nieruchomy obraz?"
 }

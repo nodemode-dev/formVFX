@@ -1,4 +1,5 @@
-use std::path::Path;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value as Json, json};
 
@@ -246,7 +247,12 @@ pub fn import(e: &mut Engine, p: &Json) -> Res {
     let mut errors = vec![];
     let mut warnings = vec![];
     let mut comps = vec![];
+    let mut frames: HashSet<PathBuf> = HashSet::new();
+    let mut media: Vec<String> = vec![];
     for path in &paths {
+        if frames.contains(Path::new(path)) {
+            continue;
+        }
         let lower = path.to_ascii_lowercase();
         let r = match retain {
             Some(keep) if lower.ends_with(".psd") || lower.ends_with(".psb") => formats::import_psd_comp(e, path, keep, folder).map(|(c, its)| {
@@ -260,8 +266,18 @@ pub fn import(e: &mut Engine, p: &Json) -> Res {
             _ => import_one(e, path, folder, p, &mut warnings).map(|id| vec![id]),
         };
         match r {
-            Ok(ids) => items.extend(ids),
+            Ok(ids) => {
+                for id in &ids {
+                    if let Some(ItemKind::Footage(f)) = e.project.item(*id).map(|i| &i.kind) {
+                        frames.extend(f.sequence.iter().map(PathBuf::from));
+                    }
+                }
+                items.extend(ids);
+            }
             Err(err) => errors.push(err),
+        }
+        if !lower.ends_with(".fvxproj") {
+            media.push(path.clone());
         }
     }
     if items.is_empty() {
@@ -294,7 +310,6 @@ pub fn import(e: &mut Engine, p: &Json) -> Res {
         super::comp::open(e, &json!({"comp": c}))?;
     }
     e.state.project_selection = if comps.is_empty() { items.clone() } else { comps.clone() };
-    let media: Vec<String> = paths.iter().filter(|x| !x.to_ascii_lowercase().ends_with(".fvxproj")).cloned().collect();
     super::session::note_footage(e, &media);
     e.set_label("Import");
     Ok(json!({"items": items, "layers": layers, "errors": errors, "comps": comps, "warnings": warnings}))

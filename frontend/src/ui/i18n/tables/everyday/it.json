@@ -195,5 +195,9 @@
   "steps": "passaggi",
   "this chat": "questa chat",
   "tokens": "token",
-  "untitled": "senza titolo"
+  "untitled": "senza titolo",
+  "Image Sequence": "Sequenza di immagini",
+  "Numbered Images": "Immagini numerate",
+  "Separate Stills": "Fermi immagine separati",
+  "These files are numbered. Import them as one image sequence, or each as a separate still?": "Questi file sono numerati. Importarli come un'unica sequenza di immagini o ciascuno come fermo immagine separato?"
 }

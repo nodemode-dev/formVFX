@@ -195,5 +195,9 @@
   "steps": "stappen",
   "this chat": "deze chat",
   "tokens": "tokens",
-  "untitled": "naamloos"
+  "untitled": "naamloos",
+  "Image Sequence": "Afbeeldingenreeks",
+  "Numbered Images": "Genummerde afbeeldingen",
+  "Separate Stills": "Afzonderlijke beelden",
+  "These files are numbered. Import them as one image sequence, or each as a separate still?": "Deze bestanden zijn genummerd. Importeren als één afbeeldingenreeks, of elk als afzonderlijk stilstaand beeld?"
 }

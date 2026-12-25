@@ -195,5 +195,9 @@
   "steps": "kroků",
   "this chat": "tento chat",
   "tokens": "tokenů",
-  "untitled": "bez názvu"
+  "untitled": "bez názvu",
+  "Image Sequence": "Obrazová sekvence",
+  "Numbered Images": "Číslované obrázky",
+  "Separate Stills": "Samostatné snímky",
+  "These files are numbered. Import them as one image sequence, or each as a separate still?": "Tyto soubory jsou číslované. Importovat je jako jednu obrazovou sekvenci, nebo každý jako samostatný statický snímek?"
 }

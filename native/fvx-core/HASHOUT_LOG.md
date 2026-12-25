@@ -717,3 +717,10 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - The alphas were added and the colours were not, so two edges that meet reached full alpha with part of the colour missing: a grey line. The layer below now gives as much of itself as there is room for, `min(1, (1 - sa) / da)` of its colour, which is the same share the added alpha takes.
 - Adding the plain colours would also close the seam, and would turn two opaque layers into their sum. With this rule an opaque layer below or above gives the Normal result, as before, and colour never passes alpha.
 - Checked through the Python module, on the CPU and on the shader path with a software Vulkan driver: two half-transparent white layers give full white (192 of 255 before), two opaque greys give the upper one.
+
+## Several frames of one sequence are one import (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/file.rs` (`import`).
+- Every chosen file ran the sequence search by itself, so five frames of one sequence made five equal items. `import` remembers the frames of each sequence it brought in and skips a later path that is one of them. Paths are compared as paths, so mixed separators on Windows still match. Recent footage lists only the files that made an item.
+- One frame still brings in the whole sequence, and `sequence: false` still makes stills; the interface asks which one is meant (see the interface log).
+- Checked through the Python module: five frames give one item, five with `sequence: false` give five, frames of two sequences in one call give two.

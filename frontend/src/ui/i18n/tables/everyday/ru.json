@@ -195,5 +195,9 @@
   "steps": "шагов",
   "this chat": "этот чат",
   "tokens": "токенов",
-  "untitled": "без названия"
+  "untitled": "без названия",
+  "Image Sequence": "Последовательность изображений",
+  "Numbered Images": "Пронумерованные изображения",
+  "Separate Stills": "Отдельные кадры",
+  "These files are numbered. Import them as one image sequence, or each as a separate still?": "Эти файлы пронумерованы. Импортировать их как одну последовательность изображений или каждый как отдельный статичный кадр?"
 }

@@ -8,6 +8,7 @@ import { onPrefChange, prefNumber, prefText } from '../engine/pref-values';
 import type { Panel } from '../ui/dock';
 import { el, q, setClass, setText } from '../ui/dom';
 import { icon } from '../ui/icons';
+import { sequenceChoice } from '../ui/import-choice';
 import { openLayerMenu, selectForMenu } from '../ui/layer-menu';
 import { movingPoints, snapMove, snapTargets, type SnapHit, type SnapPoints } from '../engine/snap';
 import { contextMenu, type PopupEntry } from '../ui/popup';
@@ -2184,7 +2185,8 @@ export class ViewerPanel implements Panel {
       for (const f of files) fd.append('files', f, f.name);
       const res = await fetch('/api/fs/upload', { method: 'POST', body: fd, headers: { 'x-formvfx-local': '1', ...keyHeaders() } });
       const { paths } = await res.json();
-      await this.ctx.run('file.import', { paths, addToComp: true, position: c });
+      const how = await sequenceChoice(paths);
+      if (how) await this.ctx.run('file.import', { paths, addToComp: true, position: c, ...how });
     }
   }
 

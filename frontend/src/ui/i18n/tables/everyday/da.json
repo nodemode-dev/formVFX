@@ -195,5 +195,9 @@
   "steps": "trin",
   "this chat": "denne chat",
   "tokens": "tokens",
-  "untitled": "uden titel"
+  "untitled": "uden titel",
+  "Image Sequence": "Billedsekvens",
+  "Numbered Images": "Nummererede billeder",
+  "Separate Stills": "Enkelte stillbilleder",
+  "These files are numbered. Import them as one image sequence, or each as a separate still?": "Disse filer er nummererede. Vil du importere dem som én billedsekvens eller hver for sig som enkelte stillbilleder?"
 }

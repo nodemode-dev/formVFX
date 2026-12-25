@@ -17,7 +17,7 @@ File > Import > File, Multiple Files, Placeholder, Solid, Lottie, Timeline (XML,
 | Footage | Notes |
 | --- | --- |
 | Video and audio | Through FFmpeg. An installed FFmpeg is used; the desktop app downloads its own on first run when none is found; the Android app carries it |
-| Stills and numbered image sequences | Sequences are grouped automatically |
+| Stills and numbered image sequences | One frame brings in its whole sequence. When you choose several numbered images, FormVFX asks whether they are one sequence or separate stills |
 | OpenEXR | Any layer, and passes for the 3D Channel effects |
 | PSD | Merged, one layer, or a composition with groups as precomps |
 | PDF and .ai pages, SVG, Lottie | Vector footage or shape layers |

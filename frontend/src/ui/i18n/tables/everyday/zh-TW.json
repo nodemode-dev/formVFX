@@ -195,5 +195,9 @@
   "steps": "步",
   "this chat": "此聊天",
   "tokens": "token",
-  "untitled": "未命名"
+  "untitled": "未命名",
+  "Image Sequence": "影像序列",
+  "Numbered Images": "編號影像",
+  "Separate Stills": "單獨的靜止影像",
+  "These files are numbered. Import them as one image sequence, or each as a separate still?": "這些檔案帶有編號。要將它們匯入為一個影像序列，還是將每個檔案匯入為單獨的靜止影像？"
 }

@@ -780,3 +780,11 @@ Living context for the interface. Code carries almost no comments; the reasoning
 
 - Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `src/panels/project.ts` (`menu2`).
 - `ctx.invoke` opens a command's form only when it is called with no parameters. The menu passed the item, so the command ran at once with nothing to set and the window showed no form. The right-click already selects the item and the command works on the selection, so the menu passes nothing now.
+
+## One sequence or separate stills (0.84.0)
+
+- Kind: fix and feature. Logged: v0.84.0 · 2026-12-25. Refers to `src/ui/import-choice.ts` (new: `sequenceChoice`, `hasNumberedRun`), `src/app/ctx.ts` (`invoke`), `src/panels/project.ts` (`dropFiles`), `src/panels/viewer.ts` (`drop`).
+- Numbered photos could only come in as a sequence, and once for each chosen file. When two or more of the chosen files share a folder, a name before the number and an extension, a small dialog asks: Image Sequence (the primary, Enter), Separate Stills, or Cancel. The answer goes to the engine as `sequence`. One file, or files that do not belong together, import at once as before.
+- The import dialog and both drop places ask. The Media Browser does not: it already shows a run of stills as one row that says so.
+- The four sentences are in all 23 `tables/everyday/<lang>.json`; es-MX and fr-CA take them from es and fr.
+- Checked in Chrome with the module on its own page: the three answers, Escape, the focus going back to where it was, and the German text. Not seen inside the running app.

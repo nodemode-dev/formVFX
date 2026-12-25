@@ -195,5 +195,9 @@
   "steps": "adım",
   "this chat": "bu sohbet",
   "tokens": "token",
-  "untitled": "adsız"
+  "untitled": "adsız",
+  "Image Sequence": "Görüntü Dizisi",
+  "Numbered Images": "Numaralı Görüntüler",
+  "Separate Stills": "Ayrı Durağan Görüntüler",
+  "These files are numbered. Import them as one image sequence, or each as a separate still?": "Bu dosyalar numaralı. Tek bir görüntü dizisi olarak mı, yoksa her biri ayrı bir durağan görüntü olarak mı içe aktarılsın?"
 }

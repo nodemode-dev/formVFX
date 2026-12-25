@@ -195,5 +195,9 @@
   "steps": "ステップ",
   "this chat": "このチャット",
   "tokens": "トークン",
-  "untitled": "名称未設定"
+  "untitled": "名称未設定",
+  "Image Sequence": "画像シーケンス",
+  "Numbered Images": "連番画像",
+  "Separate Stills": "別々の静止画",
+  "These files are numbered. Import them as one image sequence, or each as a separate still?": "これらのファイルは連番です。1 つの画像シーケンスとして読み込みますか、それとも 1 枚ずつ別々の静止画として読み込みますか?"
 }
