@@ -1033,6 +1033,27 @@ impl Drop for Part {
     }
 }
 
+struct MixFile(PathBuf);
+
+impl MixFile {
+    fn new() -> MixFile {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        MixFile(std::env::temp_dir().join(format!("formvfx-audio-{}-{}.wav", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed))))
+    }
+}
+
+impl AsRef<Path> for MixFile {
+    fn as_ref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for MixFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 struct Writer {
     m: OutputModule,
     path: String,
@@ -1041,8 +1062,13 @@ struct Writer {
     bg: [f32; 3],
     sink: Sink,
     skip_existing: bool,
-    wav: Option<PathBuf>,
+    wav: Option<MixFile>,
     used: Vec<(String, String)>,
+}
+
+fn audio_len(span: (f64, f64), fps: f64, rate: u32) -> usize {
+    let frames = (((span.1 - span.0) * fps) - 1e-6).ceil().max(1.0);
+    (frames / fps * rate as f64 - 1e-6).ceil() as usize
 }
 
 impl Writer {
@@ -1182,7 +1208,7 @@ fn write_still(m: &OutputModule, img: &Img, path: &str, premul: bool) -> Result<
 }
 
 #[allow(clippy::too_many_arguments)]
-fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_id: u64, project: &Project, media: &Media, span: (f64, f64), w: usize, h: usize, fps: f64, fields: &str, skip_existing: bool, id: u64) -> Result<Writer, String> {
+fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_id: u64, project: &Project, media: &Media, span: (f64, f64), w: usize, h: usize, fps: f64, fields: &str, skip_existing: bool) -> Result<Writer, String> {
     let space = if m.output_space.is_empty() { project.settings.output_space.clone() } else { m.output_space.clone() };
     let proc = if m.format == "exr" { r.pipe.scene_linear() } else { r.pipe.output(&space)? };
     let mut bg = comp.background;
@@ -1207,7 +1233,7 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
         return Err(overwrites_source(&path, &src));
     }
     if is_audio(&m.format) {
-        let frames = ((span.1 - span.0) * m.sample_rate as f64) as usize;
+        let frames = audio_len(span, fps, m.sample_rate);
         let pcm = audio::mix_comp(project, media, comp_id, span.0, frames, m.sample_rate);
         let part = wr.part.insert(Part::of(&path));
         write_pcm(&part.0.to_string_lossy(), &pcm, m.sample_rate, mono, m.audio_format, m.format == "aiff")?;
@@ -1237,10 +1263,10 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
     let (w2, h2) = (w + (w & 1), if interlaced { h.next_multiple_of(4) } else { h + (h & 1) });
     let field_vf = if fields == "upper" { "setfield=tff" } else { "setfield=bff" };
     if wants_audio && matches!(m.format.as_str(), "h264" | "hevc" | "av1" | "prores" | "webm") {
-        let frames = ((span.1 - span.0) * m.sample_rate as f64) as usize;
+        let frames = audio_len(span, fps, m.sample_rate);
         let pcm = audio::mix_comp(project, media, comp_id, span.0, frames, m.sample_rate);
-        let p = std::env::temp_dir().join(format!("formvfx-audio-{id}-{}.wav", std::process::id()));
-        write_pcm(&p.to_string_lossy(), &pcm, m.sample_rate, mono, 32, false)?;
+        let p = MixFile::new();
+        write_pcm(&p.0.to_string_lossy(), &pcm, m.sample_rate, mono, 32, false)?;
         wr.wav = Some(p);
     }
     let q = m.quality as f64 / 100.0;
@@ -1255,7 +1281,7 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
     let mut cmd = media::tool_command("ffmpeg");
     cmd.args(["-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", if deep { "rgba64le" } else { "rgba" }, "-s", &format!("{w}x{h}"), "-r", &format!("{fps}"), "-i", "-"]);
     if let Some(a) = &wr.wav {
-        cmd.args(["-i", &a.to_string_lossy()]);
+        cmd.args(["-i", &a.0.to_string_lossy()]);
     }
     let mut pad = if w2 != w || h2 != h { format!("pad={w2}:{h2}") } else { "null".into() };
     if interlaced {
@@ -1266,7 +1292,7 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
     pad = format!("{pad},{to_yuv}");
     let gop = if m.keyframe_interval > 0 { Some(m.keyframe_interval.to_string()) } else { None };
     let aac = |cmd: &mut Command| {
-        cmd.args(["-c:a", "aac", "-b:a", &format!("{}k", m.audio_bitrate), "-ar", &m.sample_rate.to_string(), "-ac", if mono { "1" } else { "2" }, "-shortest"]);
+        cmd.args(["-c:a", "aac", "-b:a", &format!("{}k", m.audio_bitrate), "-ar", &m.sample_rate.to_string(), "-ac", if mono { "1" } else { "2" }]);
     };
     match m.format.as_str() {
         "h264" => {
@@ -1356,7 +1382,7 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
                     32 => "pcm_s32le",
                     _ => "pcm_s16le",
                 };
-                cmd.args(["-c:a", pcm, "-ar", &m.sample_rate.to_string(), "-ac", if mono { "1" } else { "2" }, "-shortest"]);
+                cmd.args(["-c:a", pcm, "-ar", &m.sample_rate.to_string(), "-ac", if mono { "1" } else { "2" }]);
             }
         }
         "webm" => {
@@ -1375,7 +1401,7 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
                 cmd.args(["-pix_fmt", if m.channels == "rgba" { "yuva420p" } else { "yuv420p" }]);
             }
             if wr.wav.is_some() {
-                cmd.args(["-c:a", "libopus", "-b:a", &format!("{}k", m.audio_bitrate.min(510)), "-ac", if mono { "1" } else { "2" }, "-shortest"]);
+                cmd.args(["-c:a", "libopus", "-b:a", &format!("{}k", m.audio_bitrate.min(510)), "-ac", if mono { "1" } else { "2" }]);
             }
         }
         _ => {
@@ -1481,7 +1507,7 @@ fn render_frames(project: &Project, project_name: &str, media: &Media, it: &Rend
         let opened = if writers.iter().any(|w: &Writer| w.path == path) {
             Err(format!("two output modules write to {path}; give each its own file"))
         } else {
-            open_writer(m, path, &r, &comp, it.comp, &pj, media, (start, end), w, h, out_fps, if pulled { "lower" } else { &s.field_render }, s.skip_existing, it.id)
+            open_writer(m, path, &r, &comp, it.comp, &pj, media, (start, end), w, h, out_fps, if pulled { "lower" } else { &s.field_render }, s.skip_existing)
         };
         match opened {
             Ok(wr) => writers.push(wr),

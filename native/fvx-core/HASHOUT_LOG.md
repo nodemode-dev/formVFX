@@ -899,3 +899,11 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `expr/interp.rs` (`fits`, `MAX_TEXT`, `MAX_ITEMS`), `expr/builtins.rs`.
 - The step limit stops a loop, but doubling a string or an array needs only forty steps to pass all memory, and a failed allocation ends the engine. Joining text stops at 100 million bytes and copying a list at 10 million entries with a RangeError. `repeat` checked its size with a product that could wrap to 0.
 - Checked through the Python module: the five doubling expressions answer with an error; the first of them ended the process before.
+
+## Movies keep their last frame, and each output has its own mix file (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/rq.rs` (`audio_len`, `MixFile`, `open_writer`).
+- **Last frame.** The sound was mixed for the span and the picture for whole frames, which is longer at 29.97 and 23.976, and `-shortest` cut the last frame off. `audio_len` mixes for as long as the frames last, rounded up to a sample. WAV and AIFF outputs use it too, so they match a movie of the same item.
+- **`-shortest` is gone.** The mix is always made to length, so there is no tail for it to cut. Kept, it dropped the last piece of sound (up to 18 ms with AAC) because the rounded-up mix ends a fraction of a sample after the picture; with the mix rounded down it dropped the last frame again. Measured with FFmpeg 6.1 for H.264, ProRes and WebM at five frame rates and two sample rates.
+- **Mix file.** The temporary WAV was named after the queue item, so two output modules, or the watch folder rendering an item with the same id, wrote and deleted each other's. The name carries a counter now, and `MixFile` deletes its file when it is dropped, so an output that fails before FFmpeg starts leaves nothing behind.
+- Checked by rendering H.264 at 48 kHz and ProRes at 22.05 kHz from one item at 29.97, 23.976 and 30: every frame, the right pitch in both, no WAV left.
