@@ -191,7 +191,7 @@ pub fn paste(e: &mut Engine, p: &Json) -> Res {
 
 pub fn select_all(e: &mut Engine, p: &Json) -> Res {
     let (_, c) = e.comp_of(p)?;
-    let ids: Vec<u64> = c.layers.iter().map(|l| l.id).collect();
+    let ids: Vec<u64> = c.layers.iter().filter(|l| !l.switches.locked).map(|l| l.id).collect();
     select_only(e, &ids);
     Ok(json!({"layers": ids}))
 }

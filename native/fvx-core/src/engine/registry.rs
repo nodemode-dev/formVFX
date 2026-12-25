@@ -236,7 +236,7 @@ pub static COMMANDS: &[Cmd] = &[
     c("light.environmentBackground", "Create Environment Light Background Layer", "Layer/Light", "", "{comp?, layer?: environment light (default selected / first)}", U, three::environment_background),
     c("layer.addItem", "Add Footage to Comp", "File", "Cmd+/", "{item: id|name, time? (s), index? (1-based), position? [x,y], duration? (s, stills)}", U, layer::add_item),
     c("layer.select", "Select Layers", "", "", "{layers: [id|name|#n], add?: bool, toggle?: bool}", N, layer::select),
-    c("layer.invertSelection", "Invert Selection", "", "", "{comp?} · selects every layer that is not selected, and deselects the rest", N, layer::invert_selection),
+    c("layer.invertSelection", "Invert Selection", "", "", "{comp?} · selects every unlocked layer that is not selected, and deselects the rest", N, layer::invert_selection),
     c("layer.selectChildren", "Select Children", "", "", "{layers?} · adds every layer parented to the selected layers, at any depth, to the selection", N, layer::select_children),
     c("layer.rename", "Rename Layer", "", "", "{layer?, name}", U, layer::rename),
     c("layer.setComment", "Layer Comment", "", "", "{layers?, comment}", U, layer::set_comment),

@@ -69,6 +69,7 @@ fn settings_of(g: &Group) -> Settings {
 
 pub fn track_camera(e: &mut Engine, p: &Json) -> Res {
     let (cid, lid) = track_layer(e, p)?;
+    e.unlocked(lid)?;
     let uid = match effect_uid(e, cid, lid, p)? {
         Some(u) => u,
         None => {
@@ -535,6 +536,7 @@ pub fn set_ground(e: &mut Engine, p: &Json) -> Res {
 
 pub fn delete_points(e: &mut Engine, p: &Json) -> Res {
     let (cid, lid, uid) = target(e, p)?;
+    e.unlocked(lid)?;
     let ids = chosen(e, p);
     if ids.is_empty() {
         return Err("select the track points to delete".into());

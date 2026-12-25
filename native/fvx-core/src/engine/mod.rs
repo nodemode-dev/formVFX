@@ -11,6 +11,7 @@ pub mod demo;
 pub mod ecproj;
 pub mod export;
 pub mod jobs;
+pub mod lock;
 pub mod lottie;
 pub mod menus;
 pub mod registry;
@@ -339,7 +340,18 @@ impl Engine {
             self.label = None;
             self.merge_hint = None;
         }
-        let r = (cmd.run)(self, &params);
+        let kept = (lock::guards(id) && lock::any(&before)).then(|| (self.state.clone(), self.events.len(), self.changed));
+        let mut r = (cmd.run)(self, &params);
+        if let Some((state, events, changed)) = kept
+            && r.is_ok()
+            && let Err(e) = lock::check(&before, &self.project)
+        {
+            self.project = before.clone();
+            self.state = state;
+            self.events.truncate(events);
+            self.changed = changed;
+            r = Err(e);
+        }
         match r {
             Err(e) => {
                 if outer {

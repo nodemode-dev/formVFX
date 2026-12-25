@@ -14,6 +14,7 @@ import { runProjectSettings } from '../ui/project-settings';
 import { toast } from '../ui/toast';
 
 const REPLACES_PROJECT = new Set(['file.open', 'file.newProject', 'file.closeProject', 'file.revert', 'file.openRecent', 'file.openDemoProject', 'templates.create']);
+const LOCKED = 'is locked, so nothing was changed';
 
 export type ToolId =
   | 'selection' | 'hand' | 'zoom' | 'rotation' | 'orbit' | 'pan3d' | 'dolly' | 'panBehind'
@@ -167,7 +168,8 @@ export class Ctx {
     try {
       return await this.client.exec<T>(command, params);
     } catch (e) {
-      if (!quiet) toast(e instanceof RpcFailure ? e.message : String(e), 'error');
+      const msg = e instanceof RpcFailure ? e.message : String(e);
+      if (!quiet || msg.includes(LOCKED)) toast(msg, 'error');
       return undefined;
     }
   }

@@ -783,3 +783,12 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 
 - Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/file.rs` (`increment_and_save`).
 - The command cut the number off and looked for the first free one from 2, so "Shot 010" was saved as "Shot 2". It now adds one to the number at the end of the name and keeps its zeros and whatever stands before it ("Shot_009" becomes "Shot_010", "v2024" becomes "v2025"). A name without a number still gets " 2", and names that exist are still skipped.
+
+## The Lock switch keeps a layer as it is (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/lock.rs` (new), `engine/mod.rs` (`run_command`), `engine/jobs.rs` (`run`), `engine/cmd/layer.rs` (`arrange`, `solid_settings`, `invert_selection`), `engine/cmd/edit.rs` (`select_all`), `engine/cmd/text.rs` (`edit`), `engine/cmd/{warp,camtrack,track}.rs`, `frontend/src/app/ctx.ts` (`runChecked`).
+- No command read `switches.locked`. About forty files change layers, some through `layer_mut` and some straight on the composition, and many skip a layer they cannot get, so a check inside `layer_mut` would have missed deletes and pre-composes and turned others into silent half edits. `run_command` compares every locked layer before and after an undoable command instead: when one changed or is gone, the project and the selection go back and the command answers with a sentence that names the layer. A command either works on all its layers or on none.
+- **Not counted as a change.** Video, audio, solo, shy, the lock itself, the marker lock, name, comment and label, and what follows from deleting the locked layer's own parent or matte layer. Order cannot be judged from two states, so `layer.arrange` asks `Engine::unlocked` first, and so do the commands that work outside undo (tracking, stabilizing, roto, text editing).
+- **Not guarded** (`WHOLE_PROJECT`): commands on the composition, the project, its files or its render, Template Controls (a template's author locks layers and leaves the controls to work), and scripts, whose own commands are guarded one by one.
+- Select All and Invert Selection leave locked layers out, or everything done after them would be refused in a composition with a locked background.
+- The window hides errors of commands sent while dragging; it shows this one, once per drag, because the same notice is kept instead of stacked.

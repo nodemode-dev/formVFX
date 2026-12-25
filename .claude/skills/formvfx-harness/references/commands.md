@@ -328,7 +328,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `layer.select` Select Layers
   `{layers: [id|name|#n], add?: bool, toggle?: bool}`
 - `layer.invertSelection` Invert Selection
-  `{comp?} · selects every layer that is not selected, and deselects the rest`
+  `{comp?} · selects every unlocked layer that is not selected, and deselects the rest`
 - `layer.selectChildren` Select Children
   `{layers?} · adds every layer parented to the selected layers, at any depth, to the selection`
 - `layer.rename` Rename Layer

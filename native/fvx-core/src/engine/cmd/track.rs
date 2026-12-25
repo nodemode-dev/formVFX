@@ -1119,6 +1119,12 @@ pub fn planar(e: &mut Engine, p: &Json) -> Res {
         Some(v) => Some(e.layer_in(&c, v)?),
         None => None,
     };
+    if dir.is_some() || target.is_none() {
+        e.unlocked(lid)?;
+    }
+    if let Some(t) = target {
+        e.unlocked(t)?;
+    }
     match dir {
         Some(dir) => planar_track(e, p, cid, lid, &dir, target),
         None => planar_reuse(e, p, cid, lid, target),

@@ -305,7 +305,7 @@ pub fn select(e: &mut Engine, p: &Json) -> Res {
 pub fn invert_selection(e: &mut Engine, p: &Json) -> Res {
     let cid = e.comp_id(p.get("comp"))?;
     let c = e.project.comp(cid).ok_or("no composition")?;
-    let ids: Vec<u64> = c.layers.iter().map(|l| l.id).filter(|id| !e.state.selected_layers.contains(id)).collect();
+    let ids: Vec<u64> = c.layers.iter().filter(|l| !l.switches.locked).map(|l| l.id).filter(|id| !e.state.selected_layers.contains(id)).collect();
     select(e, &json!({"comp": cid, "layers": ids}))
 }
 
@@ -745,6 +745,9 @@ pub fn arrange(e: &mut Engine, p: &Json) -> Res {
     if ids.is_empty() {
         return Err("select layers".into());
     }
+    for id in &ids {
+        e.unlocked(*id)?;
+    }
     let above = match p.get("above") {
         Some(v) if !v.is_null() => Some(e.layer_in(e.project.comp(cid).unwrap(), v)?),
         _ => None,
@@ -918,6 +921,7 @@ pub fn split(e: &mut Engine, p: &Json) -> Res {
 
 pub fn solid_settings(e: &mut Engine, p: &Json) -> Res {
     let (cid, lid) = e.layer_param(p)?;
+    e.unlocked(lid)?;
     let item = e.layer_ref(cid, lid)?.source.ok_or("not a solid layer")?;
     let color = p.get("color").and_then(parse_color);
     let w = pu(p, "width");
