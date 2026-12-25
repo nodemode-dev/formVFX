@@ -275,6 +275,9 @@ pub fn select(e: &mut Engine, p: &Json) -> Res {
         for id in ids {
             if let Some(i) = e.state.selected_layers.iter().position(|x| *x == id) {
                 e.state.selected_layers.remove(i);
+                e.state.selected_props.retain(|(l, _)| *l != id);
+                e.state.selected_keys.retain(|k| k.layer != id);
+                e.state.selected_vertices.retain(|v| v.layer != id);
             } else {
                 e.state.selected_layers.push(id);
             }
@@ -288,6 +291,7 @@ pub fn select(e: &mut Engine, p: &Json) -> Res {
     } else {
         e.state.selected_layers = ids;
         e.state.selected_props.retain(|(l, _)| e.state.selected_layers.contains(l));
+        e.state.selected_keys.retain(|k| e.state.selected_layers.contains(&k.layer));
         e.state.selected_vertices.retain(|v| e.state.selected_layers.contains(&v.layer));
     }
     if let Some(te) = &e.state.text_edit

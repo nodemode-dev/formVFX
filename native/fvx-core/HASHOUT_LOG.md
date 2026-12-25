@@ -773,3 +773,8 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - **Pre-composing a matte.** When the matte is the only picture that moves, the new pre-comp layer takes its place as the matte and is hidden in its stead, so the picture does not change. When other pictures move with it, the pre-comp has to be seen, so the matte is cleared.
 - A project saved with a matte whose layer is gone opens without that matte.
 - Checked through the Python module by comparing frames before and after at four or five times: static, flipped on either axis, flipped parents, animated and eased position, scale and rotation, separate dimensions with and without keys, auto-orient along the path, 3D orientation, a flipped 3D parent and a camera; parent, unparent, pre-compose and delete the parent, and undo.
+
+## Selected keyframes go with their layer's selection (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/layer.rs` (`select`), `engine/cmd/comp.rs` (`new`, `open`), `engine/cmd/text.rs` (`edit`).
+- `edit.clear` and `edit.copy` look at the selected keyframes first, and selecting another layer kept them, so Delete removed keyframes of the layer selected before instead of the highlighted layer. Selecting a layer, opening a composition and starting a text edit now drop the keyframes of layers that are no longer selected, as `select` already did for properties and mask points. Taking one layer out of the selection drops all three for that layer only. Adding a layer keeps them, so a key selection can span layers, and `keys.select` can still pick keys on a layer that is not selected.

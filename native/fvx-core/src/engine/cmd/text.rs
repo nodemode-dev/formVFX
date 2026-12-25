@@ -47,6 +47,7 @@ pub fn edit(e: &mut Engine, p: &Json) -> Res {
     let anchor = if pb(p, "selectAll").unwrap_or(true) && p.get("caret").is_none() { 0 } else { caret };
     e.state.text_edit = Some(TextEdit { layer: lid, anchor, caret });
     e.state.selected_layers = vec![lid];
+    e.state.selected_keys.retain(|k| k.layer == lid);
     Ok(json!({"layer": lid, "caret": caret}))
 }
 

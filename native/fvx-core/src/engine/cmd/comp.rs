@@ -130,6 +130,7 @@ pub fn new(e: &mut Engine, p: &Json) -> Res {
             e.state.open_comps.push(id);
         }
         e.state.selected_layers.clear();
+        e.state.selected_keys.clear();
     }
     Ok(json!({"comp": id, "name": e.project.item(id).map(|i| i.name.clone())}))
 }
@@ -141,6 +142,7 @@ pub fn open(e: &mut Engine, p: &Json) -> Res {
         e.state.open_comps.push(id);
     }
     e.state.selected_layers.retain(|l| e.project.comp(id).is_some_and(|c| c.layer(*l).is_some()));
+    e.state.selected_keys.retain(|k| e.project.comp(id).is_some_and(|c| c.layer(k.layer).is_some()));
     e.emit(json!({"type": "openComp", "comp": id}));
     Ok(json!({"comp": id}))
 }
