@@ -691,7 +691,7 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/essential.rs` (`packed_media`, `import_template`), `engine/cmd/ptemplates.rs` (`create`, `safe`), `engine/cmd/extensions.rs` (`install`), `engine/lottie.rs` (`image_item`).
 - `packed_media` is the one way to read a template's `media/` entries. It takes plain file names only and refuses the whole template with a sentence for anything else, before a folder is made or a file is written. Both exporters have always written plain names (`1_name.png`), so no template made by formvfx is refused. The footage paths in the document are matched to the same single name.
 - A project template's media never replaces a different file that is already in the footage folder: the new file gets a number in front, and a file with the same content is used as it is. The folder of a template named only with dots is called Template.
-- An extension archive's names may hold no colon, and the file name of a picture inside a Lottie document has its separators replaced.
+- An extension archive's names may hold no colon, its own name may not be only dots (the folder is named after it), and the file name of a picture inside a Lottie document has its separators replaced.
 - Checked through the Python module: a template with any other kind of media name is refused and writes nothing; a normal project template and a normal graphics template still bring their pictures in.
 
 ## Premultiplied footage (0.84.0)

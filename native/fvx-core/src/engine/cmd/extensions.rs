@@ -94,7 +94,7 @@ pub fn install(e: &mut Engine, p: &Json) -> Res {
     let src = PathBuf::from(ps(p, "path").ok_or("pass `path` (an extension folder, or a .zxp or .zip of one)")?);
     let root = extensions_dir();
     std::fs::create_dir_all(&root).map_err(|x| x.to_string())?;
-    let name = src.file_stem().and_then(|s| s.to_str()).ok_or("bad path")?.to_string();
+    let name = src.file_stem().and_then(|s| s.to_str()).filter(|s| !s.chars().all(|c| matches!(c, '.' | ' '))).ok_or("bad path")?.to_string();
     let dest = root.join(&name);
     let fresh = !dest.exists();
     if src.is_dir() {
