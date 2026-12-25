@@ -893,3 +893,9 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - Composition Settings moved a camera and left its point of interest, so the camera turned. Both move, as they already did when a VR face is cut.
 - Both also handle a position split into X and Y.
 - Checked through the Python module: Align under a parent at 200% turned by 90 degrees, and a camera composition resized from its centre.
+
+## Expressions cannot grow a value without end (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `expr/interp.rs` (`fits`, `MAX_TEXT`, `MAX_ITEMS`), `expr/builtins.rs`.
+- The step limit stops a loop, but doubling a string or an array needs only forty steps to pass all memory, and a failed allocation ends the engine. Joining text stops at 100 million bytes and copying a list at 10 million entries with a RangeError. `repeat` checked its size with a product that could wrap to 0.
+- Checked through the Python module: the five doubling expressions answer with an error; the first of them ended the process before.

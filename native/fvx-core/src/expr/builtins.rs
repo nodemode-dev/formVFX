@@ -815,7 +815,7 @@ fn str_repeat(it: &mut Interp, this: &V, a: Vec<V>) -> R {
         return Err(throw("RangeError", "invalid repeat count"));
     }
     let t = this_str(this);
-    if t.len() * n as usize > 10_000_000 {
+    if t.len().saturating_mul(n as usize) > 10_000_000 {
         return Err(throw("RangeError", "the repeated string is too long"));
     }
     Ok(s(&t.repeat(n as usize)))
@@ -832,6 +832,7 @@ fn str_split(it: &mut Interp, this: &V, a: Vec<V>) -> R {
         sep if super::regexp::parts(&sep).is_some() => return super::regexp::split(it, &t, &sep, limit),
         sep => {
             let sep = it.to_string(&sep)?;
+            fits(t.matches(sep.as_str()).count(), MAX_ITEMS)?;
             if sep.is_empty() { t.chars().map(|c| s(&c.to_string())).collect() } else { t.split(sep.as_str()).map(s).collect() }
         }
     };
@@ -894,6 +895,7 @@ fn str_concat(it: &mut Interp, this: &V, a: Vec<V>) -> R {
     let mut t = this_str(this);
     for v in &a {
         t.push_str(&it.to_string(v)?);
+        fits(t.len(), MAX_TEXT)?;
     }
     Ok(s(&t))
 }
@@ -1004,7 +1006,10 @@ fn arr_concat(_: &mut Interp, this: &V, a: Vec<V>) -> R {
     let mut out = this_arr(this).borrow().clone();
     for v in a {
         match v {
-            V::Arr(o) => out.extend(o.borrow().iter().cloned()),
+            V::Arr(o) => {
+                fits(out.len() + o.borrow().len(), MAX_ITEMS)?;
+                out.extend(o.borrow().iter().cloned());
+            }
             other => out.push(other),
         }
     }
@@ -1018,8 +1023,11 @@ fn arr_join(it: &mut Interp, this: &V, a: Vec<V>) -> R {
     };
     let items = this_arr(this).borrow().clone();
     let mut parts = vec![];
+    let mut len = 0;
     for v in &items {
         parts.push(if matches!(v, V::Undef | V::Null) { String::new() } else { it.to_string(v)? });
+        len += parts.last().map_or(0, String::len) + sep.len();
+        fits(len, MAX_TEXT)?;
     }
     Ok(s(&parts.join(&sep)))
 }

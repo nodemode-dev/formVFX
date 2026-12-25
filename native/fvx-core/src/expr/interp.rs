@@ -9,6 +9,8 @@ use crate::model::path::BezPath;
 
 pub const MAX_STEPS: u64 = 4_000_000;
 const MAX_CALL_DEPTH: u32 = 160;
+pub const MAX_TEXT: usize = 100_000_000;
+pub const MAX_ITEMS: usize = 10_000_000;
 
 #[derive(Clone)]
 pub enum V {
@@ -246,6 +248,10 @@ pub fn throw(name: &str, msg: impl Into<String>) -> Flow {
 
 pub fn type_err(msg: impl Into<String>) -> Flow {
     throw("TypeError", msg)
+}
+
+pub fn fits(n: usize, most: usize) -> Result<(), Flow> {
+    if n > most { Err(throw("RangeError", "this value is too large")) } else { Ok(()) }
 }
 
 pub fn arg(a: &[V], i: usize) -> V {
@@ -629,8 +635,14 @@ impl<'a> Interp<'a> {
 
     pub fn iterate(&mut self, v: &V) -> Result<Vec<V>, Flow> {
         match v {
-            V::Arr(a) => Ok(a.borrow().clone()),
-            V::Str(st) => Ok(st.chars().map(|c| s(&c.to_string())).collect()),
+            V::Arr(a) => {
+                fits(a.borrow().len(), MAX_ITEMS)?;
+                Ok(a.borrow().clone())
+            }
+            V::Str(st) => {
+                fits(st.len(), MAX_ITEMS)?;
+                Ok(st.chars().map(|c| s(&c.to_string())).collect())
+            }
             V::Host(_) => {
                 let p = self.primitive(v)?;
                 if matches!(p, V::Host(_)) {
@@ -696,8 +708,11 @@ impl<'a> Interp<'a> {
             V::Arr(a) => {
                 let items = a.borrow().clone();
                 let mut parts = Vec::with_capacity(items.len());
+                let mut len = 0;
                 for x in &items {
                     parts.push(if matches!(x, V::Undef | V::Null) { String::new() } else { self.to_string(x)? });
+                    len += parts.last().map_or(0, String::len) + 1;
+                    fits(len, MAX_TEXT)?;
                 }
                 parts.join(",")
             }
@@ -995,6 +1010,7 @@ impl<'a> Interp<'a> {
                     if let Some(x) = exprs.get(i) {
                         let v = self.eval(x, env)?;
                         out.push_str(&self.to_string(&v)?);
+                        fits(out.len(), MAX_TEXT)?;
                     }
                 }
                 Ok(s(&out))
@@ -1322,6 +1338,7 @@ impl<'a> Interp<'a> {
         if op == BinOp::Add && (matches!(pa, V::Str(_) | V::Arr(_) | V::Obj(_)) || matches!(pb, V::Str(_) | V::Arr(_) | V::Obj(_))) {
             let x = self.to_string(&pa)?;
             let y = self.to_string(&pb)?;
+            fits(x.len() + y.len(), MAX_TEXT)?;
             return Ok(s(&(x + &y)));
         }
         if matches!(op, BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge)
