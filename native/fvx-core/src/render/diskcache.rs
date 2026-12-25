@@ -251,13 +251,7 @@ pub fn closure_hash(project: &std::sync::Arc<Project>, comp: u64, media: &Media)
             continue;
         }
         if let Some(cc) = project.comp(c) {
-            let mut used: Vec<u64> = cc.vr.iter().map(|v| v.source).chain(cc.stereo.iter().map(|s| s.source)).collect();
-            for l in &cc.layers {
-                used.extend(l.source);
-                used.extend(super::comp::comp_texture(l).map(|t| t.0));
-                used.extend(super::essential::media_items(project, l));
-            }
-            for s in used {
+            for s in super::comp::drawn_items(project, cc) {
                 if project.comp(s).is_some() {
                     stack.push(s);
                 } else {

@@ -1326,6 +1326,16 @@ pub fn comp_texture(l: &Layer) -> Option<(u64, String)> {
     Some((j.get("comp")?.as_u64()?, j.get("slot").and_then(|v| v.as_str()).unwrap_or("baseColor").to_string()))
 }
 
+pub fn drawn_items(project: &Project, c: &Comp) -> Vec<u64> {
+    let mut out: Vec<u64> = c.vr.iter().map(|v| v.source).chain(c.stereo.iter().map(|s| s.source)).collect();
+    for l in &c.layers {
+        out.extend(l.source);
+        out.extend(comp_texture(l).map(|t| t.0));
+        out.extend(super::essential::media_items(project, l));
+    }
+    out
+}
+
 thread_local! {
     static TEXTURE_DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }

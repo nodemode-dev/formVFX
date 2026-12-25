@@ -760,6 +760,7 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 
 - Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/deps.rs` (`consolidate`).
 - The key named five fields of the footage and left out the layer, the page, the colour profile, Preserve RGB and the frames, so two layers of one PSD became one. The key is the whole footage record with its proxy now, apart from the missing flag, so a field added later is covered. The item's name, label and comment are not part of it.
+- **In use** meant the source of a layer, so Reduce Project, Remove Unused Footage and a graphics template left out a composition used as a texture, the source of a VR or stereo composition, and footage swapped in through Template Controls. `render/comp.rs` (`drawn_items`) is the one list now, and the disk cache key uses it too. Consolidate leaves footage that a Template Control names alone, because the control holds its id.
 - Checked through the Python module: the same file imported three times, one with another colour profile, leaves two items.
 
 ## Parents and mattes when a link changes (0.84.0)

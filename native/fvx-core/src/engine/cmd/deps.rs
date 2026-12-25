@@ -7,6 +7,7 @@ use crate::engine::{Engine, Res, pu, ps};
 use crate::model::key::insert;
 use crate::model::prop::{Group, GroupKind, Node};
 use crate::model::{FORMAT, Footage, Item, ItemKind, Key, Project, Value};
+use crate::render::comp::drawn_items;
 
 pub fn used_by(p: &Project, roots: &[u64]) -> HashSet<u64> {
     let mut keep: HashSet<u64> = HashSet::new();
@@ -20,11 +21,7 @@ pub fn used_by(p: &Project, roots: &[u64]) -> HashSet<u64> {
             stack.push(par);
         }
         if let ItemKind::Comp(c) = &it.kind {
-            for l in &c.layers {
-                if let Some(s) = l.source {
-                    stack.push(s);
-                }
-            }
+            stack.extend(drawn_items(p, c));
         }
     }
     keep
@@ -45,7 +42,8 @@ fn drop_items(e: &mut Engine, gone: &HashSet<u64>) -> Result<(), String> {
 
 pub fn remove_unused(e: &mut Engine, _: &Json) -> Res {
     let p = &e.project;
-    let gone: HashSet<u64> = p.items.iter().filter(|it| matches!(it.kind, ItemKind::Footage(_) | ItemKind::Solid(_)) && p.uses_item(it.id) == 0).map(|it| it.id).collect();
+    let used: HashSet<u64> = p.items.iter().filter_map(|it| p.comp(it.id)).flat_map(|c| drawn_items(p, c)).collect();
+    let gone: HashSet<u64> = p.items.iter().filter(|it| matches!(it.kind, ItemKind::Footage(_) | ItemKind::Solid(_)) && !used.contains(&it.id)).map(|it| it.id).collect();
     let n = gone.len();
     drop_items(e, &gone)?;
     e.set_label("Remove Unused Footage");
@@ -55,6 +53,8 @@ pub fn remove_unused(e: &mut Engine, _: &Json) -> Res {
 pub fn consolidate(e: &mut Engine, _: &Json) -> Res {
     let mut seen: Vec<(String, u64)> = vec![];
     let mut remap: Vec<(u64, u64)> = vec![];
+    let p = &e.project;
+    let swapped: HashSet<u64> = p.items.iter().filter_map(|it| p.comp(it.id)).flat_map(|c| &c.layers).flat_map(|l| crate::render::essential::media_items(p, l)).collect();
     for it in &e.project.items {
         let ItemKind::Footage(f) = &it.kind else { continue };
         if f.path.is_empty() {
@@ -62,6 +62,7 @@ pub fn consolidate(e: &mut Engine, _: &Json) -> Res {
         }
         let key = serde_json::to_string(&(Footage { missing: false, ..f.clone() }, &it.proxy)).map_err(|x| x.to_string())?;
         match seen.iter().find(|(k, _)| *k == key) {
+            Some(_) if swapped.contains(&it.id) => {}
             Some((_, keep)) => remap.push((it.id, *keep)),
             None => seen.push((key, it.id)),
         }
