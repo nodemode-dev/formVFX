@@ -787,7 +787,7 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - Numbered photos could only come in as a sequence, and once for each chosen file. When two or more of the chosen files share a folder, a name before the number and an extension, a small dialog asks: Image Sequence (the primary, Enter), Separate Stills, or Cancel. The answer goes to the engine as `sequence`. One file, or files that do not belong together, import at once as before.
 - The import dialog and both drop places ask. The Media Browser does not: it already shows a run of stills as one row that says so.
 - The four sentences are in all 23 `tables/everyday/<lang>.json`; es-MX and fr-CA take them from es and fr.
-- Checked in Chrome with the module on its own page: the three answers, Escape, the focus going back to where it was, and the German text. Not seen inside the running app.
+- Checked in Chrome with the module on its own page: the three answers, Escape, the focus going back to where it was, and the German text; then in the window with five frames dropped on the Project panel, for each answer.
 
 ## Revert asks about unsaved changes (0.84.0)
 
@@ -809,4 +809,4 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - **Edits and Purge while playing** cancel the range and ask again from the playhead, so a frame rendered before the edit has an old id and is not kept. This closes the part left open in 0.55.2.
 - The last half frame before the loop shows the last frame. It used to round to a frame past the end, which was never cached, and cut half a frame from every loop.
 - Cache Frames When Idle uses the same window, so on a long work area it caches the frames after the playhead instead of the first 600.
-- Checked with the real module under Node and a fake clock (three display rates, 300 to 3600 frames, renderers of 0.5 to 90 frames a second, an edit while playing) and `tsc --noEmit`. Not run in a browser.
+- Checked with the real module under Node and a fake clock (three display rates, 300 to 3600 frames, renderers of 0.5 to 90 frames a second, an edit while playing) and in the window in headless Chrome with the CPU slowed four times: 25 s at 30 fps looped three times in 70 s and went on after an edit.
