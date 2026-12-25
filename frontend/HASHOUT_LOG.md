@@ -799,3 +799,14 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `src/engine/time.ts` (`parseTimecode`), `native/fvx-core/src/engine/cmd/edit.rs` (`time_set`).
 - `timecode` counts frames at the rounded rate, but the parser read hours, minutes and seconds as real seconds, so at 29.97 and 23.976 confirming the shown time moved the playhead back, two frames a minute. Both ways count frames now and only the total is divided by the real rate. A leading minus is read too. Timecode stays non-drop: a semicolon is only a separator.
 - A duration typed as 0:00:10:00 at 29.97 is 300 frames (10.01 s), which is what the field already showed.
+
+## Preview playback asks again for frames it no longer holds (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `src/engine/playback.ts` (`upcoming`, `ask`, `evict`, `keep`, `halt`, `tick`).
+- **Cause.** `play` asked for the whole work area once, and the cache keeps 600 frames and dropped the oldest arrival. On a longer work area the frames under or ahead of the playhead were dropped, nothing asked for them again, and the picture stood still while the transport said it was playing. An edit during playback did the same on any length: it emptied the cache and the frames already delivered never came back.
+- **A window, not the whole area.** `upcoming` lists at most 600 frames in play order from a time on, wrapping at the work area's end. `ask` requests the ones that are missing and remembers them in `pending`. `tick` asks again only for a frame that is missing and not pending, because a new range cancels the one before it: asking on a timer would restart a frame that takes longer than the timer for ever. While frames are at hand it tops the window up every half second, 60 frames or more at a time.
+- **What is dropped.** `evict` drops the frame that will be needed last from the playhead (or the current time when idle), so the frames about to play stay. It runs after the bitmap is made, so several arrivals at once cannot pass the limit.
+- **Edits and Purge while playing** cancel the range and ask again from the playhead, so a frame rendered before the edit has an old id and is not kept. This closes the part left open in 0.55.2.
+- The last half frame before the loop shows the last frame. It used to round to a frame past the end, which was never cached, and cut half a frame from every loop.
+- Cache Frames When Idle uses the same window, so on a long work area it caches the frames after the playhead instead of the first 600.
+- Checked with the real module under Node and a fake clock (three display rates, 300 to 3600 frames, renderers of 0.5 to 90 frames a second, an edit while playing) and `tsc --noEmit`. Not run in a browser.
