@@ -818,6 +818,7 @@ fn str_repeat(it: &mut Interp, this: &V, a: Vec<V>) -> R {
     if t.len().saturating_mul(n as usize) > 10_000_000 {
         return Err(throw("RangeError", "the repeated string is too long"));
     }
+    it.makes(t.len() * n as usize)?;
     Ok(s(&t.repeat(n as usize)))
 }
 
@@ -897,6 +898,7 @@ fn str_concat(it: &mut Interp, this: &V, a: Vec<V>) -> R {
         t.push_str(&it.to_string(v)?);
         fits(t.len(), MAX_TEXT)?;
     }
+    it.makes(t.len())?;
     Ok(s(&t))
 }
 
@@ -984,6 +986,7 @@ fn arr_unshift(_: &mut Interp, this: &V, a: Vec<V>) -> R {
 
 fn arr_slice(it: &mut Interp, this: &V, a: Vec<V>) -> R {
     let x = this_arr(this).borrow().clone();
+    it.makes(x.len() * ITEM_BYTES)?;
     let b = rel_index(it, &arg(&a, 0), x.len(), 0)?;
     let e = rel_index(it, &arg(&a, 1), x.len(), x.len())?;
     Ok(arr(if b < e { x[b..e].to_vec() } else { vec![] }))
@@ -1002,7 +1005,7 @@ fn arr_splice(it: &mut Interp, this: &V, a: Vec<V>) -> R {
     Ok(arr(removed))
 }
 
-fn arr_concat(_: &mut Interp, this: &V, a: Vec<V>) -> R {
+fn arr_concat(it: &mut Interp, this: &V, a: Vec<V>) -> R {
     let mut out = this_arr(this).borrow().clone();
     for v in a {
         match v {
@@ -1013,6 +1016,7 @@ fn arr_concat(_: &mut Interp, this: &V, a: Vec<V>) -> R {
             other => out.push(other),
         }
     }
+    it.makes(out.len() * ITEM_BYTES)?;
     Ok(arr(out))
 }
 
@@ -1029,6 +1033,7 @@ fn arr_join(it: &mut Interp, this: &V, a: Vec<V>) -> R {
         len += parts.last().map_or(0, String::len) + sep.len();
         fits(len, MAX_TEXT)?;
     }
+    it.makes(len)?;
     Ok(s(&parts.join(&sep)))
 }
 

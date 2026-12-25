@@ -902,7 +902,8 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 
 - Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `expr/interp.rs` (`fits`, `MAX_TEXT`, `MAX_ITEMS`), `expr/builtins.rs`.
 - The step limit stops a loop, but doubling a string or an array needs only forty steps to pass all memory, and a failed allocation ends the engine. Joining text stops at 100 million bytes and copying a list at 10 million entries with a RangeError. `repeat` checked its size with a product that could wrap to 0.
-- Checked through the Python module: the five doubling expressions answer with an error; the first of them ended the process before.
+- Many values below those limits still filled the memory (a list of long texts), so `makes` adds up what an expression has built and stops it at 1 GB. Scripts are not counted: they run once, on purpose, and may write large files.
+- Checked through the Python module: the five doubling expressions and a list of long texts answer with an error; they ended the process before.
 
 ## Movies keep their last frame, and each output has its own mix file (0.84.0)
 
