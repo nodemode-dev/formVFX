@@ -323,6 +323,36 @@ impl Frames {
     }
 }
 
+const KEEP_BUDGET: u64 = if cfg!(target_os = "android") { 1 << 30 } else { 4 << 30 };
+const KEEP_RECENT: Duration = Duration::from_secs(10);
+
+struct Kept<K, T>(HashMap<K, (Instant, u64, Arc<T>)>);
+
+impl<K, T> Default for Kept<K, T> {
+    fn default() -> Self {
+        Kept(HashMap::new())
+    }
+}
+
+impl<K: Clone + Eq + std::hash::Hash, T> Kept<K, T> {
+    fn get(&mut self, k: &K) -> Option<Arc<T>> {
+        let (used, _, v) = self.0.get_mut(k)?;
+        *used = Instant::now();
+        Some(v.clone())
+    }
+
+    fn put(&mut self, k: K, floats: usize, v: Arc<T>) {
+        self.0.insert(k, (Instant::now(), floats as u64 * 4, v));
+        let mut held: u64 = self.0.values().map(|x| x.1).sum();
+        while held > KEEP_BUDGET {
+            let oldest = self.0.iter().filter(|(_, x)| x.0.elapsed() > KEEP_RECENT).min_by_key(|(_, x)| x.0).map(|(k, x)| (k.clone(), x.1));
+            let Some((k, n)) = oldest else { break };
+            self.0.remove(&k);
+            held -= n;
+        }
+    }
+}
+
 static SHARED: std::sync::OnceLock<Mutex<std::sync::Weak<Media>>> = std::sync::OnceLock::new();
 
 pub fn share(m: &Arc<Media>) {
@@ -346,11 +376,11 @@ fn file_stamp(path: &str) -> Option<(u64, u64)> {
 #[derive(Default)]
 pub struct Media {
     pub models: super::model3d::ModelCache,
-    stills: Mutex<HashMap<String, Arc<Img>>>,
+    stills: Mutex<Kept<String, Img>>,
     psd: Mutex<HashMap<String, Arc<super::psd::Doc>>>,
     frames: Mutex<Frames>,
     decoders: Mutex<HashMap<String, (Instant, Slot)>>,
-    audio: Mutex<HashMap<(String, u32), Arc<Vec<f32>>>>,
+    audio: Mutex<Kept<(String, u32), Vec<f32>>>,
     aux: Mutex<VecDeque<(String, Arc<super::exr::Aux>)>>,
     stamps: Mutex<HashMap<String, String>>,
     forgets: AtomicU64,
@@ -438,7 +468,7 @@ impl Media {
     pub fn bars(&self, w: usize, h: usize) -> Arc<Img> {
         let key = format!("\u{1}bars\u{1}{w}x{h}");
         if let Some(i) = self.stills.lock().get(&key) {
-            return i.clone();
+            return i;
         }
         const TOP: [[u8; 3]; 7] = [[191, 191, 191], [191, 191, 0], [0, 191, 191], [0, 191, 0], [191, 0, 191], [191, 0, 0], [0, 0, 191]];
         const MID: [[u8; 3]; 7] = [[0, 0, 191], [19, 19, 19], [191, 0, 191], [19, 19, 19], [0, 191, 191], [19, 19, 19], [191, 191, 191]];
@@ -457,7 +487,7 @@ impl Media {
             }
         }
         let img = Arc::new(Img::from_rgba8(w, h, &px, false));
-        self.stills.lock().insert(key, img.clone());
+        self.stills.lock().put(key, img.px.len(), img.clone());
         img
     }
 
@@ -468,14 +498,14 @@ impl Media {
     fn still_of(&self, f: &Footage, path: &str) -> Option<Arc<Img>> {
         let key = format!("{path}\u{1}{:?}\u{1}{}\u{1}{}\u{1}{}\u{1}{}x{}\u{1}{}", f.layer, f.layer_name, f.layer_size, f.page, f.width, f.height, f.alpha == AlphaMode::Premultiplied);
         if let Some(i) = self.stills.lock().get(&key) {
-            return Some(i.clone());
+            return Some(i);
         }
         let seen = self.forgets();
         self.stamp(f);
         let out = Arc::new(self.decode(f, path)?);
         let mut stills = self.stills.lock();
         if self.forgets() == seen {
-            stills.insert(key, out.clone());
+            stills.put(key, out.px.len(), out.clone());
         }
         Some(out)
     }
@@ -502,11 +532,11 @@ impl Media {
     }
 
     pub fn still(&self, path: &str) -> Option<Arc<Img>> {
-        if let Some(i) = self.stills.lock().get(path) {
-            return Some(i.clone());
+        if let Some(i) = self.stills.lock().get(&path.to_string()) {
+            return Some(i);
         }
         let out = Arc::new(open_image(path)?);
-        self.stills.lock().insert(path.to_string(), out.clone());
+        self.stills.lock().put(path.to_string(), out.px.len(), out.clone());
         Some(out)
     }
 
@@ -621,7 +651,7 @@ impl Media {
     pub fn audio(&self, path: &str, rate: u32) -> Option<Arc<Vec<f32>>> {
         let key = (path.to_string(), rate);
         if let Some(a) = self.audio.lock().get(&key) {
-            return Some(a.clone());
+            return Some(a);
         }
         let seen = self.forgets();
         let out = tool_command("ffmpeg")
@@ -637,14 +667,14 @@ impl Media {
         let a = Arc::new(samples);
         let mut audio = self.audio.lock();
         if self.forgets() == seen {
-            audio.insert(key, a.clone());
+            audio.put(key, a.len(), a.clone());
         }
         Some(a)
     }
 
     pub fn forget(&self, path: &str) {
         self.forgets.fetch_add(1, Ordering::SeqCst);
-        self.stills.lock().retain(|k, _| k != path && !k.starts_with(&format!("{path}\u{1}")));
+        self.stills.lock().0.retain(|k, _| k != path && !k.starts_with(&format!("{path}\u{1}")));
         self.psd.lock().remove(path);
         let prefix = format!("{path}\u{1}");
         self.decoders.lock().retain(|k, _| k != path && !k.starts_with(&prefix));
@@ -657,7 +687,7 @@ impl Media {
         }
         fr.order.retain(|k| k.0 != path && !k.0.starts_with(&prefix));
         drop(fr);
-        self.audio.lock().retain(|k, _| k.0 != path);
+        self.audio.lock().0.retain(|k, _| k.0 != path);
         self.aux.lock().clear();
         self.stamps.lock().retain(|k, _| k != path && !k.starts_with(&prefix));
         self.forgets.fetch_add(1, Ordering::SeqCst);
@@ -665,14 +695,14 @@ impl Media {
 
     pub fn purge(&self) {
         self.forgets.fetch_add(1, Ordering::SeqCst);
-        self.stills.lock().clear();
+        self.stills.lock().0.clear();
         self.psd.lock().clear();
         let mut fr = self.frames.lock();
         fr.map.clear();
         fr.order.clear();
         fr.bytes = 0;
         drop(fr);
-        self.audio.lock().clear();
+        self.audio.lock().0.clear();
         self.aux.lock().clear();
         let old = std::mem::take(&mut *self.decoders.lock());
         drop(old);
