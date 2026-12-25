@@ -66,31 +66,45 @@ pub fn open(e: &mut Engine, p: &Json) -> Res {
     }
 }
 
-pub fn relink(p: &mut Project, project_path: &str) {
-    let dir = Path::new(project_path).parent().map(Path::to_path_buf);
-    for it in p.items.iter_mut() {
-        if let ItemKind::Footage(f) = &mut it.kind {
-            if f.path.is_empty() {
-                continue;
-            }
-            if Path::new(&f.path).exists() {
-                f.missing = false;
-                continue;
-            }
-            let name = Path::new(&f.path).file_name().map(|n| n.to_owned());
-            let found = match (&dir, name) {
-                (Some(d), Some(n)) => [d.join(&n), d.join("Footage").join(&n)].into_iter().find(|c| c.exists()),
-                _ => None,
-            };
-            match found {
-                Some(c) => {
-                    f.path = c.to_string_lossy().to_string();
-                    f.missing = false;
-                }
-                None => f.missing = true,
+fn beside(dir: &Path, old: &str) -> Option<String> {
+    let whole = Path::new(old.trim()).file_name()?.to_str()?;
+    let last = whole.rsplit('\\').next().filter(|n| !n.is_empty())?;
+    [whole, last].into_iter().flat_map(|n| [dir.join(n), dir.join("Footage").join(n)]).find(|c| c.is_file()).map(|c| c.to_string_lossy().to_string())
+}
+
+fn relink_footage(f: &mut Footage, dir: &Path) {
+    if f.path.is_empty() {
+        return;
+    }
+    let here = |x: &str| Path::new(x).exists();
+    if !here(&f.path)
+        && let Some(x) = beside(dir, &f.path)
+    {
+        f.path = x;
+    }
+    let ends = |f: &Footage| -> Vec<String> { f.sequence.first().into_iter().chain(f.sequence.last()).cloned().collect() };
+    if ends(f).iter().any(|x| !here(x) && beside(dir, x).is_some()) {
+        for x in f.sequence.iter_mut() {
+            if let Some(to) = beside(dir, x) {
+                *x = to;
             }
         }
     }
+    f.missing = !here(&f.path) && !ends(f).iter().any(|x| here(x));
+}
+
+pub fn relink(p: &mut Project, project_path: &str) {
+    let dir = Path::new(project_path).parent().unwrap_or(Path::new(""));
+    for f in super::deps::footage_mut(p) {
+        relink_footage(f, dir);
+    }
+    super::deps::each_lut(p, &mut |x| {
+        if !Path::new(x.trim()).exists()
+            && let Some(to) = beside(dir, x)
+        {
+            *x = to;
+        }
+    });
 }
 
 pub fn write_project(e: &Engine, path: &str) -> Result<(), String> {

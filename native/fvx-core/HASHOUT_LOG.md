@@ -746,3 +746,12 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - Proxies and the LUT and CDL files of effects are collected too. The files a glTF, OBJ, FBX or USD model points at are not, nor an OCIO config's.
 - The report counts the files that were already there apart from the copied ones.
 - Checked through the Python module: two files of one name, a sequence, a proxy and a LUT collected twice keep every byte; footage replaced and collected again leaves the old file.
+
+## A moved project finds all of its files (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/file.rs` (`relink`, `relink_footage`, `beside`).
+- Opening a project from another place looked for each item's first file beside the project and in its Footage folder, and rewrote only that one path. The frame list, the proxies and the LUT files kept their old paths, so a sequence showed one frame or nothing and was not marked missing. `relink` treats all of them the same way now, with the same two folders and no others.
+- A sequence is judged by its ends: when its first or last frame is gone and is found beside the project, every frame that is there is taken from there. Its thousands of frames are not looked up one by one at each start, which matters on a network drive. An item is missing when its path and both ends are gone; a single lost frame is reported by `footage.check`, as before.
+- A path written on Windows is taken apart on the other systems too, so a collected folder can change computers.
+- The watch folder and project import use the same function.
+- Checked through the Python module: a collected project with stills, a sequence, a proxy and a LUT, opened after the folder moved and the originals were gone, then with one frame deleted, then with its Footage folder deleted.
