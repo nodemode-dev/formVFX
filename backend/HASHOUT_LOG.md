@@ -580,3 +580,10 @@ Living context for the engine service. Code carries almost no comments; the reas
 
 - Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `app/agent/tools.py` (`apply_effect`).
 - The tool counted the effects on the layer first, from a tree shape that `layer.tree` does not return, so the count was always 0 and the parameters went to `effects/#1`. `effect.apply` already says where the effect landed (`applied[0].index`), so the tool uses that and the count is gone.
+
+## An agent's render renders its own item, and a linked render says when it failed (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `app/agent/tools.py` (`render`), `app/engine/link.py` (`render`), `native/fvx-core/src/engine/export.rs` (`render`).
+- The `render` tool added an item and then ran the whole Render Queue, so whatever the person had queued was rendered with it. `renderQueue.render` takes `items` now, and the tool passes the one it added. Without `items` the command renders every item marked to render, as before.
+- The Live Link render opens the saved project in a second engine, where the project's own queue ran too, and it answered with the path whatever the result. It renders its item only, and a failed render is an error with FFmpeg's reason; an older file at that path had made a failure look like a success.
+- Checked with a project that has another queued item, through `tools.call` and `link.render`, with a good and an impossible output path.

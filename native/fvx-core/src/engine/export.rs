@@ -247,7 +247,8 @@ pub fn render(e: &mut Engine, p: &Json) -> Res {
     if !poll(e).is_empty() {
         e.revision += 1;
     }
-    let mut items: Vec<RenderItem> = e.project.render_queue.iter().filter(|r| r.render && r.status != "Done").cloned().collect();
+    let only = p.get("items").and_then(Json::as_array).map(|a| a.iter().filter_map(Json::as_u64).collect::<Vec<_>>());
+    let mut items: Vec<RenderItem> = e.project.render_queue.iter().filter(|r| r.status != "Done" && only.as_ref().map_or(r.render, |o| o.contains(&r.id))).cloned().collect();
     if items.is_empty() {
         return Err("nothing is queued (renderQueue.add)".into());
     }

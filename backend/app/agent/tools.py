@@ -491,7 +491,7 @@ async def _call(name: str, a: dict, source: str) -> dict:
             output = str(_unused_render_path(ensure() / "renders", safe, ext))
         params["output"] = output
         added = await ex("renderQueue.add", params, source)
-        started = await ex("renderQueue.render", {"wait": False}, source)
+        started = await ex("renderQueue.render", {"wait": False, "items": [added["item"]]}, source)
         if not a.get("wait", True):
             return text({"output": output, "queued": added, "result": started, "next": RENDER_NEXT})
         rendered = await rpc.wait_for_render(started.get("started") or [], timeout=RENDER_WAIT_SECONDS)

@@ -1214,7 +1214,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `renderQueue.setOverflowFolders` Storage Overflow Folders
   `{folders: [path, ...] (used in order when the output volume fails)}`
 - `renderQueue.render` Render
-  `{wait?: bool}`
+  `{wait?: bool, items?: [id] (only these; every item marked to render when left out)}`
 - `renderQueue.stop` Stop Rendering
 - `renderQueue.formats` Output Formats
 - `renderQueue.setColor` Output Module Color
@@ -1237,7 +1237,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 ## view
 
 - `view.channel` Show Channel
-  `{channel: RGB|Red|Green|Blue|Alpha}`
+  `{channel: RGB|Red|Green|Blue|Alpha|rgbStraight}`
 - `view.snapping` Snapping · View
   `{value?: bool}`
 - `view.layout` View Layout

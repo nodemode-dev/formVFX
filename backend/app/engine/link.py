@@ -370,8 +370,11 @@ async def render(descriptor: dict, output: str | None = None, fmt: str = "prores
         await side.call(lambda e: e.execute("file.open", json.dumps({"path": project})))
         side.mtime = os.path.getmtime(project)
         params = {"comp": data["comp"].get("id"), "format": fmt, "output": str(out)}
-        await side.call(lambda e: e.execute("renderQueue.add", json.dumps(params)))
-        await side.call(lambda e: e.execute("renderQueue.render", json.dumps({"wait": True})))
+        added = json.loads(await side.call(lambda e: e.execute("renderQueue.add", json.dumps(params))))
+        done = json.loads(await side.call(lambda e: e.execute("renderQueue.render", json.dumps({"wait": True, "items": [added["item"]]}))))
+        result = next(iter(done.get("results") or []), {})
+        if not result.get("ok"):
+            raise ValueError(result.get("error") or "the render did not finish")
     except ValueError as exc:
         _note("render", project, comp.get("id"), "error", str(exc))
         raise RpcError(str(exc)) from None
