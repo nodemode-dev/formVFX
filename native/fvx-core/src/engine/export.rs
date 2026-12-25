@@ -6,7 +6,7 @@ use parking_lot::Mutex;
 use serde_json::{Value as Json, json};
 
 use super::{Engine, Res, pb, ps, pu, rq};
-use crate::model::RenderItem;
+use crate::model::{Project, RenderItem};
 
 pub const FORMATS: [(&str, &str, &str); 12] = [
     ("h264", "mp4", "H.264 (MP4)"),
@@ -69,7 +69,27 @@ fn default_output(e: &Engine, name: &str, fmt: &str) -> String {
         Some(d) if std::fs::create_dir_all(&d).is_ok() => d,
         _ => renders_dir(),
     };
-    dir.join(file).to_string_lossy().to_string()
+    unused_output(&e.project, &dir.join(file).to_string_lossy())
+}
+
+pub fn unused_output(project: &Project, output: &str) -> String {
+    let p = Path::new(output);
+    let ext = p.extension().and_then(|x| x.to_str()).map(|x| format!(".{x}")).unwrap_or_default();
+    let stem = p.file_stem().and_then(|x| x.to_str()).unwrap_or("render");
+    let (base, seq) = stem.split_at(stem.find("_[#").unwrap_or(stem.len()));
+    let frames = || p.parent().and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten().map(|f| f.file_name().to_string_lossy().to_string());
+    let is_frame = |f: &str, name: &str| f.strip_prefix(name).and_then(|x| x.strip_prefix('_')).and_then(|x| x.strip_suffix(ext.as_str())).is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+    let mut n = 1;
+    loop {
+        let name = if n == 1 { base.to_string() } else { format!("{base} {n}") };
+        let path = p.with_file_name(format!("{name}{seq}{ext}"));
+        let queued = project.render_queue.iter().any(|r| r.modules.iter().any(|m| Path::new(&m.output) == path));
+        let there = if seq.is_empty() { path.exists() } else { frames().any(|f| is_frame(&f, &name)) };
+        if !queued && !there {
+            return path.to_string_lossy().to_string();
+        }
+        n += 1;
+    }
 }
 
 pub fn add(e: &mut Engine, p: &Json) -> Res {

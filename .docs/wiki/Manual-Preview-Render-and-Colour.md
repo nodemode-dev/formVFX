@@ -26,6 +26,8 @@ FormVFX renders on the GPU or the CPU, whichever is faster for each composition;
 
 Each format has templates, and you can save your own.
 
+A movie or a sound file is written beside its output as `name.part.mp4` and gets its name when it is finished, so a render that stops or fails leaves an earlier file as it was. When you do not choose an output name, FormVFX takes one that is not in the queue or the folder yet.
+
 ## Other exports
 
 - **Composition > Save Frame As**: a still, PSD layers or a layered EXR. **Pre-render** and **Save Current Preview** render to a file.

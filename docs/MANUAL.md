@@ -123,6 +123,7 @@ Composition > Composition Flowchart shows the composition as a graph and works a
 ## Rendering and export
 
 - Composition > Add to Render Queue, then Render in the Render Queue panel. Render Settings set quality, resolution, proxies, effects, motion blur, frame blending, fields and time span; each item takes several output modules (H.264, HEVC, AV1, ProRes 422 to 4444 XQ, WebM, GIF, PNG, JPEG, TIFF and EXR sequences, WAV, AIFF) with templates. Renders run in the background.
+- A movie or a sound file is written beside its output as `name.part.mp4` and gets its name when it is finished, so a render that stops or fails leaves an earlier file as it was. When you do not choose an output name, formvfx takes one that is not in the queue or the folder yet.
 - Composition > Save Frame As writes a still, PSD layers or a layered EXR; Pre-render and Save Current Preview render to a file. File > Export writes Lottie JSON, editor timelines (XML, FCPXML, OTIO, EDL) and Slices from Guides. File > Watch Folder renders projects dropped into a folder.
 - Composition > Export as Motion Graphics Template and the Template Controls panel build templates (`.fvxtemplate` and `.mogrt`) with Primary Properties and Media Replacement.
 

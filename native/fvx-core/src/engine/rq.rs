@@ -9,7 +9,7 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 
-use super::export::{FORMATS, Progress, color_args, color_matrix, ext_of, renders_dir};
+use super::export::{FORMATS, Progress, color_args, color_matrix, ext_of, renders_dir, unused_output};
 use super::{Engine, Res, pb, pf, ps, pu};
 use crate::model::{Comp, ItemKind, OutputModule, Project, RenderItem, RenderSettings};
 use crate::render::{Img, Media, RenderOpts, Renderer, audio, exr, media};
@@ -557,7 +557,7 @@ pub fn duplicate(e: &mut Engine, p: &Json) -> Res {
             Some(k) => (stem[..k].to_string(), stem[k..].to_string()),
             None => (stem.clone(), String::new()),
         };
-        m.output = format!("{base} copy{seq}.{}", ext_of(&m.format));
+        m.output = unused_output(pj, &format!("{base} copy{seq}.{}", ext_of(&m.format)));
     }
     pj.render_queue.insert(i + 1, it);
     Ok(json!({"item": id, "index": i + 2}))
@@ -1002,9 +1002,32 @@ enum Sink {
     Skip,
 }
 
+struct Part(PathBuf);
+
+impl Part {
+    fn of(path: &str) -> Part {
+        let p = Path::new(path);
+        let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("render");
+        let ext = p.extension().and_then(|s| s.to_str()).map(|x| format!(".{x}")).unwrap_or_default();
+        let name = |n: usize| p.with_file_name(if n == 1 { format!("{stem}.part{ext}") } else { format!("{stem}.part{n}{ext}") });
+        Part((1..).map(name).find(|x| !x.exists()).unwrap_or_default())
+    }
+
+    fn keep(mut self, path: &str) -> Result<(), String> {
+        std::fs::rename(&self.0, path).map_err(|e| format!("{path}: {e}; the finished render is {}", std::mem::take(&mut self.0).display()))
+    }
+}
+
+impl Drop for Part {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 struct Writer {
     m: OutputModule,
     path: String,
+    part: Option<Part>,
     proc: Option<std::sync::Arc<crate::render::ocio::Proc>>,
     bg: [f32; 3],
     sink: Sink,
@@ -1100,6 +1123,9 @@ impl Writer {
                 return Err(format!("FFmpeg: {}", String::from_utf8_lossy(&out.stderr).trim()));
             }
         }
+        if let Some(part) = self.part.take() {
+            part.keep(&self.path)?;
+        }
         Ok(self.path)
     }
 
@@ -1158,7 +1184,7 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
         let _ = std::fs::create_dir_all(dir);
     }
     let used = used_files(project);
-    let mut wr = Writer { m: m.clone(), path: path.clone(), proc, bg, sink: Sink::Seq, skip_existing, wav: None, used: vec![] };
+    let mut wr = Writer { m: m.clone(), path: path.clone(), part: None, proc, bg, sink: Sink::Seq, skip_existing, wav: None, used: vec![] };
     let has_audio = audio::comp_has_audio(project, comp_id);
     let wants_audio = match m.audio.as_str() {
         "off" => false,
@@ -1174,7 +1200,8 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
     if is_audio(&m.format) {
         let frames = ((span.1 - span.0) * m.sample_rate as f64) as usize;
         let pcm = audio::mix_comp(project, media, comp_id, span.0, frames, m.sample_rate);
-        write_pcm(&path, &pcm, m.sample_rate, mono, m.audio_format, m.format == "aiff")?;
+        let part = wr.part.insert(Part::of(&path));
+        write_pcm(&part.0.to_string_lossy(), &pcm, m.sample_rate, mono, m.audio_format, m.format == "aiff")?;
         wr.sink = Sink::Audio;
         return Ok(wr);
     }
@@ -1354,7 +1381,7 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
     if m.format != "gif" {
         cmd.args(color_args(shown));
     }
-    cmd.arg(&path);
+    cmd.arg(&wr.part.insert(Part::of(&path)).0);
     let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| format!("could not start FFmpeg: {e}"))?;
     let stdin = child.stdin.take();
     wr.sink = Sink::Pipe(Pipe { child, stdin, deep, w, h });
@@ -1438,7 +1465,12 @@ pub fn render_item(project: &Project, project_name: &str, media: &Media, it: &Re
         if it.log != "errorsOnly" {
             log.push(format!("Output module {}: {path}", m.template));
         }
-        match open_writer(m, path, &r, &comp, it.comp, &pj, media, (start, end), w, h, out_fps, if pulled { "lower" } else { &s.field_render }, s.skip_existing, it.id) {
+        let opened = if writers.iter().any(|w: &Writer| w.path == path) {
+            Err(format!("two output modules write to {path}; give each its own file"))
+        } else {
+            open_writer(m, path, &r, &comp, it.comp, &pj, media, (start, end), w, h, out_fps, if pulled { "lower" } else { &s.field_render }, s.skip_existing, it.id)
+        };
+        match opened {
             Ok(wr) => writers.push(wr),
             Err(e) => {
                 for wr in writers {
@@ -1491,10 +1523,12 @@ pub fn render_item(project: &Project, project_name: &str, media: &Media, it: &Re
         }
     }
     let mut outs = vec![];
-    for wr in writers {
+    let mut writers = writers.into_iter();
+    while let Some(wr) = writers.next() {
         match wr.finish() {
             Ok(p) => outs.push(p),
             Err(e) => {
+                writers.for_each(Writer::abort);
                 write_log(&it, &cname, &log, Some(&e));
                 return Err(e);
             }

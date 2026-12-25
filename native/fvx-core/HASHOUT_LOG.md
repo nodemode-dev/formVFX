@@ -800,6 +800,12 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - With no output profile the frames are in the working space, so the tag follows that. Without colour management the movie is tagged BT.709 in full. For a profile FFmpeg has no plain tag for here (P3, ACES, an OCIO display) only the matrix is tagged, because naming primaries that are not in the file would be wrong. GIF and stills stay RGB.
 - This changes the look of new renders of old projects, which is the point of the fix.
 
+## A movie takes its name when it is finished (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/rq.rs` (`Part`, `Writer::finish`, `duplicate`, `render_frames`), `engine/export.rs` (`unused_output`).
+- FFmpeg wrote straight to the output, so starting a render destroyed the file from the last one, and stopping it left a movie without an index. Movies and sound files are written to `<name>.part.<ext>` in the same folder (the extension stays last, because FFmpeg picks the container from it; `.part2` and on when a file has that name already) and renamed when FFmpeg has ended well. `Part` removes the file when it is dropped, so every way out cleans up; only when the rename fails is it kept, and the error says where it is. Sequences still write frame by frame, because half a sequence is useful.
+- Two queue items of one composition got the same default output, so the second render replaced the first. A default name, and a duplicate's name, now counts up until neither the queue nor the folder has it, the rule the agents' `render` tool already had. Two output modules of one item with the same file are refused.
+
 ## The project's name in an output name (0.84.0)
 
 - Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/rq.rs` (`project_name`, `render_item`).
