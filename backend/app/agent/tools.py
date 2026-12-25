@@ -362,10 +362,8 @@ async def _call(name: str, a: dict, source: str) -> dict:
         return text({"keys": len(keys), "result": result, "revision": host.revision})
     if name == "apply_effect":
         layer = a["layer"]
-        before = await ex("layer.tree", {"layer": layer, "depth": 3, **_comp_param(a)}, source)
-        count = _effect_count(before)
         result = await ex("effect.apply", {"effect": a["effect"], "layers": [layer], **_comp_param(a)}, source)
-        index = count + 1
+        index = result["applied"][0]["index"]
         set_errors = []
         for pid, value in (a.get("params") or {}).items():
             try:
@@ -628,11 +626,3 @@ async def _comfy_params(a: dict, fb, source: str) -> dict:
             sources[m] = {"layer": chosen, "comp": summary["activeComp"]}
     slots = {k: v for k, v in (a.get("slots") or {}).items() if k not in media}
     return {"workflow": wid, "slots": slots, "sources": sources, "reuse": a.get("reuse", True) is not False, "land": True}
-
-
-def _effect_count(tree: dict) -> int:
-    props = tree.get("properties") or {}
-    for child in props.get("children") or []:
-        if child.get("match") == "effects":
-            return len(child.get("children") or [])
-    return 0
