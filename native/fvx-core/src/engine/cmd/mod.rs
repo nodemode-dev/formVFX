@@ -63,6 +63,14 @@ pub mod vr;
 pub mod warp;
 pub mod watch;
 
+pub(crate) fn copy_file(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<bool> {
+    use crate::engine::rq::file_id;
+    if file_id(from).is_some_and(|id| file_id(to) == Some(id)) {
+        return Ok(false);
+    }
+    std::fs::copy(from, to).map(|_| true)
+}
+
 pub fn select_only(e: &mut Engine, ids: &[u64]) {
     e.state.selected_layers = ids.to_vec();
     e.state.selected_props.clear();

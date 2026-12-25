@@ -734,4 +734,15 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - A sequence with one frame left stays a sequence, so its layers do not turn into stills. A first frame that is gone is replaced by the first that is there.
 - A reload that reads nothing says why; it used to answer with zero. Gaps in the numbering are reported as at import. The EXR channel cache is emptied with the rest.
 - **Replace** looks for a sequence when a movie or a sequence is replaced, and takes the one file when a still is; `sequence` decides otherwise. A script's `replace()` means one file, so it passes false. The new material keeps no interpretation, as before.
-- Checked through the Python module: a sequence re-rendered with four more frames, a movie that grew from 1 to 3 s with its own rate and pixel aspect, a numbered still, and the three replacements.
+- Checked through the Python module: a sequence re-rendered with four more frames, a movie that grew from 1 to 3 s with its own rate and pixel aspect, a numbered still, the three replacements, and a PSD layer that moved to another place and grew.
+
+## Collect Files into the same folder (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/deps.rs` (`Collected`, `collect_files`, `footage_mut`, `each_lut`), `engine/cmd/mod.rs` (`copy_file`), `engine/rq.rs` (`file_id`).
+- A project opened from its collected folder names the files in that folder, and collecting it there again copied each file onto itself. `std::fs::copy` empties the target before it reads, so every file ended with no bytes and the command said it had worked.
+- **`copy_file`** is the engine's one way to copy a file now: when both paths are the same file (`file_id`, device and inode, or the canonical path on Windows) it leaves it alone. Installing a template, a script, a plug-in or an extension that is already in its folder had the same fault. An extension that turns out not to be one no longer takes the installed one of the same name with it.
+- **Names.** Files already in the Footage folder keep their names, and those names are taken before any other file gets one. When the open project lives in the folder, a new file never replaces a different file there, used or not, because Undo may bring it back. Collecting again from the original project still refreshes the copies. Names are compared without case, so `X.png` and `x.png` stay two files on Windows and macOS.
+- A source used by several items (the layers of one PSD) is copied once.
+- Proxies and the LUT and CDL files of effects are collected too. The files a glTF, OBJ, FBX or USD model points at are not, nor an OCIO config's.
+- The report counts the files that were already there apart from the copied ones.
+- Checked through the Python module: two files of one name, a sequence, a proxy and a LUT collected twice keep every byte; footage replaced and collected again leaves the old file.

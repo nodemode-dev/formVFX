@@ -629,7 +629,7 @@ pub fn install_template(_: &mut Engine, p: &Json) -> Res {
     std::fs::create_dir_all(&dir).map_err(|x| format!("{}: {x}", dir.display()))?;
     let name = Path::new(path).file_name().ok_or("bad path")?;
     let target = dir.join(name);
-    std::fs::copy(path, &target).map_err(|x| format!("{}: {x}", target.display()))?;
+    super::copy_file(Path::new(path), &target).map_err(|x| format!("{}: {x}", target.display()))?;
     Ok(json!({"path": target.to_string_lossy(), "name": doc["name"]}))
 }
 

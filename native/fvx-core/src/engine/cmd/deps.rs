@@ -1,12 +1,12 @@
-use std::collections::HashSet;
-use std::path::Path;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value as Json, json};
 
 use crate::engine::{Engine, Res, pu, ps};
 use crate::model::key::insert;
 use crate::model::prop::{Group, GroupKind, Node};
-use crate::model::{FORMAT, Item, ItemKind, Key, Project};
+use crate::model::{FORMAT, Footage, Item, ItemKind, Key, Project, Value};
 
 pub fn used_by(p: &Project, roots: &[u64]) -> HashSet<u64> {
     let mut keep: HashSet<u64> = HashSet::new();
@@ -159,6 +159,125 @@ fn safe_name(s: &str) -> String {
     s.chars().map(|c| if c.is_alphanumeric() || " -_.".contains(c) { c } else { '_' }).collect()
 }
 
+const LUT_EXT: [&str; 10] = ["cube", "3dl", "spi1d", "spi3d", "spimtx", "clf", "ctf", "cc", "ccc", "cdl"];
+
+pub fn footage_mut(p: &mut Project) -> impl Iterator<Item = &mut Footage> {
+    p.items.iter_mut().flat_map(|it| {
+        let own = match &mut it.kind {
+            ItemKind::Footage(f) => Some(f),
+            _ => None,
+        };
+        own.into_iter().chain(it.proxy.as_mut().map(|x| &mut x.footage))
+    })
+}
+
+pub fn each_lut(p: &mut Project, f: &mut dyn FnMut(&mut String)) {
+    let lut = |s: &str| Path::new(s.trim()).extension().and_then(|x| x.to_str()).is_some_and(|x| LUT_EXT.contains(&x.to_ascii_lowercase().as_str()));
+    for it in p.items.iter_mut() {
+        let ItemKind::Comp(c) = &mut it.kind else { continue };
+        for fx in c.layers.iter_mut().filter_map(|l| l.props.sub_mut("effects")) {
+            fx.for_each_prop_mut(&mut |pr| {
+                if !matches!(pr.id.as_str(), "path" | "file") {
+                    return;
+                }
+                for v in std::iter::once(&mut pr.value).chain(pr.keys.iter_mut().map(|k| &mut k.value)) {
+                    if let Value::Str(s) = v
+                        && lut(s)
+                    {
+                        f(s);
+                    }
+                }
+            });
+        }
+    }
+}
+
+fn same_bytes(a: &Path, b: &Path) -> bool {
+    use std::io::Read;
+    let size = |p: &Path| std::fs::metadata(p).ok().map(|m| m.len());
+    let (Ok(mut x), Ok(mut y)) = (std::fs::File::open(a), std::fs::File::open(b)) else { return false };
+    if size(a) != size(b) {
+        return false;
+    }
+    let (mut p, mut q) = (vec![0u8; 1 << 20], vec![0u8; 1 << 20]);
+    loop {
+        let Ok(n) = x.read(&mut p) else { return false };
+        if n == 0 {
+            return true;
+        }
+        if y.read_exact(&mut q[..n]).is_err() || p[..n] != q[..n] {
+            return false;
+        }
+    }
+}
+
+#[derive(Default)]
+struct Collected {
+    foot: PathBuf,
+    real: Option<PathBuf>,
+    home: bool,
+    taken: HashSet<String>,
+    done: HashMap<String, String>,
+    copied: usize,
+    kept: usize,
+    missing: Vec<String>,
+}
+
+impl Collected {
+    fn holds(&self, src: &Path) -> bool {
+        self.real.is_some() && src.is_file() && src.parent().and_then(|d| std::fs::canonicalize(d).ok()) == self.real
+    }
+
+    fn reserve(&mut self, src: &str) {
+        let sp = Path::new(src.trim());
+        if self.holds(sp)
+            && let Some(n) = sp.file_name().and_then(|x| x.to_str())
+        {
+            self.taken.insert(n.to_lowercase());
+            self.home = true;
+        }
+    }
+
+    fn free(&mut self, name: &str, src: &Path) -> bool {
+        let dst = self.foot.join(name);
+        self.taken.insert(name.to_lowercase()) && (!self.home || !dst.exists() || same_bytes(src, &dst))
+    }
+
+    fn take(&mut self, src: &str) -> Result<String, String> {
+        if let Some(x) = self.done.get(src) {
+            return Ok(x.clone());
+        }
+        let sp = Path::new(src.trim());
+        if !sp.exists() {
+            if !self.missing.iter().any(|m| m == src) {
+                self.missing.push(src.to_string());
+            }
+            return Ok(src.to_string());
+        }
+        let to = if self.holds(sp) {
+            self.kept += 1;
+            src.to_string()
+        } else {
+            let base = sp.file_name().and_then(|x| x.to_str()).unwrap_or("footage").to_string();
+            let mut name = base.clone();
+            let mut n = 2;
+            while !self.free(&name, sp) {
+                name = format!("{n}_{base}");
+                n += 1;
+            }
+            let dst = self.foot.join(&name);
+            if super::copy_file(sp, &dst).map_err(|err| format!("{}: {err}", dst.display()))? {
+                self.copied += 1;
+            } else {
+                self.kept += 1;
+            }
+            dst.to_string_lossy().to_string()
+        };
+        self.done.insert(src.to_string(), to.clone());
+        Ok(to)
+    }
+}
+
 pub fn collect_files(e: &mut Engine, p: &Json) -> Res {
     let folder = ps(p, "folder").ok_or("pass `folder`")?;
     let stem = e.path.as_deref().and_then(|x| Path::new(x).file_stem()).and_then(|x| x.to_str()).unwrap_or("Untitled Project").to_string();
@@ -166,49 +285,39 @@ pub fn collect_files(e: &mut Engine, p: &Json) -> Res {
     let foot = root.join("Footage");
     std::fs::create_dir_all(&foot).map_err(|err| format!("{}: {err}", foot.display()))?;
     let mut proj = (*e.project).clone();
-    let mut copied = 0;
-    let mut missing = vec![];
-    let mut taken: HashSet<String> = HashSet::new();
-    for it in proj.items.iter_mut() {
-        let ItemKind::Footage(f) = &mut it.kind else { continue };
-        let mut paths: Vec<String> = if f.sequence.is_empty() { vec![f.path.clone()] } else { f.sequence.clone() };
-        paths.retain(|x| !x.is_empty());
-        let mut new_paths = vec![];
-        for src in paths {
-            let sp = Path::new(&src);
-            if !sp.exists() {
-                missing.push(src.clone());
-                new_paths.push(src);
-                continue;
-            }
-            let base = sp.file_name().and_then(|x| x.to_str()).unwrap_or("footage").to_string();
-            let mut name = base.clone();
-            let mut n = 2;
-            while taken.contains(&name) {
-                name = format!("{n}_{base}");
-                n += 1;
-            }
-            taken.insert(name.clone());
-            let dst = foot.join(&name);
-            std::fs::copy(sp, &dst).map_err(|err| format!("{}: {err}", dst.display()))?;
-            copied += 1;
-            new_paths.push(dst.to_string_lossy().to_string());
-        }
-        if f.sequence.is_empty() {
-            if let Some(x) = new_paths.into_iter().next() {
-                f.path = x;
-            }
-        } else {
-            f.path = new_paths.first().cloned().unwrap_or_default();
-            f.sequence = new_paths;
+    let mut c = Collected { real: std::fs::canonicalize(&foot).ok(), foot, ..Collected::default() };
+    for f in footage_mut(&mut proj) {
+        f.sequence.retain(|x| !x.is_empty());
+        for x in std::iter::once(&f.path).chain(&f.sequence) {
+            c.reserve(x);
         }
     }
+    each_lut(&mut proj, &mut |x| c.reserve(x));
+    for f in footage_mut(&mut proj) {
+        if !f.sequence.is_empty() {
+            for x in f.sequence.iter_mut() {
+                *x = c.take(x)?;
+            }
+            f.path = f.sequence[0].clone();
+        } else if !f.path.is_empty() {
+            f.path = c.take(&f.path)?;
+        }
+    }
+    let mut failed = None;
+    each_lut(&mut proj, &mut |x| match c.take(x) {
+        Ok(to) => *x = to,
+        Err(err) => failed = Some(err),
+    });
+    if let Some(err) = failed {
+        return Err(err);
+    }
+    let Collected { copied, kept, missing, .. } = c;
     proj.format = FORMAT.into();
     proj.saved_by = format!("formvfx {}", env!("CARGO_PKG_VERSION"));
     let pp = root.join(format!("{}.{}", safe_name(&stem), crate::model::EXTENSION));
     std::fs::write(&pp, serde_json::to_string_pretty(&proj).map_err(|x| x.to_string())?).map_err(|err| format!("{}: {err}", pp.display()))?;
     let report = format!(
-        "Collect Files report\nProject: {}\nItems: {}\nFiles copied: {copied}\nMissing files: {}\n{}",
+        "Collect Files report\nProject: {}\nItems: {}\nFiles copied: {copied}\nFiles already in the folder: {kept}\nMissing files: {}\n{}",
         pp.display(),
         proj.items.len(),
         missing.len(),
@@ -216,7 +325,7 @@ pub fn collect_files(e: &mut Engine, p: &Json) -> Res {
     );
     let rp = root.join(format!("{} Report.txt", safe_name(&stem)));
     std::fs::write(&rp, report).map_err(|err| format!("{}: {err}", rp.display()))?;
-    Ok(json!({"folder": root.to_string_lossy(), "project": pp.to_string_lossy(), "copied": copied, "missing": missing, "report": rp.to_string_lossy()}))
+    Ok(json!({"folder": root.to_string_lossy(), "project": pp.to_string_lossy(), "copied": copied, "kept": kept, "missing": missing, "report": rp.to_string_lossy()}))
 }
 
 pub fn metadata(e: &mut Engine, p: &Json) -> Res {

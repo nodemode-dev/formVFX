@@ -84,7 +84,7 @@ fn copy_dir(src: &Path, dst: &Path) -> std::io::Result<()> {
         if p.is_dir() {
             copy_dir(&p, &to)?;
         } else {
-            std::fs::copy(&p, &to)?;
+            super::copy_file(&p, &to)?;
         }
     }
     Ok(())
@@ -96,6 +96,7 @@ pub fn install(e: &mut Engine, p: &Json) -> Res {
     std::fs::create_dir_all(&root).map_err(|x| x.to_string())?;
     let name = src.file_stem().and_then(|s| s.to_str()).ok_or("bad path")?.to_string();
     let dest = root.join(&name);
+    let fresh = !dest.exists();
     if src.is_dir() {
         copy_dir(&src, &dest).map_err(|x| format!("{}: {x}", src.display()))?;
     } else {
@@ -113,7 +114,9 @@ pub fn install(e: &mut Engine, p: &Json) -> Res {
         }
     }
     let m = read_manifest(&dest).ok_or_else(|| {
-        let _ = std::fs::remove_dir_all(&dest);
+        if fresh {
+            let _ = std::fs::remove_dir_all(&dest);
+        }
         "that is not an extension (no CSXS/manifest.xml or manifest.json)".to_string()
     })?;
     e.toast(&format!("Extension {} installed in Window > Extensions", m["name"].as_str().unwrap_or("")), false);

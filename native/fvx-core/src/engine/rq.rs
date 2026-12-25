@@ -829,7 +829,7 @@ fn av1_encoder() -> Option<&'static str> {
     first_listed(encoders(), &AV1_ENCODERS)
 }
 
-fn file_id(path: &Path) -> Option<String> {
+pub(crate) fn file_id(path: &Path) -> Option<String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;

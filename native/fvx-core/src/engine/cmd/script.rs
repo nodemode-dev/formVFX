@@ -89,7 +89,7 @@ fn install_into(dir: PathBuf, p: &Json) -> Res {
     let name = src.file_name().ok_or("that path has no file name")?;
     std::fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
     let dest = dir.join(name);
-    std::fs::copy(src, &dest).map_err(|err| format!("{}: {err}", src.display()))?;
+    super::copy_file(src, &dest).map_err(|err| format!("{}: {err}", src.display()))?;
     Ok(json!({"installed": dest.to_string_lossy()}))
 }
 

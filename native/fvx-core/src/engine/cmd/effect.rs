@@ -317,7 +317,7 @@ fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()
         }
         Ok(())
     } else {
-        std::fs::copy(from, to).map(|_| ())
+        super::copy_file(from, to).map(|_| ())
     }
 }
 
