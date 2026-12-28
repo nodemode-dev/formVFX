@@ -6,7 +6,7 @@ use parking_lot::Mutex;
 use serde_json::{Value as Json, json};
 
 use super::{Engine, Res, pb, ps, pu, rq};
-use crate::model::RenderItem;
+use crate::model::{Project, RenderItem};
 
 pub const FORMATS: [(&str, &str, &str); 12] = [
     ("h264", "mp4", "H.264 (MP4)"),
@@ -40,11 +40,25 @@ pub struct Queue {
     pub results: Vec<Json>,
     pub stop: Arc<AtomicBool>,
     pub thread: Option<std::thread::JoinHandle<()>>,
+    pub started: Vec<RenderItem>,
+    pub opened: u64,
+    pub path: Option<String>,
 }
 
 impl Queue {
     pub fn busy(&self) -> bool {
         self.progress.lock().running
+    }
+}
+
+impl Engine {
+    fn renders_here(&self) -> bool {
+        self.render.opened == self.opened || self.render.path.is_some() && self.render.path == self.path
+    }
+
+    pub fn is_rendering(&self, item: u64) -> bool {
+        let pr = self.render.progress.lock();
+        pr.running && pr.item == item && self.renders_here()
     }
 }
 
@@ -69,7 +83,27 @@ fn default_output(e: &Engine, name: &str, fmt: &str) -> String {
         Some(d) if std::fs::create_dir_all(&d).is_ok() => d,
         _ => renders_dir(),
     };
-    dir.join(file).to_string_lossy().to_string()
+    unused_output(&e.project, &dir.join(file).to_string_lossy())
+}
+
+pub fn unused_output(project: &Project, output: &str) -> String {
+    let p = Path::new(output);
+    let ext = p.extension().and_then(|x| x.to_str()).map(|x| format!(".{x}")).unwrap_or_default();
+    let stem = p.file_stem().and_then(|x| x.to_str()).unwrap_or("render");
+    let (base, seq) = stem.split_at(stem.find("_[#").unwrap_or(stem.len()));
+    let frames = || p.parent().and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten().map(|f| f.file_name().to_string_lossy().to_string());
+    let is_frame = |f: &str, name: &str| f.strip_prefix(name).and_then(|x| x.strip_prefix('_')).and_then(|x| x.strip_suffix(ext.as_str())).is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+    let mut n = 1;
+    loop {
+        let name = if n == 1 { base.to_string() } else { format!("{base} {n}") };
+        let path = p.with_file_name(format!("{name}{seq}{ext}"));
+        let queued = project.render_queue.iter().any(|r| r.modules.iter().any(|m| Path::new(&m.output) == path));
+        let there = if seq.is_empty() { path.exists() } else { frames().any(|f| is_frame(&f, &name)) };
+        if !queued && !there {
+            return path.to_string_lossy().to_string();
+        }
+        n += 1;
+    }
 }
 
 pub fn add(e: &mut Engine, p: &Json) -> Res {
@@ -133,6 +167,7 @@ pub fn set_color(e: &mut Engine, p: &Json) -> Res {
 }
 
 pub fn list(e: &mut Engine, _: &Json) -> Res {
+    let here = e.renders_here();
     let pr = e.render.progress.lock();
     let rows: Vec<Json> = e
         .project
@@ -141,7 +176,7 @@ pub fn list(e: &mut Engine, _: &Json) -> Res {
         .enumerate()
         .map(|(i, r)| {
             let mut row = rq::item_json(&e.project, r, i);
-            if pr.running && pr.item == r.id {
+            if here && pr.running && pr.item == r.id {
                 row["status"] = json!("Rendering");
                 row["progress"] = json!(if pr.total > 0 { pr.done as f64 / pr.total as f64 } else { 0.0 });
             }
@@ -153,6 +188,7 @@ pub fn list(e: &mut Engine, _: &Json) -> Res {
 
 fn item_mut<'a>(e: &'a mut Engine, p: &Json) -> Result<&'a mut RenderItem, String> {
     let i = rq::item_index(e, p)?;
+    rq::editable(e, i)?;
     let r = &mut e.proj().render_queue[i];
     r.fix();
     Ok(r)
@@ -160,11 +196,8 @@ fn item_mut<'a>(e: &'a mut Engine, p: &Json) -> Result<&'a mut RenderItem, Strin
 
 pub fn remove(e: &mut Engine, p: &Json) -> Res {
     let i = rq::item_index(e, p)?;
-    let pj = e.proj();
-    if pj.render_queue[i].status == "Rendering" {
-        return Err("that item is rendering; stop the queue first".into());
-    }
-    let it = pj.render_queue.remove(i);
+    rq::editable(e, i)?;
+    let it = e.proj().render_queue.remove(i);
     Ok(json!({"removed": it.id}))
 }
 
@@ -179,7 +212,9 @@ pub fn set_output(e: &mut Engine, p: &Json) -> Res {
 }
 
 pub fn set_render(e: &mut Engine, p: &Json) -> Res {
-    let r = item_mut(e, p)?;
+    let i = rq::item_index(e, p)?;
+    let r = &mut e.proj().render_queue[i];
+    r.fix();
     r.render = pb(p, "render").unwrap_or(!r.render);
     if r.render && r.status == "Done" {
         r.status = "Queued".into();
@@ -209,11 +244,23 @@ pub fn render(e: &mut Engine, p: &Json) -> Res {
     if e.render.busy() {
         return Err("the Render Queue is already rendering".into());
     }
-    let mut items: Vec<RenderItem> = e.project.render_queue.iter().filter(|r| r.render && r.status != "Done").cloned().collect();
+    if !poll(e).is_empty() {
+        e.revision += 1;
+    }
+    let only: Option<Vec<u64>> = match p.get("items").filter(|v| !v.is_null()) {
+        Some(v) => Some(v.as_array().ok_or("`items` must be a list of Render Queue item ids")?.iter().filter_map(Json::as_u64).collect()),
+        None => None,
+    };
+    let mut items: Vec<RenderItem> = e.project.render_queue.iter().filter(|r| r.status != "Done" && only.as_ref().map_or(r.render, |o| o.contains(&r.id))).cloned().collect();
     if items.is_empty() {
         return Err("nothing is queued (renderQueue.add)".into());
     }
+    let started = items.clone();
     resolve_outputs(e.path.as_deref(), &mut items)?;
+    e.render.started = started;
+    e.render.opened = e.opened;
+    e.render.path = e.path.clone();
+    let name = rq::project_name(e.path.as_deref());
     let project = e.project.clone();
     let media = e.media.clone();
     let progress = e.render.progress.clone();
@@ -222,6 +269,7 @@ pub fn render(e: &mut Engine, p: &Json) -> Res {
     {
         let mut pr = progress.lock();
         pr.running = true;
+        pr.item = items[0].id;
         pr.finished.clear();
     }
     let wait = pb(p, "wait").unwrap_or(true);
@@ -236,7 +284,7 @@ pub fn render(e: &mut Engine, p: &Json) -> Res {
                 pr.done = 0;
                 pr.total = 0;
             }
-            let r = rq::render_item(&project, &media, &it, &progress, &stop, batch);
+            let r = rq::render_item(&project, &name, &media, &it, &progress, &stop, batch);
             progress.lock().finished.push((it.id, r));
             if stop.load(Ordering::SeqCst) {
                 break;
@@ -275,19 +323,23 @@ pub fn poll(e: &mut Engine) -> Vec<Json> {
     if finished.is_empty() {
         return vec![];
     }
+    let here = e.renders_here();
     let mut out = vec![];
     for (id, r) in finished {
-        let msg;
+        let msg = match &r {
+            Ok(paths) => format!("Rendered {}", paths.replace('\n', ", ")),
+            Err(err) => format!("Render failed: {err}"),
+        };
         let mut actions = vec![];
         let first = e.project.render_queue.iter().find(|x| x.id == id).map_or(0, |it| rq::first_frame(it, e.project.comp(it.comp).map_or(0.0, |c| c.frame_rate)));
-        if let Some(it) = Arc::make_mut(&mut e.project).render_queue.iter_mut().find(|x| x.id == id) {
+        let rendered = e.render.started.iter().find(|x| x.id == id).filter(|_| here);
+        if let Some(it) = Arc::make_mut(&mut e.project).render_queue.iter_mut().find(|x| rendered.is_some_and(|s| rq::same_work(s, x))) {
             it.fix();
             match &r {
                 Ok(paths) => {
                     it.status = "Done".into();
                     it.progress = 1.0;
                     it.error = None;
-                    msg = format!("Rendered {}", paths.replace('\n', ", "));
                     for (m, path) in it.modules.iter().zip(paths.lines()) {
                         if m.post_render != "none" {
                             actions.push((it.comp, m.post_render.clone(), path.to_string(), m.format.clone(), first));
@@ -297,11 +349,8 @@ pub fn poll(e: &mut Engine) -> Vec<Json> {
                 Err(err) => {
                     it.status = "Failed".into();
                     it.error = Some(err.clone());
-                    msg = format!("Render failed: {err}");
                 }
             }
-        } else {
-            msg = String::new();
         }
         let mut imported = vec![];
         for (comp, action, path, fmt, first) in actions {
@@ -351,6 +400,14 @@ pub fn color_args(space: &str) -> Vec<&'static str> {
         Some("rec2020") => vec!["-color_primaries", "bt2020", "-color_trc", "bt2020-10", "-colorspace", "bt2020nc"],
         Some("rec709") => vec!["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"],
         Some("srgb") => vec!["-color_primaries", "bt709", "-color_trc", "iec61966-2-1", "-colorspace", "bt709"],
-        _ => vec![],
+        None if matches!(space, "" | "none") => vec!["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"],
+        _ => vec!["-colorspace", "bt709"],
+    }
+}
+
+pub fn color_matrix(space: &str) -> &'static str {
+    match crate::render::color::find(space).map(|s| s.id) {
+        Some("rec2100pq" | "rec2100hlg" | "rec2020") => "bt2020",
+        _ => "bt709",
     }
 }

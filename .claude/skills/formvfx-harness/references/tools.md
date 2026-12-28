@@ -37,7 +37,7 @@ Note: read-only.
 
 ## execute
 
-Runs one formvfx command by id with its parameters (see describe_command) and returns its result. Undoable commands are one step in the person's History. Commands that replace the open project (file.newProject, file.open, file.closeProject, file.openRecent, file.openDemoProject, templates.create) refuse while it has unsaved changes unless discard is true.
+Runs one formvfx command by id with its parameters (see describe_command) and returns its result. Undoable commands are one step in the person's History. Commands that replace the open project (file.newProject, file.open, file.closeProject, file.revert, file.openRecent, file.openDemoProject, templates.create) refuse while it has unsaved changes unless discard is true.
 
 - `command`: string; required
 - `params`: object; The command's parameters.

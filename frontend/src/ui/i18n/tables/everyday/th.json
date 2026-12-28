@@ -195,5 +195,9 @@
   "steps": "ขั้นตอน",
   "this chat": "แชทนี้",
   "tokens": "โทเค็น",
-  "untitled": "ไม่มีชื่อ"
+  "untitled": "ไม่มีชื่อ",
+  "Image Sequence": "ลำดับภาพ",
+  "Numbered Images": "ภาพที่มีหมายเลข",
+  "Separate Stills": "ภาพนิ่งแยกกัน",
+  "These files are numbered. Import them as one image sequence, or each as a separate still?": "ไฟล์เหล่านี้มีหมายเลขกำกับ ต้องการนำเข้าเป็นลำดับภาพเดียว หรือนำเข้าแต่ละไฟล์เป็นภาพนิ่งแยกกัน"
 }

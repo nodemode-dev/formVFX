@@ -939,7 +939,7 @@ impl Layer {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RenderItem {
     pub id: u64,
@@ -1189,6 +1189,27 @@ impl Project {
 
     pub fn item_mut(&mut self, id: u64) -> Option<&mut Item> {
         self.items.iter_mut().find(|i| i.id == id)
+    }
+
+    pub fn folders_of(&self, id: u64) -> Vec<u64> {
+        let mut out = vec![];
+        let mut at = self.item(id).and_then(|i| i.parent);
+        while let Some(f) = at.filter(|f| !out.contains(f)) {
+            out.push(f);
+            at = self.item(f).and_then(|i| i.parent);
+        }
+        out
+    }
+
+    pub fn open_folder_loops(&mut self) {
+        let folders: Vec<u64> = self.items.iter().filter(|i| i.parent.is_some() && matches!(i.kind, ItemKind::Folder)).map(|i| i.id).collect();
+        for id in folders {
+            if self.folders_of(id).contains(&id)
+                && let Some(it) = self.item_mut(id)
+            {
+                it.parent = None;
+            }
+        }
     }
 
     pub fn comp(&self, id: u64) -> Option<&Comp> {

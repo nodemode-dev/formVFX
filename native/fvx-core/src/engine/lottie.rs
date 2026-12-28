@@ -1227,7 +1227,8 @@ impl Im<'_> {
             let dir = if std::fs::create_dir_all(&dir).is_ok() { dir } else { crate::render::diskcache::data_dir().join("lottie-images") };
             let _ = std::fs::create_dir_all(&dir);
             self.images += 1;
-            let f = dir.join(format!("{}_{}.{ext}", if id.is_empty() { "image" } else { &id }, self.images));
+            let stem: String = id.chars().map(|c| if matches!(c, '/' | '\\' | ':') { '_' } else { c }).collect();
+            let f = dir.join(format!("{}_{}.{ext}", if stem.is_empty() { "image" } else { &stem }, self.images));
             std::fs::write(&f, bytes).map_err(|err| format!("{}: {err}", f.display()))?;
             f.to_string_lossy().to_string()
         } else {

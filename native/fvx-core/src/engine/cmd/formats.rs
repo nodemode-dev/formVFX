@@ -111,6 +111,44 @@ pub fn probe(path: &str, p: &Json, warnings: &mut Vec<String>) -> Result<(Footag
     Ok((f, name))
 }
 
+pub fn reprobe(old: &Footage, warnings: &mut Vec<String>) -> Result<Footage, String> {
+    let seq = old.kind == FootageKind::Sequence;
+    let first = || media::sequence_files(&old.path).into_iter().next();
+    let path = if seq && !Path::new(&old.path).exists() { first().unwrap_or_else(|| old.path.clone()) } else { old.path.clone() };
+    let mut q = json!({"sequence": seq, "sequenceFrameRate": old.frame_rate, "page": old.page + 1});
+    if let Some(i) = old.layer {
+        let kept = old.layer_name.trim().is_empty() || psd::open(&path)?.layers.get(i as usize).is_some_and(|l| l.name == old.layer_name);
+        q["layer"] = if kept { json!(i) } else { json!(old.layer_name) };
+    } else if !old.layer_name.is_empty() {
+        q["layer"] = json!(old.layer_name);
+    }
+    let (mut f, _) = probe(&path, &q, warnings)?;
+    if seq && f.kind == FootageKind::Image {
+        f.kind = FootageKind::Sequence;
+        f.frame_rate = if old.frame_rate > 0.0 { old.frame_rate } else { IMPORT_RATE };
+        f.duration = 1.0 / f.frame_rate;
+        f.sequence = vec![path.clone()];
+    }
+    if old.layer_size
+        && let Some(i) = f.layer
+        && let Some(l) = psd::open(&path)?.layers.get(i as usize)
+    {
+        f.layer_size = true;
+        f.width = (l.right - l.left).max(1) as u32;
+        f.height = (l.bottom - l.top).max(1) as u32;
+    }
+    if f.kind == FootageKind::Video && old.frame_rate > 0.0 && (old.native_rate - old.frame_rate).abs() > 1e-6 {
+        f.duration *= f.frame_rate / old.frame_rate;
+        f.frame_rate = old.frame_rate;
+    }
+    f.alpha = old.alpha;
+    f.loops = old.loops;
+    f.pixel_aspect = old.pixel_aspect;
+    f.color_profile = old.color_profile.clone();
+    f.preserve_rgb = old.preserve_rgb;
+    Ok(f)
+}
+
 fn set_opacity(l: &mut crate::model::Layer, v: f64) {
     if let Some(pr) = l.props.sub_mut("transform").and_then(|t| t.get_mut("opacity")) {
         pr.keys.clear();
@@ -341,7 +379,7 @@ pub fn create_proxy(e: &mut Engine, p: &Json) -> Res {
             let (w, h) = (((f.width as f64 * res).round() as u32).max(1), ((f.height as f64 * res).round() as u32).max(1));
             if video && kind == "movie" {
                 let output = out.unwrap_or_else(|| proxy_path(&it.name, "mov"));
-                let st = std::process::Command::new(media::tool("ffmpeg"))
+                let st = media::tool_command("ffmpeg")
                     .args(["-y", "-v", "error", "-i", &f.path, "-vf", &format!("scale={w}:{h}"), "-c:v", "prores_ks", "-profile:v", "0", "-c:a", "pcm_s16le", &output])
                     .status()
                     .map_err(|_| "a movie proxy needs FFmpeg on PATH".to_string())?;

@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use rayon::prelude::*;
 
-use super::blend::{apply_matte, composite};
+use super::blend::{apply_matte, composite, matte_factor};
 use super::image::{Img, Tile, warp};
 use super::media::Media;
 use super::vector::{self, DrawOp, OpKind, Paint};
@@ -57,6 +57,18 @@ fn convert_frame(img: std::sync::Arc<Img>, key: &str, p: &super::ocio::Proc) -> 
         c.pop_front();
     }
     out
+}
+
+fn opaque(img: &Img) -> std::sync::Arc<Img> {
+    let mut o = img.clone();
+    o.px.par_chunks_mut(4).for_each(|p| {
+        let a = p[3].max(1e-6);
+        p[0] /= a;
+        p[1] /= a;
+        p[2] /= a;
+        p[3] = 1.0;
+    });
+    std::sync::Arc::new(o)
 }
 
 pub struct MaskEval {
@@ -370,7 +382,7 @@ impl<'a> Renderer<'a> {
             }
             if l.switches.adjustment {
                 let mut c = g.download(&canvas)?;
-                self.adjust(&ev, l, &mut c, s, cam.as_ref(), 0);
+                self.adjust(&ev, l, &mut c, s, cam.as_ref(), 0, scene.as_ref());
                 self.pipe.quantize(&mut c);
                 g.write(&canvas, &c);
                 continue;
@@ -475,10 +487,10 @@ impl<'a> Renderer<'a> {
             if l.switches.adjustment {
                 if let Some((dec, enc)) = &self.pipe.blend {
                     enc.apply_img(&mut canvas);
-                    self.adjust(&ev, l, &mut canvas, s, cam.as_ref(), depth);
+                    self.adjust(&ev, l, &mut canvas, s, cam.as_ref(), depth, scene.as_ref());
                     dec.apply_img(&mut canvas);
                 } else {
-                    self.adjust(&ev, l, &mut canvas, s, cam.as_ref(), depth);
+                    self.adjust(&ev, l, &mut canvas, s, cam.as_ref(), depth, scene.as_ref());
                     self.pipe.quantize(&mut canvas);
                 }
                 continue;
@@ -710,20 +722,7 @@ impl<'a> Renderer<'a> {
                 } else {
                     self.media.frame(f, lt)?
                 };
-                let img = match f.alpha {
-                    AlphaMode::Ignore => {
-                        let mut o = (*img).clone();
-                        o.px.par_chunks_mut(4).for_each(|p| {
-                            let a = p[3].max(1e-6);
-                            p[0] /= a;
-                            p[1] /= a;
-                            p[2] /= a;
-                            p[3] = 1.0;
-                        });
-                        std::sync::Arc::new(o)
-                    }
-                    _ => img,
-                };
+                let img = if f.alpha == AlphaMode::Ignore { opaque(&img) } else { img };
                 let img = match self.pipe.footage(f) {
                     Some(p) => {
                         let cfg = self.pipe.cfg.as_ref().map(|c| std::sync::Arc::as_ptr(c) as usize).unwrap_or(0);
@@ -741,6 +740,7 @@ impl<'a> Renderer<'a> {
                 let lt = if l.props.get("timeRemap").is_some() { ev.source_time(l) } else { responsive_time(sub, l, ev.t) };
                 if let Some(p) = self.project.item(src).and_then(|i| i.proxy.as_ref()).filter(|p| p.enabled && !p.footage.missing) {
                     let img = self.media.frame(&p.footage, lt)?;
+                    let img = if p.footage.alpha == AlphaMode::Ignore { opaque(&img) } else { img };
                     let img = match self.pipe.footage(&p.footage) {
                         Some(pr) => convert_frame(img, &format!("proxy|{}|{}|{}|{}", self.pipe.working, self.pipe.linear, p.footage.color_profile, p.footage.transfer), &pr),
                         None => img,
@@ -963,7 +963,8 @@ impl<'a> Renderer<'a> {
         Some(Tile { x0: 0, y0: 0, img })
     }
 
-    fn adjust(&self, ev: &Eval, l: &Layer, canvas: &mut Img, s: f64, cam: Option<&Camera>, _depth: u32) {
+    #[allow(clippy::too_many_arguments)]
+    fn adjust(&self, ev: &Eval, l: &Layer, canvas: &mut Img, s: f64, cam: Option<&Camera>, depth: u32, scene: Option<&super::light::Scene>) {
         if !self.effects_on(l) {
             return;
         }
@@ -980,6 +981,10 @@ impl<'a> Renderer<'a> {
         let masks = active_masks(ev, l);
         if let Some(mc) = mask_coverage(&masks, &m, cw, ch, 0, 0) {
             cov.iter_mut().zip(mc.iter()).for_each(|(a, b)| *a *= b);
+        }
+        if let Some(m) = l.track_matte {
+            let mt = self.matte_tile(ev, comp, m.layer, s, cam, depth, scene);
+            cov.par_iter_mut().enumerate().for_each(|(i, a)| *a *= matte_factor(mt.as_ref(), m.kind, (i % cw) as i64, (i / cw) as i64));
         }
         let op = ev.opacity(l) as f32;
         let lt = l.layer_time(ev.t);
@@ -1319,6 +1324,16 @@ pub fn comp_texture(l: &Layer) -> Option<(u64, String)> {
     let crate::model::Value::Str(s) = &p.value else { return None };
     let j: serde_json::Value = serde_json::from_str(s).ok()?;
     Some((j.get("comp")?.as_u64()?, j.get("slot").and_then(|v| v.as_str()).unwrap_or("baseColor").to_string()))
+}
+
+pub fn drawn_items(project: &Project, c: &Comp) -> Vec<u64> {
+    let mut out: Vec<u64> = c.vr.iter().map(|v| v.source).chain(c.stereo.iter().map(|s| s.source)).collect();
+    for l in &c.layers {
+        out.extend(l.source);
+        out.extend(comp_texture(l).map(|t| t.0));
+        out.extend(super::essential::media_items(project, l));
+    }
+    out
 }
 
 thread_local! {

@@ -266,7 +266,10 @@ pub fn blend_px(mode: BlendMode, d: [f32; 4], s: [f32; 4], x: i64, y: i64) -> [f
             let l = lum([s[0], s[1], s[2]]);
             [d[0] * (1.0 - l), d[1] * (1.0 - l), d[2] * (1.0 - l), da * (1.0 - l)]
         }
-        BlendMode::AlphaAdd => [s[0] + d[0] * (1.0 - sa), s[1] + d[1] * (1.0 - sa), s[2] + d[2] * (1.0 - sa), (sa + da).min(1.0)],
+        BlendMode::AlphaAdd => {
+            let k = ((1.0 - sa) / da.max(1e-6)).min(1.0);
+            [s[0] + d[0] * k, s[1] + d[1] * k, s[2] + d[2] * k, (sa + da).min(1.0)]
+        }
         BlendMode::LuminescentPremul => [(s[0] + d[0]).min(1.0), (s[1] + d[1]).min(1.0), (s[2] + d[2]).min(1.0), sa + da * (1.0 - sa)],
         BlendMode::Add | BlendMode::LinearDodge if da >= 0.999 => [(s[0] + d[0]).min(1.0), (s[1] + d[1]).min(1.0), (s[2] + d[2]).min(1.0), 1.0],
         _ => {
@@ -283,6 +286,29 @@ pub fn blend_px(mode: BlendMode, d: [f32; 4], s: [f32; 4], x: i64, y: i64) -> [f
     }
 }
 
+pub fn matte_factor(matte: Option<&Tile>, kind: MatteKind, x: i64, y: i64) -> f32 {
+    let m = match matte {
+        Some(t) => {
+            let mx = x - t.x0;
+            let my = y - t.y0;
+            if mx < 0 || my < 0 || mx >= t.img.w as i64 || my >= t.img.h as i64 {
+                [0.0; 4]
+            } else {
+                let i = (my as usize * t.img.w + mx as usize) * 4;
+                [t.img.px[i], t.img.px[i + 1], t.img.px[i + 2], t.img.px[i + 3]]
+            }
+        }
+        None => [0.0; 4],
+    };
+    match kind {
+        MatteKind::Alpha => m[3],
+        MatteKind::AlphaInverted => 1.0 - m[3],
+        MatteKind::Luma => lum([m[0], m[1], m[2]]),
+        MatteKind::LumaInverted => 1.0 - lum([m[0], m[1], m[2]]),
+    }
+    .clamp(0.0, 1.0)
+}
+
 pub fn apply_matte(layer: &mut Tile, matte: Option<&Tile>, kind: MatteKind) {
     let lw = layer.img.w;
     let x0 = layer.x0;
@@ -290,27 +316,7 @@ pub fn apply_matte(layer: &mut Tile, matte: Option<&Tile>, kind: MatteKind) {
     layer.img.px.par_chunks_mut(lw * 4).enumerate().for_each(|(yy, row)| {
         let y = y0 + yy as i64;
         for xx in 0..lw {
-            let x = x0 + xx as i64;
-            let m = match matte {
-                Some(t) => {
-                    let mx = x - t.x0;
-                    let my = y - t.y0;
-                    if mx < 0 || my < 0 || mx >= t.img.w as i64 || my >= t.img.h as i64 {
-                        [0.0; 4]
-                    } else {
-                        let i = (my as usize * t.img.w + mx as usize) * 4;
-                        [t.img.px[i], t.img.px[i + 1], t.img.px[i + 2], t.img.px[i + 3]]
-                    }
-                }
-                None => [0.0; 4],
-            };
-            let f = match kind {
-                MatteKind::Alpha => m[3],
-                MatteKind::AlphaInverted => 1.0 - m[3],
-                MatteKind::Luma => lum([m[0], m[1], m[2]]),
-                MatteKind::LumaInverted => 1.0 - lum([m[0], m[1], m[2]]),
-            }
-            .clamp(0.0, 1.0);
+            let f = matte_factor(matte, kind, x0 + xx as i64, y);
             for k in 0..4 {
                 row[xx * 4 + k] *= f;
             }

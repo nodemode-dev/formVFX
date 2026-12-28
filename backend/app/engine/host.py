@@ -122,7 +122,7 @@ class EngineHost:
                     try:
                         fut.set_result(fn(self.engine))
                     except BaseException as exc:
-                        fut.set_exception(exc)
+                        fut.set_exception(exc if isinstance(exc, Exception) else EngineError(f"the compositing engine stopped unexpectedly: {exc}"))
                     if touches:
                         self._touched = True
             now = time.time()

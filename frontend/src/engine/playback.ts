@@ -3,6 +3,7 @@ import { Emitter } from './events';
 import type { Frame, FrameStream } from './frames';
 import { prefNumber } from './pref-values';
 import type { Store } from './store';
+import type { Comp } from './types';
 
 export interface PlaybackEvents {
   frame: { time: number; frame: Frame | ImageBitmap | null };
@@ -16,6 +17,9 @@ interface Cached {
 }
 
 const MAX_CACHED = 600;
+const AHEAD_MIN = 60;
+const AHEAD_MS = 500;
+const RETRY_MS = 250;
 const IDLE_MS = 2000;
 const IDLE_KEY = 'formvfx_cache_idle';
 
@@ -42,6 +46,9 @@ export class Playback {
   private source: AudioBufferSourceNode | null = null;
   private audioGen = 0;
   private rangeId = 0;
+  private pending = new Set<string>();
+  private asked = 0;
+  private head = 0;
   loop = true;
   includeAudio = true;
   maxSide = 960;
@@ -54,18 +61,21 @@ export class Playback {
       if (f.id !== this.rangeId) return;
       void this.keep(f);
     };
+    frames.onRangeDone = (id) => {
+      if (id === this.rangeId) this.pending.clear();
+    };
     client.events.on('changed', (ev) => {
       if (ev.edited) {
-        if (!this.playing && this.rangeId) {
-          this.frames.cancel();
-          this.rangeId = 0;
-        }
+        if (this.rangeId) this.halt();
         this.purge(true);
         this.cacheRev = Number(ev.revision ?? -1);
       }
       this.idleSoon();
     });
-    client.events.on('purgeCaches', () => this.purge(true));
+    client.events.on('purgeCaches', () => {
+      if (this.rangeId) this.halt();
+      this.purge(true);
+    });
     store.events.on('state', () => this.idleSoon());
     document.addEventListener('visibilitychange', () => this.idleSoon());
   }
@@ -78,10 +88,29 @@ export class Playback {
       void 0;
     }
     if (on) this.idleSoon();
-    else if (!this.playing && this.rangeId) {
-      this.frames.cancel();
-      this.rangeId = 0;
-    }
+    else if (!this.playing && this.rangeId) this.halt();
+  }
+
+  private halt(): void {
+    this.frames.cancel();
+    this.rangeId = 0;
+    this.pending.clear();
+  }
+
+  private upcoming(comp: Comp, from: number): number[] {
+    const fps = comp.frameRate || 30;
+    const [wa0, wa1] = comp.workArea;
+    const at = Math.round(from * fps) / fps - 1e-6;
+    const all = Array.from({ length: Math.max(1, Math.round((wa1 - wa0) * fps)) }, (_, i) => Math.round((wa0 + i / fps) * fps) / fps);
+    return [...all.filter((t) => t >= at), ...all.filter((t) => t < at)].slice(0, MAX_CACHED);
+  }
+
+  private ask(comp: Comp, from: number, least = 1): void {
+    this.asked = performance.now();
+    const missing = this.upcoming(comp, from).filter((t) => !this.cache.has(this.key(t)));
+    if (missing.length < least) return;
+    this.pending = new Set(missing.map((t) => this.key(t)));
+    this.rangeId = this.frames.range(missing, { comp: comp.id, maxSide: this.maxSide });
   }
 
   private idleSoon(): void {
@@ -98,16 +127,12 @@ export class Playback {
       this.cacheRev = rev;
       this.cacheSide = this.maxSide;
     }
-    const fps = comp.frameRate || 30;
     const [wa0, wa1] = comp.workArea;
-    const n = Math.min(MAX_CACHED, Math.max(1, Math.round((wa1 - wa0) * fps)));
     const t0 = Math.max(wa0, Math.min(this.store.time, wa1));
-    const all = Array.from({ length: n }, (_, i) => Math.round((wa0 + i / fps) * fps) / fps);
-    const ordered = [...all.filter((t) => t >= t0), ...all.filter((t) => t < t0)];
-    const missing = ordered.filter((t) => !this.cache.has(this.key(t)));
-    if (!missing.length) return;
-    this.times = all;
-    this.rangeId = this.frames.range(missing, { comp: comp.id, maxSide: this.maxSide });
+    const wanted = this.upcoming(comp, t0);
+    if (wanted.every((t) => this.cache.has(this.key(t)))) return;
+    this.times = wanted;
+    this.ask(comp, t0);
     this.emitState();
   }
 
@@ -144,15 +169,24 @@ export class Playback {
     return [...this.cache.values()].map((c) => c.time);
   }
 
-  private async keep(f: Frame): Promise<void> {
-    if (this.cache.size >= MAX_CACHED) {
-      const first = this.cache.keys().next().value as string | undefined;
-      if (first) {
-        const old = this.cache.get(first)?.bitmap;
-        this.cache.delete(first);
-        if (old) this.drop(old);
+  private evict(): void {
+    const [wa0, wa1] = this.store.comp?.workArea ?? [0, 0];
+    const at = Math.max(wa0, Math.min(this.playing ? this.head : this.store.time, wa1));
+    let last = '';
+    let far = -Infinity;
+    for (const [k, c] of this.cache) {
+      const ahead = c.time - at + (c.time > at - 1e-6 ? 0 : wa1 - wa0);
+      if (ahead > far) {
+        far = ahead;
+        last = k;
       }
     }
+    const old = this.cache.get(last)?.bitmap;
+    this.cache.delete(last);
+    if (old) this.drop(old);
+  }
+
+  private async keep(f: Frame): Promise<void> {
     const img = new ImageData(new Uint8ClampedArray(f.pixels), f.width, f.height);
     const gen = this.cacheGen;
     const bitmap = await createImageBitmap(img);
@@ -160,7 +194,12 @@ export class Playback {
       bitmap.close();
       return;
     }
-    this.cache.set(this.key(f.time), { bitmap, time: f.time });
+    const key = this.key(f.time);
+    const old = this.cache.get(key)?.bitmap;
+    if (old) this.drop(old);
+    else if (this.cache.size >= MAX_CACHED) this.evict();
+    this.cache.set(key, { bitmap, time: f.time });
+    this.pending.delete(key);
     this.emitState();
   }
 
@@ -188,9 +227,8 @@ export class Playback {
     if (t0 < wa0 || t0 >= wa1 - 1e-6) t0 = wa0;
     const n = Math.max(1, Math.round((wa1 - t0) * fps));
     this.times = Array.from({ length: n }, (_, i) => Math.round((t0 + i / fps) * fps) / fps);
-    const all = Array.from({ length: Math.max(1, Math.round((wa1 - wa0) * fps)) }, (_, i) => Math.round((wa0 + i / fps) * fps) / fps);
-    const missing = [...this.times, ...all.filter((t) => t < t0)].filter((t) => !this.cache.has(this.key(t)));
-    if (missing.length) this.rangeId = this.frames.range(missing, { comp: comp.id, maxSide: this.maxSide });
+    this.head = t0;
+    this.ask(comp, t0);
     this.playing = true;
     this.store.playing = true;
     this.from = t0;
@@ -248,14 +286,19 @@ export class Playback {
       if (this.includeAudio && comp.hasAudio) void this.startAudio(comp.id, wa0, wa1 - wa0);
       t = wa0;
     }
-    const ft = Math.round(t * fps) / fps;
+    const last = Math.round(wa0 * fps) + Math.max(1, Math.round((wa1 - wa0) * fps)) - 1;
+    const ft = Math.min(Math.round(t * fps), last) / fps;
+    const waited = performance.now() - this.asked;
+    this.head = ft;
     const hit = this.cache.get(this.key(ft));
     if (hit) {
       this.events.emit('frame', { time: ft, frame: hit.bitmap });
       this.events.emit('time', ft);
+      if (!this.pending.size && waited > AHEAD_MS) this.ask(comp, ft, AHEAD_MIN);
     } else {
       this.from = ft;
       this.start = performance.now();
+      if (!this.pending.has(this.key(ft)) && waited > RETRY_MS) this.ask(comp, ft);
     }
     this.raf = requestAnimationFrame(this.tick);
   };
@@ -266,8 +309,7 @@ export class Playback {
     this.store.playing = false;
     cancelAnimationFrame(this.raf);
     this.stopAudio();
-    this.frames.cancel();
-    this.rangeId = 0;
+    this.halt();
     this.emitState();
     this.idleSoon();
     if (commit) {

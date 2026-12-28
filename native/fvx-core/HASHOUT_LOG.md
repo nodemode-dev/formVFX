@@ -685,3 +685,237 @@ Masks, time remapping and shape path vertices from `.aep` projects (each named i
 - **Scripts.** Setting `trackMatteType` moved the matte to the layer above even when another layer was set. It runs `layer.trackMatte` now, which keeps the layer.
 - **Rendering** (`render/comp.rs`, `matte_tile`, `renders`). The CPU and GPU paths built the matte tile in two copies, and neither asked whether the matte layer was active, so a matte went on cutting after its layer had ended, and a moving matte had hard edges with motion blur on. One helper serves both now. Outside the matte layer's span the matte is empty: Alpha and Luma leave the layer clear, the inverted types leave it whole. The Lottie export already wrote the matte layer with its own in and out points, so the two agree now. This changes the picture of a project that relied on a matte shorter than its layer.
 - Checked through the Python module: a solid cut by a half-frame matte that ends at 2 s, at 1 s and 4 s, Alpha and Alpha Inverted; a 40 px bar moving 100 px a frame with motion blur, whose matte now ramps over the shutter. The CPU path only; this machine has no GPU. A matte's own matte is not applied, and Advanced 3D still ignores mattes, as before.
+
+## Files from an archive stay in their own folder (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/essential.rs` (`packed_media`, `import_template`), `engine/cmd/ptemplates.rs` (`create`, `safe`), `engine/cmd/extensions.rs` (`install`), `engine/lottie.rs` (`image_item`).
+- `packed_media` is the one way to read a template's `media/` entries. It takes plain file names only and refuses the whole template with a sentence for anything else, before a folder is made or a file is written. Both exporters have always written plain names (`1_name.png`), so no template made by formvfx is refused. The footage paths in the document are matched to the same single name.
+- A project template's media never replaces a different file that is already in the footage folder: the new file gets a number in front, and a file with the same content is used as it is. The folder of a template named only with dots is called Template.
+- An extension archive's names may hold no colon, its own name may not be only dots (the folder is named after it), and the file name of a picture inside a Lottie document has its separators replaced.
+- Checked through the Python module: a template with any other kind of media name is refused and writes nothing; a normal project template and a normal graphics template still bring their pictures in.
+
+## Premultiplied footage (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `render/media.rs` (`keep_file_colour`, `decode`, `frame`, the two cache keys), `render/comp.rs` (`opaque`).
+- Interpret Footage stored Premultiplied and nothing read it: every reader multiplies colour by alpha, so footage that came multiplied was multiplied twice and its soft edges went dark.
+- `keep_file_colour` runs once after decoding, for stills, sequence frames and movies, and gives the file's own colour back. Colour is held at or below alpha, as an unmultiply that clips at white would give, so a compressed movie's noise in clear areas stays clear. It sits in `media.rs` and not in the compositor, so thumbnails, the Footage panel, the Lottie export and proxies of compositions get it too, and it is cached. The cache keys say whether it ran.
+- EXR is left alone in every mode: the format is premultiplied and is read as it is. PDF and `.ai` pages are drawn here, so there is no file colour to keep.
+- Alpha Ignore now works on a composition's proxy as well.
+- This changes the picture of footage already set to Premultiplied, which is the setting doing its work.
+- Checked through the Python module: a gradient saved straight and premultiplied gives the same frame within 3 of 255 as a PNG and 4 as a movie; before, 64.
+
+## A track matte on an adjustment layer (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `render/comp.rs` (`adjust`), `render/blend.rs` (`matte_factor`).
+- An adjustment layer takes its own branch in both render loops and left before the matte was read, so its effects covered the whole picture. `adjust` multiplies its coverage by the matte now, next to the layer's area and masks. The factor for one pixel is `matte_factor`, which `apply_matte` uses too, so all four types agree. The GPU loop hands adjustment layers to the same function.
+- The adjustment layer's own blend mode is still not used.
+- Checked through the Python module, on the CPU and on the shader path with a software Vulkan driver: Invert with a half-frame matte, in the four types.
+
+## Alpha Add closes the seam (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `render/blend.rs` (`blend_px`), `render/gpu.wgsl` (case 36).
+- The alphas were added and the colours were not, so two edges that meet reached full alpha with part of the colour missing: a grey line. The layer below now gives as much of itself as there is room for, `min(1, (1 - sa) / da)` of its colour, which is the same share the added alpha takes.
+- Adding the plain colours would also close the seam, and would turn two opaque layers into their sum. With this rule an opaque layer below or above gives the Normal result, as before, and colour never passes alpha.
+- Checked through the Python module, on the CPU and on the shader path with a software Vulkan driver: two half-transparent white layers give full white (192 of 255 before), two opaque greys give the upper one.
+
+## Several frames of one sequence are one import (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/file.rs` (`import`).
+- Every chosen file ran the sequence search by itself, so five frames of one sequence made five equal items. `import` remembers the frames of each sequence it brought in and skips a later path that is one of them. Paths are compared as paths, so mixed separators on Windows still match. Recent footage lists only the files that made an item.
+- One frame still brings in the whole sequence, and `sequence: false` still makes stills; the interface asks which one is meant (see the interface log).
+- Checked through the Python module: five frames give one item, five with `sequence: false` give five, frames of two sequences in one call give two.
+
+## Reload and Replace Footage know sequences (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/formats.rs` (`reprobe`), `engine/cmd/file.rs` (`reload_footage`, `replace_footage`), `render/media.rs` (`forget`), `expr/script.rs` (`footage_replace`).
+- Both commands described the file with `media::probe`, which knows one file: a sequence became a still, and a PSD layer, a PDF page or an EXR layer became the whole document. Reload also dropped everything set in Interpret Footage.
+- `reprobe` goes through the import's own `probe` with the item's sequence, layer and page, then puts back alpha, loops, pixel aspect, colour profile and Preserve RGB. Size, length, transfer and the frame list are measured again. A PSD layer is found by its place when the name there still matches, and by name otherwise.
+- **Frame rate.** A sequence keeps its rate. A movie keeps a rate that differs from its native one, because the person set it, and takes the file's rate otherwise; the length follows.
+- A sequence with one frame left stays a sequence, so its layers do not turn into stills. A first frame that is gone is replaced by the first that is there.
+- A reload that reads nothing says why; it used to answer with zero. Gaps in the numbering are reported as at import. The EXR channel cache is emptied with the rest.
+- **Replace** looks for a sequence when a movie or a sequence is replaced, and takes the one file when a still is; `sequence` decides otherwise. A script's `replace()` means one file, so it passes false. The new material keeps no interpretation, as before.
+- Checked through the Python module: a sequence re-rendered with four more frames, a movie that grew from 1 to 3 s with its own rate and pixel aspect, a numbered still, the three replacements, and a PSD layer that moved to another place and grew.
+
+## Collect Files into the same folder (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/deps.rs` (`Collected`, `collect_files`, `footage_mut`, `each_lut`), `engine/cmd/mod.rs` (`copy_file`), `engine/rq.rs` (`file_id`).
+- A project opened from its collected folder names the files in that folder, and collecting it there again copied each file onto itself. `std::fs::copy` empties the target before it reads, so every file ended with no bytes and the command said it had worked.
+- **`copy_file`** is the engine's one way to copy a file now: when both paths are the same file (`file_id`, device and inode, or the canonical path on Windows) it leaves it alone. Installing a template, a script, a plug-in or an extension that is already in its folder had the same fault. An extension that turns out not to be one no longer takes the installed one of the same name with it.
+- **Names.** Files already in the Footage folder keep their names, and those names are taken before any other file gets one. When the open project lives in the folder, a new file never replaces a different file there, used or not, because Undo may bring it back. Collecting again from the original project still refreshes the copies. Names are compared without case, so `X.png` and `x.png` stay two files on Windows and macOS.
+- A source used by several items (the layers of one PSD) is copied once.
+- Proxies and the LUT and CDL files of effects are collected too. The files a glTF, OBJ, FBX or USD model points at are not, nor an OCIO config's.
+- The report counts the files that were already there apart from the copied ones.
+- Checked through the Python module: two files of one name, a sequence, a proxy and a LUT collected twice keep every byte; footage replaced and collected again leaves the old file.
+
+## A moved project finds all of its files (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/file.rs` (`relink`, `relink_footage`, `beside`).
+- Opening a project from another place looked for each item's first file beside the project and in its Footage folder, and rewrote only that one path. The frame list, the proxies and the LUT files kept their old paths, so a sequence showed one frame or nothing and was not marked missing. `relink` treats all of them the same way now, with the same two folders and no others.
+- A sequence is judged by its ends: when its first or last frame is gone and is found beside the project, every frame that is there is taken from there. Its thousands of frames are not looked up one by one at each start, which matters on a network drive. An item is missing when its path and both ends are gone; a single lost frame is reported by `footage.check`, as before.
+- A path written on Windows is taken apart on the other systems too, so a collected folder can change computers.
+- The watch folder and project import use the same function.
+- Checked through the Python module: a collected project with stills, a sequence, a proxy and a LUT, opened after the folder moved and the originals were gone, then with one frame deleted, then with its Footage folder deleted.
+
+## Consolidate compares everything that shows (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/deps.rs` (`consolidate`).
+- The key named five fields of the footage and left out the layer, the page, the colour profile, Preserve RGB and the frames, so two layers of one PSD became one. The key is the whole footage record with its proxy now, apart from the missing flag, so a field added later is covered. The item's name, label and comment are not part of it.
+- **In use** meant the source of a layer, so Reduce Project, Remove Unused Footage and a graphics template left out a composition used as a texture, the source of a VR or stereo composition, and footage swapped in through Template Controls. `render/comp.rs` (`drawn_items`) is the one list now, and the disk cache key uses it too. Consolidate leaves footage that a Template Control names alone, because the control holds its id.
+- Checked through the Python module: the same file imported three times, one with another colour profile, leaves two items.
+
+## Parents and mattes when a link changes (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/links.rs` (new: `reparent`, `take_out`, `drop_sources`, `free_matte`), `engine/cmd/layer.rs` (`set_parent`, `precompose`, `delete_layers`, `put_matte`), `engine/cmd/project.rs` (`delete`), `engine/cmd/deps.rs` (`drop_items`), `engine/cmd/editing.rs` (`work_area_edit`), `engine/cmd/file.rs` (`read_project`).
+- **One change of frame.** Setting a parent rebuilt position, scale and rotation from one matrix at the current time. It skipped animated values, wrote Position when the dimensions were separate, always gave a positive scale, and wrote the whole angle into Rotation for a 3D layer that also has an Orientation. `reparent` works out the map from the old parent's space to the new one and applies it to each value and each key: points with their tangents and speeds, scale, rotation, orientation, and the point of interest of a camera or light. The map is the one at the current time, so a layer keeps its path as it is now and follows the parent from there.
+- **Flips.** A mirrored map changes the sign of one scale axis and the way rotation runs, on the axis that turns the layer least. Whole turns are kept, so 740 degrees do not become 20.
+- **Separate dimensions.** When the map turns the axes, X depends on Y as well, so each dimension gets a key at every time the others have one, with that key's interpolation. Without a turn the keys stay where they are.
+- **Not exact:** a layer turned under a parent with uneven scale needs a skew that a layer does not have, an animated parent has one pose at the current time, and values from expressions are left to the expression.
+- **Removing layers.** Pre-compose, deleting a project item, Remove Unused, Consolidate, Reduce and Lift or Extract Work Area each dropped layers their own way, and most left the ids of the gone layers in other layers' parents and mattes; a matte that cannot be found hides its layer. `take_out` is the one way now: children stay where they are, mattes that point at a gone layer are cleared, and the eye of a matte layer that nothing uses any more comes back, as when the matte is removed by hand.
+- **Pre-composing a matte.** When the matte is the only picture that moves, the new pre-comp layer takes its place as the matte and is hidden in its stead, so the picture does not change. When other pictures move with it, the pre-comp has to be seen, so the matte is cleared.
+- A project saved with a matte whose layer is gone opens without that matte.
+- Checked through the Python module by comparing frames before and after at four or five times: static, flipped on either axis, flipped parents, animated and eased position, scale and rotation, separate dimensions with and without keys, auto-orient along the path, 3D orientation, a flipped 3D parent and a camera; parent, unparent, pre-compose and delete the parent, and undo.
+
+## Selected keyframes go with their layer's selection (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/layer.rs` (`select`), `engine/cmd/comp.rs` (`new`, `open`), `engine/cmd/text.rs` (`edit`).
+- `edit.clear` and `edit.copy` look at the selected keyframes first, and selecting another layer kept them, so Delete removed keyframes of the layer selected before instead of the highlighted layer. Selecting a layer, opening a composition and starting a text edit now drop the keyframes of layers that are no longer selected, as `select` already did for properties and mask points. Taking one layer out of the selection drops all three for that layer only. Adding a layer keeps them, so a key selection can span layers, and `keys.select` can still pick keys on a layer that is not selected.
+
+## Increment and Save counts on from the number in the name (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/file.rs` (`increment_and_save`).
+- The command cut the number off and looked for the first free one from 2, so "Shot 010" was saved as "Shot 2". It now adds one to the number at the end of the name and keeps its zeros and whatever stands before it ("Shot_009" becomes "Shot_010", "v2024" becomes "v2025"). A name without a number still gets " 2", and names that exist are still skipped.
+
+## The Lock switch keeps a layer as it is (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/lock.rs` (new), `engine/mod.rs` (`run_command`), `engine/jobs.rs` (`run`), `engine/cmd/layer.rs` (`arrange`, `solid_settings`, `invert_selection`), `engine/cmd/edit.rs` (`select_all`), `engine/cmd/text.rs` (`edit`), `engine/cmd/{warp,camtrack,track}.rs`, `frontend/src/app/ctx.ts` (`runChecked`).
+- No command read `switches.locked`. About forty files change layers, some through `layer_mut` and some straight on the composition, and many skip a layer they cannot get, so a check inside `layer_mut` would have missed deletes and pre-composes and turned others into silent half edits. `run_command` compares every locked layer before and after an undoable command instead: when one changed or is gone, the project and the selection go back and the command answers with a sentence that names the layer. A command either works on all its layers or on none.
+- **Not counted as a change.** Video, audio, solo, shy, the lock itself, the marker lock, name, comment and label, and what follows from deleting the locked layer's own parent or matte layer. Order cannot be judged from two states, so `layer.arrange` asks `Engine::unlocked` first, and so do the commands that work outside undo (tracking, stabilizing, roto, text editing).
+- **Not guarded** (`WHOLE_PROJECT`): commands on the composition, the project, its files or its render, Template Controls (a template's author locks layers and leaves the controls to work), and scripts, whose own commands are guarded one by one.
+- Select All and Invert Selection leave locked layers out, or everything done after them would be refused in a composition with a locked background.
+- The window hides errors of commands sent while dragging; it shows this one, once per drag, because the same notice is kept instead of stacked.
+
+## Movies hold the colours they are tagged with (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/export.rs` (`color_args`, `color_matrix`), `engine/rq.rs` (`open_writer`).
+- FFmpeg's own conversion from RGB uses the BT.601 matrix at every size, and nothing in the command said otherwise, while the file was tagged BT.709 or not at all. Players read HD video as BT.709, so pure red came back as 255,24,0 and green as 0,216,0. Every movie now goes through `scale=out_color_matrix=...:out_range=tv`, with BT.2020 for Rec. 2020, PQ and HLG and BT.709 for the rest, and the tag names the same matrix. The filter's name for the BT.2020 matrix is `bt2020`; `bt2020nc` is only the tag's name, and FFmpeg 6.1 does not know it in the filter.
+- With no output profile the frames are in the working space, so the tag follows that. Without colour management the movie is tagged BT.709 in full. For a profile FFmpeg has no plain tag for here (P3, ACES, an OCIO display) only the matrix is tagged, because naming primaries that are not in the file would be wrong. GIF and stills stay RGB.
+- This changes the look of new renders of old projects, which is the point of the fix.
+
+## A movie takes its name when it is finished (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/rq.rs` (`Part`, `Writer::finish`, `duplicate`, `render_frames`), `engine/export.rs` (`unused_output`).
+- FFmpeg wrote straight to the output, so starting a render destroyed the file from the last one, and stopping it left a movie without an index. Movies and sound files are written to `<name>.part.<ext>` in the same folder (the extension stays last, because FFmpeg picks the container from it; `.part2` and on when a file has that name already) and renamed when FFmpeg has ended well. `Part` removes the file when it is dropped, and `Writer` ends its FFmpeg first (Windows cannot delete a file that is still being written), so every way out cleans up, a panic included; only when the rename fails is it kept, and the error says where it is. Sequences still write frame by frame, because half a sequence is useful.
+- Two queue items of one composition got the same default output, so the second render replaced the first. A default name, and a duplicate's name, now counts up until neither the queue nor the folder has it, the rule the agents' `render` tool already had. Two output modules of one item with the same file are refused.
+
+## The project's name in an output name (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/rq.rs` (`project_name`, `render_item`).
+- `[projectName]` was replaced by an empty text. `render_item` takes the name now: the project file's name without its ending, or "Untitled Project" before the first save, as Collect Files has it. A project rendered from a watched folder gives its own name.
+
+## A render cannot strand the queue, and its result goes to its own item (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/mod.rs` (`no_panic`, `keep_renders`, `opened`), `engine/export.rs` (`render`, `poll`, `Engine::is_rendering`), `engine/rq.rs` (`render_item`, `editable`, `same_work`), `py.rs` (`drawn`), `backend/app/engine/host.py` (`_run`).
+- **A panic ends one item, not the queue.** It unwound the render thread before `running` was cleared, so every later render was refused until a restart. `render_item` turns it into that item's error, for every caller (the queue, previews, timeline export, the watch folder), and the queue goes on with the next item. The preview, thumbnail, sound and peaks jobs do the same in `py.rs`: Python got a `PanicException`, which is no `Exception`, and the viewer's socket stopped serving frames. The engine thread passes one on as an `EngineError`.
+- **Only the project that was rendered.** Item ids start over in each project, so a render that ended after another project was opened marked an unrelated item Done and ran its post-render action there. `reset` counts the projects opened; `poll` changes the queue only when it is the same one, or the same file opened again (Revert). The notice still says what was rendered.
+- **Only the item as it was rendered.** The render works from a copy. The item being rendered can no longer be removed or edited (the old check looked for a status that nothing ever wrote), and one that was edited while it waited stays Queued.
+- **Undo leaves results alone.** Done, Failed and the error are written outside the history, so an undo step from before the render still had Queued. Undo and Redo carry them over for an item whose settings are the same on both sides; when the step undoes the item's own settings, the status that belongs to those settings comes back.
+- Starting a render first takes in results that are still waiting, which it used to throw away.
+- **A panic in a command** left a batch half done, with nothing to undo, and the raised batch depth stopped every later command from making an undo step. `Engine::execute` puts the project, the change flag and the depth back and answers with an error.
+- **Analysis stops with its project.** Tracking, stabilizing and the other background jobs name their layer by id too, so `reset` stops them; a result can no longer land on a layer of the next project.
+- `renderQueue.render` refuses `items` that is not a list. It used to fall back to the whole queue.
+
+## A keyframe drag holds the key, not its time (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/keys.rs` (`Held`, `hold`, `place`, `move_keys`, `transform`, `bake_roving`), `engine/mod.rs` (`key_drag`).
+- **Cause.** Every selected key was looked up by its time while the times were being changed. When two selected keys were one step apart, the first moved onto the second's time, was found again and moved twice, and the second stayed, so the two values changed places. The timeline sends `keys.move` once a frame, so neighbouring keys were enough. A key dragged to the left over an unselected one handed the drag to that key.
+- `hold` resolves each selected key to its index before anything moves, `place` changes them by index, sorts once and follows each index through the sort. `key_drag` keeps the held keys for the whole gesture, so a key that lands on another key's time is still itself at the next step. An index that no longer matches (something else changed the property in between) falls back to the time. `keys.move` starts again when the selection changed under the same merge key, because agents send merge keys of their own.
+- Roving had the same lookup: with several roving keys selected, all but the first left the selection.
+- Two keys can still end on one time, as before; neither is deleted, since a drag passes over keys on its way.
+- Checked through the Python module: neighbouring keys and five evenly spaced keys moved by their own spacing, a drag there and back, one key dragged left and right across three others, the graph's drag, Undo; the module's keyframe tests.
+
+## The viewer's channels (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/state.rs` (`FrameJob::render`), `engine/cmd/edit.rs` (`view_channel`, `view_exposure`).
+- The menu sends `red`, `alpha`, `rgbStraight` and the renderer compared with `Red` and `Alpha`, so every channel showed RGB. The comparison ignores case now; the stored text stays as it came.
+- `rgbStraight` had no code at all. It shows the colours divided by alpha, without the background, and black where nothing is drawn.
+- A channel or Reset Exposure changes no revision (the project is not edited), so the window went on playing preview frames in the old look. Both send `purgeCaches` when the value changes.
+- Checked through the Python module on a half-clear orange layer over grey: each channel's pixels, and the event only when the value changes. Not seen in a window.
+
+## Center, Fit, Flip and Center Anchor Point move the animation (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/editing.rs` (`map_keys`, `shift_to`, `place_at`, `scale_to`, `times_scale`, `transform`, `center_anchor`).
+- **Cause.** One setter wrote the new value and cleared the keyframes, so these commands deleted the animation they were meant to move.
+- **Position and anchor** are offset: every key moves by the difference between the target and the keyframed value at the current time, so the layer is where the command says at the playhead and its path keeps its shape. **Scale** is multiplied instead, and the eases' speeds with it (a speed is value per second), so a layer that grows from 0 still does. When the scale at the playhead is 0 the largest key stands in for it; when every key is 0 the target is written to all of them. A layer without keys gets the exact target as before.
+- **Center Anchor Point** works out the position change at each position key's own time, with the scale and rotation of that time, so the layer does not move at its keys. Between keys it can drift when scale or rotation is animated too, which no change of the keys alone can avoid.
+- Position split into X, Y and Z is handled in all of them; before, the hidden combined position was changed and nothing moved.
+- Reset still clears the animation, a position split into X, Y and Z included. It is one undo step, and Undo brings every keyframe back.
+- Checked through the Python module at two playhead times, with and without keys, with a split position, and with a layer that turns while it moves (no pixel changes at its keys after Center Anchor Point).
+
+## Sound follows the picture's time (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `render/audio.rs` (`layer_source`, `sample`).
+- **Pre-compositions.** Their sound read only the stretch, so a time remap moved the picture and not the sound. The sub composition is now mixed once over the span its source time covers, and read through that time per 1,024 samples, as footage is: the remap when there is one, else the same `responsive_time` the picture uses (protected regions of a stretched pre-comp). Unstretched and not remapped still mixes straight through. The span is clamped to the sub composition, so a remap of a million seconds cannot ask for the memory.
+- **Looped footage** wraps its sound at the length the pictures wrap at.
+- **Between samples.** Positions were cut to a whole index. `(k / 48000) * 48000` often lands just under `k`, so the mix read about one sample in ten twice and skipped the next, a crackle on every footage layer in previews and renders. `sample` interpolates between the two neighbours.
+- **A frozen time is silent.** It used to repeat one sample, which is a constant offset in the mix.
+- Checked through the Python module with a 440 then 880 Hz file: remap to half speed, freeze, stretch 200, reverse, two loops. A 440 Hz tone started at 0.3 s had noise 31 dB under it before and 74 dB now.
+
+## The disk cache key names the pixels in memory (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `render/media.rs` (`stamp`, `forgets`, `forget`), `render/diskcache.rs` (`closure_hash`), `render/essential.rs` (`media_items`), `engine/state.rs` (`FrameJob::keyed`).
+- **Cause.** The key took a file's size and time from the disk while the pixels came from the memory cache. After an edit in another program, the next project change stored the old picture under the new file's key, and Reload Footage or a restart then read it back.
+- `Media::stamp` remembers the stamp from the moment a file is first read, and Reload Footage, Replace and Purge drop it together with the pixels. The key always describes what is in memory: the old picture stays until Reload Footage, as before, and never enters the new file's frames. Models and SVG are read again by themselves when the file changes, so theirs is taken fresh each time.
+- A sequence is stamped over all its frames, once, so a re-render of frames 30 to 60 counts too. Proxies are stamped.
+- A frame that was still decoding when its file was forgotten is not put back in memory (`forgets` counts, and each cache compares it under its own lock).
+- The key also follows compositions used as a texture, the source of a VR or stereo composition, and footage swapped in through Template Controls. Changing one of those used to return the old frame.
+- Checked through the Python module with the cache on: a still edited outside before a project change, Reload Footage and Purge; frame 3 of a sequence; a proxy; a swapped footage item; a hidden layer in a texture composition. Each returned the old frame before.
+
+## Idle decoders are closed (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `render/media.rs` (`rest`, `purge`), `engine/mod.rs` (`tick`, `reset`).
+- Each movie that was looked at kept its FFmpeg process until its footage was reloaded, also after another project was opened. A decoder unused for 30 s is closed now, from the engine's tick and before a new one starts; the next look costs one process start. A count limit was not used, because a composition with more movies than the limit would start a process for every layer of every frame. A decoder in use is held by its render and closes after it.
+- `Engine::reset` (New, Open, the demo, a template) purges the media, so the last project's pictures, sound and decoders go with it.
+- Within a project, `Kept` holds stills and sound up to 4 GB each (1 GB on Android) and lets go of the ones not used for longest. A picture used in the last 10 s always stays, whatever the size, so a composition that shows more than that at once does not decode them again for every frame.
+- Checked through the Python module: three movies looked at, no FFmpeg left after 31 s or after New Project, and looking again works.
+
+## External programs start without a console on Windows (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `render/media.rs` (`program`, `tool_command`), `engine/cmd/formats.rs`, `engine/cmd/help.rs`, `engine/cmd/roto.rs`, `engine/cmd/track.rs`.
+- `program` cleans the library paths and sets `CREATE_NO_WINDOW`. Every FFmpeg and FFprobe call goes through it; Create Proxy and the FFmpeg version in the system information started FFmpeg on their own. The model downloads start `curl` through it.
+- The flag was compiled for `x86_64-pc-windows-gnu`; not seen on Windows.
+
+## Folders cannot be moved into themselves (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/project.rs` (`move_items`), `model/project.rs` (`folders_of`, `open_folder_loops`), `engine/cmd/comp.rs` (`reveal_in_project`), `engine/cmd/file.rs` (`open`, `import_project`).
+- Only a folder moved onto itself was skipped. Moved into a folder inside it, the two held each other, the Project panel (which draws from the root) showed neither, and Reveal in Project walked round for ever. The move is refused with a sentence; when several items are moved, the ones that can go do and `notMoved` lists the rest.
+- `folders_of` is the one walk up, and stops when a folder repeats. A project saved with such a loop opens with the first folder of the loop back at the root, so its items are visible again.
+- Checked through the Python module, with a project file edited to hold a loop.
+
+## Align under a parent, and resizing a composition with a camera (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/cmd/layer.rs` (`shift_layer`), `engine/cmd/comp.rs` (`settings`).
+- Align and Distribute measure in the composition and wrote the distance into the layer's own position, which is in its parent's space. The distance goes through the parent's inverse matrix now, so a scaled or turned parent no longer sends the layer elsewhere.
+- Composition Settings moved a camera and left its point of interest, so the camera turned. Both move, as they already did when a VR face is cut.
+- Both also handle a position split into X and Y.
+- Checked through the Python module: Align under a parent at 200% turned by 90 degrees, and a camera composition resized from its centre.
+
+## Expressions cannot grow a value without end (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `expr/interp.rs` (`fits`, `MAX_TEXT`, `MAX_ITEMS`), `expr/builtins.rs`.
+- The step limit stops a loop, but doubling a string or an array needs only forty steps to pass all memory, and a failed allocation ends the engine. Joining text stops at 100 million bytes and copying a list at 10 million entries with a RangeError. `repeat` checked its size with a product that could wrap to 0.
+- Many values below those limits still filled the memory (a list of long texts), so `makes` adds up what an expression has built and stops it at 1 GB. Scripts are not counted: they run once, on purpose, and may write large files.
+- Checked through the Python module: the five doubling expressions and a list of long texts answer with an error; they ended the process before.
+
+## Movies keep their last frame, and each output has its own mix file (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/rq.rs` (`audio_len`, `MixFile`, `open_writer`).
+- **Last frame.** The sound was mixed for the span and the picture for whole frames, which is longer at 29.97 and 23.976, and `-shortest` cut the last frame off. `audio_len` mixes for as long as the frames last, rounded up to a sample. WAV and AIFF outputs use it too, so they match a movie of the same item.
+- **`-shortest` is gone.** The mix is always made to length, so there is no tail for it to cut. Kept, it dropped the last piece of sound (up to 18 ms with AAC) because the rounded-up mix ends a fraction of a sample after the picture; with the mix rounded down it dropped the last frame again. Measured with FFmpeg 6.1 for H.264, ProRes and WebM at five frame rates and two sample rates.
+- **Mix file.** The temporary WAV was named after the queue item, so two output modules, or the watch folder rendering an item with the same id, wrote and deleted each other's. The name carries a counter now, and `MixFile` deletes its file when it is dropped, so an output that fails before FFmpeg starts leaves nothing behind.
+- Checked by rendering H.264 at 48 kHz and ProRes at 22.05 kHz from one item at 29.97, 23.976 and 30: every frame, the right pitch in both, no WAV left.
+
+## RGB + Alpha in a format without alpha is flattened (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `engine/rq.rs` (`keeps_alpha`, `Writer::shape`).
+- Frames with alpha went to H.264, HEVC, AV1, ProRes below 4444 and JPEG as they were and the format dropped the alpha, so soft edges and clear areas ignored the composition's background. `shape` now flattens over the background unless the format keeps alpha: PNG, TIFF, EXR, ProRes 4444 and 4444 XQ, WebM with VP9, and GIF, whose palette keeps clear pixels. The choice is not refused, because saved items and templates carry it.
+- Checked by rendering a half-clear red layer over green to each format and reading the first frame back.

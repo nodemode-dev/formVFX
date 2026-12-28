@@ -6,6 +6,7 @@ import { el, q, setClass, setHidden, setHtml, setText, swapMedia } from '../ui/d
 import { icon } from '../ui/icons';
 import { contextMenu } from '../ui/popup';
 import { promptName } from '../ui/dialogs';
+import { sequenceChoice } from '../ui/import-choice';
 import { toast } from '../ui/toast';
 
 const LABELS = ['None', 'Red', 'Yellow', 'Aqua', 'Pink', 'Lavender', 'Peach', 'Sea Foam', 'Blue', 'Green', 'Purple', 'Orange', 'Brown', 'Fuchsia', 'Cyan', 'Sandstone', 'Dark Green'];
@@ -154,7 +155,8 @@ export class ProjectPanel implements Panel {
     for (const f of files) fd.append('files', f, f.name);
     const res = await fetch('/api/fs/upload', { method: 'POST', body: fd, headers: { 'x-formvfx-local': '1', ...keyHeaders() } });
     const { paths } = await res.json();
-    await this.ctx.run('file.import', { paths });
+    const how = await sequenceChoice(paths);
+    if (how) await this.ctx.run('file.import', { paths, ...how });
   }
 
   private rows(st: UiState): Array<{ item: Item; depth: number }> {
@@ -282,7 +284,7 @@ export class ProjectPanel implements Panel {
       ...(it.type !== 'Folder' ? [{ label: 'Duplicate', run: () => void this.ctx.run('project.duplicate', { items: [id] }) }] : []),
       { label: 'Label', children: LABELS.map((name, i) => ({ label: name, run: () => void this.ctx.run('project.setLabel', { items: [id], label: i }) })) },
       ...(it.type === 'Footage' ? [
-        { label: 'Interpret Footage...', run: () => void this.ctx.invoke('file.interpretFootage', { items: [id] }) },
+        { label: 'Interpret Footage...', run: () => void this.ctx.invoke('file.interpretFootage') },
         { label: 'Remember Interpretation', run: () => void this.ctx.run('file.rememberInterpretation', { item: id }) },
         { label: 'Apply Interpretation', run: () => void this.ctx.run('file.applyInterpretation', { items: [id] }) },
         { label: 'Replace Footage', children: [

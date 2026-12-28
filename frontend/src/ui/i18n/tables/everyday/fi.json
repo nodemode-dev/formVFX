@@ -195,5 +195,9 @@
   "steps": "askelta",
   "this chat": "tämä keskustelu",
   "tokens": "tokenia",
-  "untitled": "nimetön"
+  "untitled": "nimetön",
+  "Image Sequence": "Kuvasarja",
+  "Numbered Images": "Numeroidut kuvat",
+  "Separate Stills": "Erilliset kuvat",
+  "These files are numbered. Import them as one image sequence, or each as a separate still?": "Nämä tiedostot on numeroitu. Tuodaanko ne yhtenä kuvasarjana vai jokainen erillisenä pysäytyskuvana?"
 }

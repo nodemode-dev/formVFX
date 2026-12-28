@@ -33,7 +33,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `file.interpretFootage` Interpret Footage · File > Interpret Footage · Cmd+Alt+G
   `{items?: [id], frameRate?, alpha?: straight|premultiplied|ignore, loops?, pixelAspect?, colorProfile? (auto, a profile id or an OCIO colour space), preserveRgb?: bool}`
 - `file.replaceFootage` Replace Footage · File > Replace Footage · Cmd+H
-  `{path, items?: [id]}`
+  `{path, items?: [id], sequence?: bool (numbered stills as one sequence; default true in place of a movie or a sequence, false in place of a still)}`
 - `file.reloadFootage` Reload Footage · File · Cmd+Alt+L
   `{items?: [id]}`
 - `file.newCompFromSelection` New Comp from Selection · File
@@ -328,7 +328,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `layer.select` Select Layers
   `{layers: [id|name|#n], add?: bool, toggle?: bool}`
 - `layer.invertSelection` Invert Selection
-  `{comp?} · selects every layer that is not selected, and deselects the rest`
+  `{comp?} · selects every unlocked layer that is not selected, and deselects the rest`
 - `layer.selectChildren` Select Children
   `{layers?} · adds every layer parented to the selected layers, at any depth, to the selection`
 - `layer.rename` Rename Layer
@@ -1214,7 +1214,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `renderQueue.setOverflowFolders` Storage Overflow Folders
   `{folders: [path, ...] (used in order when the output volume fails)}`
 - `renderQueue.render` Render
-  `{wait?: bool}`
+  `{wait?: bool, items?: [id] (only these; every item marked to render when left out)}`
 - `renderQueue.stop` Stop Rendering
 - `renderQueue.formats` Output Formats
 - `renderQueue.setColor` Output Module Color
@@ -1237,7 +1237,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 ## view
 
 - `view.channel` Show Channel
-  `{channel: RGB|Red|Green|Blue|Alpha}`
+  `{channel: RGB|Red|Green|Blue|Alpha|rgbStraight}`
 - `view.snapping` Snapping · View
   `{value?: bool}`
 - `view.layout` View Layout

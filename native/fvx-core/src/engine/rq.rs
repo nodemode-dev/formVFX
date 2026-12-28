@@ -9,7 +9,7 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 
-use super::export::{FORMATS, Progress, color_args, ext_of, renders_dir};
+use super::export::{FORMATS, Progress, color_args, color_matrix, ext_of, renders_dir, unused_output};
 use super::{Engine, Res, pb, pf, ps, pu};
 use crate::model::{Comp, ItemKind, OutputModule, Project, RenderItem, RenderSettings};
 use crate::render::{Img, Media, RenderOpts, Renderer, audio, exr, media};
@@ -460,11 +460,20 @@ fn module_index(it: &RenderItem, p: &Json) -> Result<usize, String> {
     }
 }
 
-fn editable(r: &RenderItem) -> Result<(), String> {
-    if r.status == "Rendering" {
-        return Err("that item is rendering".into());
+pub fn editable(e: &Engine, i: usize) -> Result<(), String> {
+    if e.is_rendering(e.project.render_queue[i].id) {
+        return Err("that item is rendering; stop the queue first".into());
     }
     Ok(())
+}
+
+pub fn same_work(a: &RenderItem, b: &RenderItem) -> bool {
+    let work = |r: &RenderItem| {
+        let mut r = r.clone();
+        r.fix();
+        RenderItem { render: true, status: String::new(), progress: 0.0, error: None, log: String::new(), ..r }
+    };
+    work(a) == work(b)
 }
 
 pub fn set_render_settings(e: &mut Engine, p: &Json) -> Res {
@@ -475,7 +484,7 @@ pub fn set_render_settings(e: &mut Engine, p: &Json) -> Res {
     }
     let wa = {
         let r = &e.project.render_queue[i];
-        editable(r)?;
+        editable(e, i)?;
         e.project.comp(r.comp).map(|c| (c.work_area, c.duration)).unwrap_or(([0.0, 10.0], 10.0))
     };
     let r = &mut e.proj().render_queue[i];
@@ -504,7 +513,7 @@ pub fn span_from(r: &mut RenderItem, p: &Json, wa: [f64; 2], dur: f64) {
 
 pub fn set_output_module(e: &mut Engine, p: &Json) -> Res {
     let i = item_index(e, p)?;
-    editable(&e.project.render_queue[i])?;
+    editable(e, i)?;
     let r = &mut e.proj().render_queue[i];
     r.fix();
     let k = module_index(r, p)?;
@@ -519,7 +528,7 @@ pub fn set_output_module(e: &mut Engine, p: &Json) -> Res {
 
 pub fn add_output_module(e: &mut Engine, p: &Json) -> Res {
     let i = item_index(e, p)?;
-    editable(&e.project.render_queue[i])?;
+    editable(e, i)?;
     let r = &mut e.proj().render_queue[i];
     r.fix();
     let mut m = r.modules.last().cloned().unwrap_or_default();
@@ -557,7 +566,7 @@ pub fn duplicate(e: &mut Engine, p: &Json) -> Res {
             Some(k) => (stem[..k].to_string(), stem[k..].to_string()),
             None => (stem.clone(), String::new()),
         };
-        m.output = format!("{base} copy{seq}.{}", ext_of(&m.format));
+        m.output = unused_output(pj, &format!("{base} copy{seq}.{}", ext_of(&m.format)));
     }
     pj.render_queue.insert(i + 1, it);
     Ok(json!({"item": id, "index": i + 2}))
@@ -637,7 +646,7 @@ pub fn set_template_default(_: &mut Engine, p: &Json) -> Res {
 
 pub fn apply_template(e: &mut Engine, p: &Json) -> Res {
     let i = item_index(e, p)?;
-    editable(&e.project.render_queue[i])?;
+    editable(e, i)?;
     let rs = ps(p, "renderSettings").map(|n| settings_template(n).ok_or_else(|| format!("no Render Settings template `{n}`"))).transpose()?;
     let om = ps(p, "outputModule").map(|n| module_template(n).ok_or_else(|| format!("no Output Module template `{n}`"))).transpose()?;
     if rs.is_none() && om.is_none() {
@@ -702,7 +711,7 @@ pub fn save_current_preview(e: &mut Engine, p: &Json) -> Res {
     it.modules.push(m);
     let progress = Mutex::new(Progress::default());
     let stop = AtomicBool::new(false);
-    let out = render_item(&e.project, &e.media, &it, &progress, &stop, if e.multi_frame { rayon::current_num_threads().clamp(1, 16) } else { 1 })?;
+    let out = render_item(&e.project, &project_name(e.path.as_deref()), &e.media, &it, &progress, &stop, if e.multi_frame { rayon::current_num_threads().clamp(1, 16) } else { 1 })?;
     Ok(json!({"path": out}))
 }
 
@@ -829,7 +838,7 @@ fn av1_encoder() -> Option<&'static str> {
     first_listed(encoders(), &AV1_ENCODERS)
 }
 
-fn file_id(path: &Path) -> Option<String> {
+pub(crate) fn file_id(path: &Path) -> Option<String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
@@ -1002,15 +1011,67 @@ enum Sink {
     Skip,
 }
 
+struct Part(PathBuf);
+
+impl Part {
+    fn of(path: &str) -> Part {
+        let p = Path::new(path);
+        let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("render");
+        let ext = p.extension().and_then(|s| s.to_str()).map(|x| format!(".{x}")).unwrap_or_default();
+        let name = |n: usize| p.with_file_name(if n == 1 { format!("{stem}.part{ext}") } else { format!("{stem}.part{n}{ext}") });
+        Part((1..).map(name).find(|x| !x.exists()).unwrap_or_default())
+    }
+
+    fn keep(mut self, path: &str) -> Result<(), String> {
+        std::fs::rename(&self.0, path).map_err(|e| format!("{path}: {e}; the finished render is {}", std::mem::take(&mut self.0).display()))
+    }
+}
+
+impl Drop for Part {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+struct MixFile(PathBuf);
+
+impl MixFile {
+    fn new() -> MixFile {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        MixFile(std::env::temp_dir().join(format!("formvfx-audio-{}-{}.wav", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed))))
+    }
+}
+
+impl Drop for MixFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 struct Writer {
     m: OutputModule,
     path: String,
+    part: Option<Part>,
     proc: Option<std::sync::Arc<crate::render::ocio::Proc>>,
     bg: [f32; 3],
     sink: Sink,
     skip_existing: bool,
-    wav: Option<PathBuf>,
+    wav: Option<MixFile>,
     used: Vec<(String, String)>,
+}
+
+fn keeps_alpha(m: &OutputModule) -> bool {
+    match m.format.as_str() {
+        "png" | "tiff" | "exr" | "gif" => true,
+        "prores" => matches!(m.prores_profile.as_str(), "4444" | "4444xq"),
+        "webm" => m.webm_codec != "av1",
+        _ => false,
+    }
+}
+
+fn audio_len(span: (f64, f64), fps: f64, rate: u32) -> usize {
+    let frames = (((span.1 - span.0) * fps) - 1e-6).ceil().max(1.0);
+    (frames / fps * rate as f64 - 1e-6).ceil() as usize
 }
 
 impl Writer {
@@ -1027,7 +1088,7 @@ impl Writer {
                 }
                 return cur;
             }
-            "rgba" => {}
+            "rgba" if keeps_alpha(&self.m) => {}
             _ => cur = cur.flattened(self.bg),
         }
         if let Some(p) = &self.proc {
@@ -1093,24 +1154,23 @@ impl Writer {
         if let Sink::Pipe(mut p) = std::mem::replace(&mut self.sink, Sink::Skip) {
             drop(p.stdin.take());
             let out = p.child.wait_with_output().map_err(|e| e.to_string())?;
-            if let Some(a) = &self.wav {
-                let _ = std::fs::remove_file(a);
-            }
             if !out.status.success() {
                 return Err(format!("FFmpeg: {}", String::from_utf8_lossy(&out.stderr).trim()));
             }
         }
-        Ok(self.path)
+        if let Some(part) = self.part.take() {
+            part.keep(&self.path)?;
+        }
+        Ok(std::mem::take(&mut self.path))
     }
+}
 
-    fn abort(mut self) {
-        if let Sink::Pipe(mut p) = std::mem::replace(&mut self.sink, Sink::Skip) {
+impl Drop for Writer {
+    fn drop(&mut self) {
+        if let Sink::Pipe(p) = &mut self.sink {
             drop(p.stdin.take());
             let _ = p.child.kill();
             let _ = p.child.wait();
-        }
-        if let Some(a) = &self.wav {
-            let _ = std::fs::remove_file(a);
         }
     }
 }
@@ -1147,7 +1207,7 @@ fn write_still(m: &OutputModule, img: &Img, path: &str, premul: bool) -> Result<
 }
 
 #[allow(clippy::too_many_arguments)]
-fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_id: u64, project: &Project, media: &Media, span: (f64, f64), w: usize, h: usize, fps: f64, fields: &str, skip_existing: bool, id: u64) -> Result<Writer, String> {
+fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_id: u64, project: &Project, media: &Media, span: (f64, f64), w: usize, h: usize, fps: f64, fields: &str, skip_existing: bool) -> Result<Writer, String> {
     let space = if m.output_space.is_empty() { project.settings.output_space.clone() } else { m.output_space.clone() };
     let proc = if m.format == "exr" { r.pipe.scene_linear() } else { r.pipe.output(&space)? };
     let mut bg = comp.background;
@@ -1158,7 +1218,7 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
         let _ = std::fs::create_dir_all(dir);
     }
     let used = used_files(project);
-    let mut wr = Writer { m: m.clone(), path: path.clone(), proc, bg, sink: Sink::Seq, skip_existing, wav: None, used: vec![] };
+    let mut wr = Writer { m: m.clone(), path: path.clone(), part: None, proc, bg, sink: Sink::Seq, skip_existing, wav: None, used: vec![] };
     let has_audio = audio::comp_has_audio(project, comp_id);
     let wants_audio = match m.audio.as_str() {
         "off" => false,
@@ -1172,9 +1232,10 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
         return Err(overwrites_source(&path, &src));
     }
     if is_audio(&m.format) {
-        let frames = ((span.1 - span.0) * m.sample_rate as f64) as usize;
+        let frames = audio_len(span, fps, m.sample_rate);
         let pcm = audio::mix_comp(project, media, comp_id, span.0, frames, m.sample_rate);
-        write_pcm(&path, &pcm, m.sample_rate, mono, m.audio_format, m.format == "aiff")?;
+        let part = wr.part.insert(Part::of(&path));
+        write_pcm(&part.0.to_string_lossy(), &pcm, m.sample_rate, mono, m.audio_format, m.format == "aiff")?;
         wr.sink = Sink::Audio;
         return Ok(wr);
     }
@@ -1201,10 +1262,10 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
     let (w2, h2) = (w + (w & 1), if interlaced { h.next_multiple_of(4) } else { h + (h & 1) });
     let field_vf = if fields == "upper" { "setfield=tff" } else { "setfield=bff" };
     if wants_audio && matches!(m.format.as_str(), "h264" | "hevc" | "av1" | "prores" | "webm") {
-        let frames = ((span.1 - span.0) * m.sample_rate as f64) as usize;
+        let frames = audio_len(span, fps, m.sample_rate);
         let pcm = audio::mix_comp(project, media, comp_id, span.0, frames, m.sample_rate);
-        let p = std::env::temp_dir().join(format!("formvfx-audio-{id}-{}.wav", std::process::id()));
-        write_pcm(&p.to_string_lossy(), &pcm, m.sample_rate, mono, 32, false)?;
+        let p = MixFile::new();
+        write_pcm(&p.0.to_string_lossy(), &pcm, m.sample_rate, mono, 32, false)?;
         wr.wav = Some(p);
     }
     let q = m.quality as f64 / 100.0;
@@ -1219,15 +1280,18 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
     let mut cmd = media::tool_command("ffmpeg");
     cmd.args(["-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", if deep { "rgba64le" } else { "rgba" }, "-s", &format!("{w}x{h}"), "-r", &format!("{fps}"), "-i", "-"]);
     if let Some(a) = &wr.wav {
-        cmd.args(["-i", &a.to_string_lossy()]);
+        cmd.args(["-i", &a.0.to_string_lossy()]);
     }
     let mut pad = if w2 != w || h2 != h { format!("pad={w2}:{h2}") } else { "null".into() };
     if interlaced {
         pad = format!("{pad},{field_vf}");
     }
+    let shown = if space.is_empty() { &project.settings.working_space } else { &space };
+    let to_yuv = format!("scale=out_color_matrix={}:out_range=tv", color_matrix(shown));
+    pad = format!("{pad},{to_yuv}");
     let gop = if m.keyframe_interval > 0 { Some(m.keyframe_interval.to_string()) } else { None };
     let aac = |cmd: &mut Command| {
-        cmd.args(["-c:a", "aac", "-b:a", &format!("{}k", m.audio_bitrate), "-ar", &m.sample_rate.to_string(), "-ac", if mono { "1" } else { "2" }, "-shortest"]);
+        cmd.args(["-c:a", "aac", "-b:a", &format!("{}k", m.audio_bitrate), "-ar", &m.sample_rate.to_string(), "-ac", if mono { "1" } else { "2" }]);
     };
     match m.format.as_str() {
         "h264" => {
@@ -1307,7 +1371,9 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
                 cmd.args(["-alpha_bits", "16"]);
             }
             if interlaced {
-                cmd.args(["-vf", field_vf, "-flags", "+ildct+ilme"]);
+                cmd.args(["-vf", &format!("{field_vf},{to_yuv}"), "-flags", "+ildct+ilme"]);
+            } else {
+                cmd.args(["-vf", &to_yuv]);
             }
             if wr.wav.is_some() {
                 let pcm = match m.audio_format {
@@ -1315,7 +1381,7 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
                     32 => "pcm_s32le",
                     _ => "pcm_s16le",
                 };
-                cmd.args(["-c:a", pcm, "-ar", &m.sample_rate.to_string(), "-ac", if mono { "1" } else { "2" }, "-shortest"]);
+                cmd.args(["-c:a", pcm, "-ar", &m.sample_rate.to_string(), "-ac", if mono { "1" } else { "2" }]);
             }
         }
         "webm" => {
@@ -1325,7 +1391,7 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
                 rate(&mut cmd, 18.0, 50.0);
                 cmd.args(["-pix_fmt", "yuv420p"]);
             } else {
-                cmd.args(["-c:v", "libvpx-vp9", "-row-mt", "1"]);
+                cmd.args(["-vf", &to_yuv, "-c:v", "libvpx-vp9", "-row-mt", "1"]);
                 if m.bitrate > 0 {
                     cmd.args(["-b:v", &format!("{}k", m.bitrate)]);
                 } else {
@@ -1334,7 +1400,7 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
                 cmd.args(["-pix_fmt", if m.channels == "rgba" { "yuva420p" } else { "yuv420p" }]);
             }
             if wr.wav.is_some() {
-                cmd.args(["-c:a", "libopus", "-b:a", &format!("{}k", m.audio_bitrate.min(510)), "-ac", if mono { "1" } else { "2" }, "-shortest"]);
+                cmd.args(["-c:a", "libopus", "-b:a", &format!("{}k", m.audio_bitrate.min(510)), "-ac", if mono { "1" } else { "2" }]);
             }
         }
         _ => {
@@ -1347,9 +1413,9 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
         cmd.args(["-g", g]);
     }
     if m.format != "gif" {
-        cmd.args(color_args(&space));
+        cmd.args(color_args(shown));
     }
-    cmd.arg(&path);
+    cmd.arg(&wr.part.insert(Part::of(&path)).0);
     let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| format!("could not start FFmpeg: {e}"))?;
     let stdin = child.stdin.take();
     wr.sink = Sink::Pipe(Pipe { child, stdin, deep, w, h });
@@ -1400,7 +1466,15 @@ fn blank(img: &Img) -> bool {
     img.px.iter().all(|v| *v == 0.0)
 }
 
-pub fn render_item(project: &Project, media: &Media, it: &RenderItem, progress: &Mutex<Progress>, stop: &AtomicBool, batch: usize) -> Result<String, String> {
+pub fn project_name(path: Option<&str>) -> String {
+    path.and_then(|p| Path::new(p).file_stem()).and_then(|s| s.to_str()).unwrap_or("Untitled Project").to_string()
+}
+
+pub fn render_item(project: &Project, project_name: &str, media: &Media, it: &RenderItem, progress: &Mutex<Progress>, stop: &AtomicBool, batch: usize) -> Result<String, String> {
+    super::no_panic("the render stopped unexpectedly", || render_frames(project, project_name, media, it, progress, stop, batch))?
+}
+
+fn render_frames(project: &Project, project_name: &str, media: &Media, it: &RenderItem, progress: &Mutex<Progress>, stop: &AtomicBool, batch: usize) -> Result<String, String> {
     let mut it = it.clone();
     it.fix();
     let (pj, opts) = prepared(project, &it);
@@ -1416,7 +1490,6 @@ pub fn render_item(project: &Project, media: &Media, it: &RenderItem, progress: 
     progress.lock().total = total;
     let r = Renderer::new(&pj, media, opts);
     let (fw, fh) = r.comp_size(&comp, it.settings.resolution);
-    let project_name = String::new();
     let overflow: Vec<String> = if s.storage_overflow { OVERFLOW.lock().clone() } else { vec![] };
     let mut log = vec![format!("Render of {cname} started"), format!("Render settings: {}", serde_json::to_string(&s).unwrap_or_default())];
     let mut writers = vec![];
@@ -1426,16 +1499,18 @@ pub fn render_item(project: &Project, media: &Media, it: &RenderItem, progress: 
             let ch = (fh as i32 - m.crop[0] - m.crop[2]).max(1) as usize;
             m.resize.map(|[a, b]| (a as usize, b as usize)).unwrap_or((cw, ch))
         };
-        let path = tokens(&m.output, &cname, m, &s, w, h, out_fps, &project_name);
+        let path = tokens(&m.output, &cname, m, &s, w, h, out_fps, project_name);
         if it.log != "errorsOnly" {
             log.push(format!("Output module {}: {path}", m.template));
         }
-        match open_writer(m, path, &r, &comp, it.comp, &pj, media, (start, end), w, h, out_fps, if pulled { "lower" } else { &s.field_render }, s.skip_existing, it.id) {
+        let opened = if writers.iter().any(|w: &Writer| w.path == path) {
+            Err(format!("two output modules write to {path}; give each its own file"))
+        } else {
+            open_writer(m, path, &r, &comp, it.comp, &pj, media, (start, end), w, h, out_fps, if pulled { "lower" } else { &s.field_render }, s.skip_existing)
+        };
+        match opened {
             Ok(wr) => writers.push(wr),
             Err(e) => {
-                for wr in writers {
-                    wr.abort();
-                }
                 write_log(&it, &cname, &log, Some(&e));
                 return Err(e);
             }
@@ -1447,9 +1522,6 @@ pub fn render_item(project: &Project, media: &Media, it: &RenderItem, progress: 
         let mut k = 0;
         for chunk in all.chunks(batch.max(1)) {
             if stop.load(Ordering::SeqCst) {
-                for wr in writers {
-                    wr.abort();
-                }
                 write_log(&it, &cname, &log, Some("stopped"));
                 return Err("stopped".into());
             }
@@ -1467,9 +1539,6 @@ pub fn render_item(project: &Project, media: &Media, it: &RenderItem, progress: 
             for (img, o) in imgs.iter().zip(chunk) {
                 for wr in writers.iter_mut() {
                     if let Err(e) = wr.push(img, n0 + o, &overflow) {
-                        for w2 in writers {
-                            w2.abort();
-                        }
                         write_log(&it, &cname, &log, Some(&e));
                         return Err(e);
                     }

@@ -9,6 +9,10 @@ use crate::model::path::BezPath;
 
 pub const MAX_STEPS: u64 = 4_000_000;
 const MAX_CALL_DEPTH: u32 = 160;
+pub const MAX_TEXT: usize = 100_000_000;
+pub const MAX_ITEMS: usize = 10_000_000;
+const MAX_MADE: usize = 1 << 30;
+pub const ITEM_BYTES: usize = std::mem::size_of::<V>();
 
 #[derive(Clone)]
 pub enum V {
@@ -248,6 +252,10 @@ pub fn type_err(msg: impl Into<String>) -> Flow {
     throw("TypeError", msg)
 }
 
+pub fn fits(n: usize, most: usize) -> Result<(), Flow> {
+    if n > most { Err(throw("RangeError", "this value is too large")) } else { Ok(()) }
+}
+
 pub fn arg(a: &[V], i: usize) -> V {
     a.get(i).cloned().unwrap_or(V::Undef)
 }
@@ -260,6 +268,7 @@ pub struct Interp<'a> {
     pub this: V,
     pub script: bool,
     pub max_steps: u64,
+    made: usize,
 }
 
 enum Ref {
@@ -269,7 +278,15 @@ enum Ref {
 
 impl<'a> Interp<'a> {
     pub fn new(cx: Cx<'a>) -> Interp<'a> {
-        Interp { cx, steps: 0, line: 1, depth: 0, this: V::Undef, script: false, max_steps: MAX_STEPS }
+        Interp { cx, steps: 0, line: 1, depth: 0, this: V::Undef, script: false, max_steps: MAX_STEPS, made: 0 }
+    }
+
+    pub fn makes(&mut self, bytes: usize) -> Result<(), Flow> {
+        self.made = self.made.saturating_add(bytes);
+        if self.made > MAX_MADE && !self.script {
+            return Err(Flow::Fatal("the expression uses too much memory".into()));
+        }
+        Ok(())
     }
 
     fn tick(&mut self) -> Result<(), Flow> {
@@ -629,8 +646,16 @@ impl<'a> Interp<'a> {
 
     pub fn iterate(&mut self, v: &V) -> Result<Vec<V>, Flow> {
         match v {
-            V::Arr(a) => Ok(a.borrow().clone()),
-            V::Str(st) => Ok(st.chars().map(|c| s(&c.to_string())).collect()),
+            V::Arr(a) => {
+                fits(a.borrow().len(), MAX_ITEMS)?;
+                self.makes(a.borrow().len() * ITEM_BYTES)?;
+                Ok(a.borrow().clone())
+            }
+            V::Str(st) => {
+                fits(st.len(), MAX_ITEMS)?;
+                self.makes(st.len() * ITEM_BYTES)?;
+                Ok(st.chars().map(|c| s(&c.to_string())).collect())
+            }
             V::Host(_) => {
                 let p = self.primitive(v)?;
                 if matches!(p, V::Host(_)) {
@@ -696,8 +721,11 @@ impl<'a> Interp<'a> {
             V::Arr(a) => {
                 let items = a.borrow().clone();
                 let mut parts = Vec::with_capacity(items.len());
+                let mut len = 0;
                 for x in &items {
                     parts.push(if matches!(x, V::Undef | V::Null) { String::new() } else { self.to_string(x)? });
+                    len += parts.last().map_or(0, String::len) + 1;
+                    fits(len, MAX_TEXT)?;
                 }
                 parts.join(",")
             }
@@ -995,8 +1023,10 @@ impl<'a> Interp<'a> {
                     if let Some(x) = exprs.get(i) {
                         let v = self.eval(x, env)?;
                         out.push_str(&self.to_string(&v)?);
+                        fits(out.len(), MAX_TEXT)?;
                     }
                 }
+                self.makes(out.len())?;
                 Ok(s(&out))
             }
             Expr::Ident(n) => self.lookup(n, env),
@@ -1322,6 +1352,8 @@ impl<'a> Interp<'a> {
         if op == BinOp::Add && (matches!(pa, V::Str(_) | V::Arr(_) | V::Obj(_)) || matches!(pb, V::Str(_) | V::Arr(_) | V::Obj(_))) {
             let x = self.to_string(&pa)?;
             let y = self.to_string(&pb)?;
+            fits(x.len() + y.len(), MAX_TEXT)?;
+            self.makes(x.len() + y.len())?;
             return Ok(s(&(x + &y)));
         }
         if matches!(op, BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge)

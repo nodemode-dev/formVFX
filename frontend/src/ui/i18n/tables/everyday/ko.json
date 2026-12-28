@@ -195,5 +195,9 @@
   "steps": "단계",
   "this chat": "이 채팅",
   "tokens": "토큰",
-  "untitled": "제목 없음"
+  "untitled": "제목 없음",
+  "Image Sequence": "이미지 시퀀스",
+  "Numbered Images": "번호가 매겨진 이미지",
+  "Separate Stills": "개별 스틸",
+  "These files are numbered. Import them as one image sequence, or each as a separate still?": "이 파일들은 번호가 매겨져 있습니다. 하나의 이미지 시퀀스로 가져올까요, 아니면 각각 별도의 스틸로 가져올까요?"
 }

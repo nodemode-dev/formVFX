@@ -42,11 +42,13 @@ pub fn edit(e: &mut Engine, p: &Json) -> Res {
     if l.kind != LayerKind::Text {
         return Err(format!("{} is not a text layer", l.name));
     }
+    e.unlocked(lid)?;
     let n = l.text_prop().and_then(|p| p.value.as_text().map(|d| d.text.chars().count())).unwrap_or(0);
     let caret = pu(p, "caret").map(|x| x as usize).unwrap_or(n).min(n);
     let anchor = if pb(p, "selectAll").unwrap_or(true) && p.get("caret").is_none() { 0 } else { caret };
     e.state.text_edit = Some(TextEdit { layer: lid, anchor, caret });
     e.state.selected_layers = vec![lid];
+    e.state.selected_keys.retain(|k| k.layer == lid);
     Ok(json!({"layer": lid, "caret": caret}))
 }
 

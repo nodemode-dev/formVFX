@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::Arc;
 
 use serde_json::{Value as Json, json};
@@ -614,7 +614,7 @@ pub fn model_install(_: &mut Engine, p: &Json) -> Res {
 pub fn model_download(_: &mut Engine, p: &Json) -> Res {
     let m = which(p)?;
     let tmp = std::env::temp_dir().join(format!("formvfx-{}-{}.pt", m.id, std::process::id()));
-    let ok = Command::new("curl").args(["-fsSL", "-o"]).arg(&tmp).arg(m.url).stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
+    let ok = crate::render::media::program("curl").args(["-fsSL", "-o"]).arg(&tmp).arg(m.url).stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
     if !ok {
         let _ = std::fs::remove_file(&tmp);
         return Err(format!("the download failed; fetch {} yourself and use roto.model.install {{id: {}, path}}", m.url, m.id));

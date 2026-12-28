@@ -74,13 +74,9 @@ pub fn delete(e: &mut Engine, p: &Json) -> Res {
         }
         i += 1;
     }
+    super::links::drop_sources(e, &all.iter().copied().collect())?;
     let pj = e.proj();
     pj.items.retain(|it| !all.contains(&it.id));
-    for it in pj.items.iter_mut() {
-        if let ItemKind::Comp(c) = &mut it.kind {
-            c.layers.retain(|l| !l.source.is_some_and(|s| all.contains(&s)));
-        }
-    }
     pj.render_queue.retain(|r| !all.contains(&r.comp));
     e.state.project_selection.clear();
     e.state.open_comps.retain(|c| !all.contains(c));
@@ -110,16 +106,20 @@ pub fn move_items(e: &mut Engine, p: &Json) -> Res {
     {
         return Err("`folder` is not a folder".into());
     }
+    let above = folder.map(|f| e.project.folders_of(f)).unwrap_or_default();
+    let (stay, go): (Vec<u64>, Vec<u64>) = ids.into_iter().filter(|id| Some(*id) != folder).partition(|id| above.contains(id));
+    if go.is_empty()
+        && let Some(it) = stay.first().and_then(|id| e.project.item(*id))
+    {
+        return Err(format!("{} cannot be moved into a folder that is inside it", it.name));
+    }
     let pj = e.proj();
-    for id in &ids {
-        if Some(*id) == folder {
-            continue;
-        }
+    for id in &go {
         if let Some(it) = pj.item_mut(*id) {
             it.parent = folder;
         }
     }
-    Ok(json!({"moved": ids.len()}))
+    Ok(json!({"moved": go.len(), "notMoved": stay}))
 }
 
 pub fn set_comment(e: &mut Engine, p: &Json) -> Res {

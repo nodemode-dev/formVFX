@@ -775,3 +775,38 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - **Flowchart.** Dragging the matte port no longer sends Alpha, so rewiring to another layer keeps the type.
 - The tooltip says any other layer instead of the layer above, in all 23 `tables/everyday/<lang>.json`.
 - **Mode, Matte and Parent follow Undo.** `updateLayer` skipped a select that had the focus, and a select keeps the focus after a choice, so after Undo the cell went on showing the undone value until the person clicked elsewhere. The guard was there for a system list that is open; the window draws its own list from a copy of the options, so the cell can always take the engine's value.
+
+## Interpret Footage opens from the Project panel's menu (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `src/panels/project.ts` (`menu2`).
+- `ctx.invoke` opens a command's form only when it is called with no parameters. The menu passed the item, so the command ran at once with nothing to set and the window showed no form. The right-click already selects the item and the command works on the selection, so the menu passes nothing now.
+
+## One sequence or separate stills (0.84.0)
+
+- Kind: fix and feature. Logged: v0.84.0 · 2026-12-25. Refers to `src/ui/import-choice.ts` (new: `sequenceChoice`, `hasNumberedRun`), `src/app/ctx.ts` (`invoke`), `src/panels/project.ts` (`dropFiles`), `src/panels/viewer.ts` (`drop`).
+- Numbered photos could only come in as a sequence, and once for each chosen file. When two or more of the chosen files share a folder, a name before the number and an extension, a small dialog asks: Image Sequence (the primary, Enter), Separate Stills, or Cancel. The answer goes to the engine as `sequence`. One file, or files that do not belong together, import at once as before.
+- The import dialog and both drop places ask. The Media Browser does not: it already shows a run of stills as one row that says so.
+- The four sentences are in all 23 `tables/everyday/<lang>.json`; es-MX and fr-CA take them from es and fr.
+- Checked in Chrome with the module on its own page: the three answers, Escape, the focus going back to where it was, and the German text; then in the window with five frames dropped on the Project panel, for each answer.
+
+## Revert asks about unsaved changes (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `src/app/ctx.ts` (`REPLACES_PROJECT`), `backend/app/agent/tools.py` (`REPLACING_COMMANDS`), `native/fvx-core/src/engine/menus.rs` (`item`).
+- `file.revert` opens the saved file again, which clears Undo, but it was in neither list of commands that replace the project. The window now asks Save, Don't Save or Cancel first, and an agent is refused without `discard`, as for Open. A project without a file has nothing to go back to, so the menu entry is greyed there.
+
+## Timecode reads back the frame it shows (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `src/engine/time.ts` (`parseTimecode`), `native/fvx-core/src/engine/cmd/edit.rs` (`time_set`).
+- `timecode` counts frames at the rounded rate, but the parser read hours, minutes and seconds as real seconds, so at 29.97 and 23.976 confirming the shown time moved the playhead back, two frames a minute. Both ways count frames now and only the total is divided by the real rate. A leading minus is read too. Timecode stays non-drop: a semicolon is only a separator.
+- A duration typed as 0:00:10:00 at 29.97 is 300 frames (10.01 s), which is what the field already showed.
+
+## Preview playback asks again for frames it no longer holds (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `src/engine/playback.ts` (`upcoming`, `ask`, `evict`, `keep`, `halt`, `tick`).
+- **Cause.** `play` asked for the whole work area once, and the cache keeps 600 frames and dropped the oldest arrival. On a longer work area the frames under or ahead of the playhead were dropped, nothing asked for them again, and the picture stood still while the transport said it was playing. An edit during playback did the same on any length: it emptied the cache and the frames already delivered never came back.
+- **A window, not the whole area.** `upcoming` lists at most 600 frames in play order from a time on, wrapping at the work area's end. `ask` requests the ones that are missing and remembers them in `pending`. `tick` asks again only for a frame that is missing and not pending, because a new range cancels the one before it: asking on a timer would restart a frame that takes longer than the timer for ever. While frames are at hand it tops the window up every half second, 60 frames or more at a time.
+- **What is dropped.** `evict` drops the frame that will be needed last from the playhead (or the current time when idle), so the frames about to play stay. It runs after the bitmap is made, so several arrivals at once cannot pass the limit.
+- **Edits and Purge while playing** cancel the range and ask again from the playhead, so a frame rendered before the edit has an old id and is not kept. This closes the part left open in 0.55.2.
+- The last half frame before the loop shows the last frame. It used to round to a frame past the end, which was never cached, and cut half a frame from every loop.
+- Cache Frames When Idle uses the same window, so on a long work area it caches the frames after the playhead instead of the first 600.
+- Checked with the real module under Node and a fake clock (three display rates, 300 to 3600 frames, renderers of 0.5 to 90 frames a second, an edit while playing) and in the window in headless Chrome with the CPU slowed four times: 25 s at 30 fps looped three times in 70 s and went on after an edit.

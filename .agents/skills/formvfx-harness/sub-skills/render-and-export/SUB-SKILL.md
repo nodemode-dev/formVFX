@@ -34,11 +34,11 @@ The work area decides the frames: `comp.workArea {start, end}` first if only par
 | Output module (codec options, channels, bitrate, audio) | `renderQueue.setOutputModule {item, format, channels: rgb|rgba|alpha, quality, bitrate, proresProfile, audio}` |
 | A second output from the same render | `render.addOutputModule {item, format, output}` |
 | Output path | `renderQueue.setOutput {item, path}` |
-| Render everything queued | `renderQueue.render {wait: true}` (or `wait: false` to return at once; then `renderQueue.list`) |
+| Render everything queued | `renderQueue.render {wait: true}` (or `wait: false` to return at once; then `renderQueue.list`); `items: [id]` renders only those |
 | Inspect, reorder, remove | `renderQueue.list`, `renderQueue.move`, `renderQueue.remove`, `renderQueue.setRender {item, render: false}` |
 | Templates | `renderQueue.templates`, `renderQueue.saveTemplate`, `renderQueue.applyTemplate` |
 
-Alpha needs both a format that carries it (PNG, ProRes 4444, WebM, EXR, TIFF) and `channels: rgba`; the composition background colour is not rendered when alpha is on.
+Alpha needs both a format that carries it (PNG, ProRes 4444, WebM, EXR, TIFF) and `channels: rgba`; the composition background colour is not rendered when alpha is on. A format without alpha (H.264, HEVC, AV1, other ProRes profiles, JPEG) is flattened over the background with either choice.
 
 ## Stills and other exports
 

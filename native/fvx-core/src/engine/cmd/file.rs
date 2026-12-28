@@ -1,4 +1,5 @@
-use std::path::Path;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value as Json, json};
 
@@ -14,6 +15,18 @@ pub fn new_project(e: &mut Engine, _: &Json) -> Res {
 }
 
 pub fn read_project(path: &str) -> Result<(Project, bool), String> {
+    let (mut p, imported) = parse_project(path)?;
+    for it in p.items.iter_mut() {
+        let ItemKind::Comp(c) = &mut it.kind else { continue };
+        let ids: HashSet<u64> = c.layers.iter().map(|l| l.id).collect();
+        for l in c.layers.iter_mut() {
+            l.track_matte = l.track_matte.filter(|m| ids.contains(&m.layer));
+        }
+    }
+    Ok((p, imported))
+}
+
+fn parse_project(path: &str) -> Result<(Project, bool), String> {
     let ext = Path::new(path).extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
     if !Path::new(path).is_file() {
         return Err(format!("no project at {path}"));
@@ -48,6 +61,7 @@ pub fn open(e: &mut Engine, p: &Json) -> Res {
     let (mut project, imported) = read_project(&path)?;
     relink(&mut project, &path);
     project.upgrade_3d(None);
+    project.open_folder_loops();
     if project.uid.is_empty() {
         project.uid = crate::model::project::new_project_uid();
     }
@@ -65,31 +79,45 @@ pub fn open(e: &mut Engine, p: &Json) -> Res {
     }
 }
 
-pub fn relink(p: &mut Project, project_path: &str) {
-    let dir = Path::new(project_path).parent().map(Path::to_path_buf);
-    for it in p.items.iter_mut() {
-        if let ItemKind::Footage(f) = &mut it.kind {
-            if f.path.is_empty() {
-                continue;
-            }
-            if Path::new(&f.path).exists() {
-                f.missing = false;
-                continue;
-            }
-            let name = Path::new(&f.path).file_name().map(|n| n.to_owned());
-            let found = match (&dir, name) {
-                (Some(d), Some(n)) => [d.join(&n), d.join("Footage").join(&n)].into_iter().find(|c| c.exists()),
-                _ => None,
-            };
-            match found {
-                Some(c) => {
-                    f.path = c.to_string_lossy().to_string();
-                    f.missing = false;
-                }
-                None => f.missing = true,
+fn beside(dir: &Path, old: &str) -> Option<String> {
+    let whole = Path::new(old.trim()).file_name()?.to_str()?;
+    let last = whole.rsplit('\\').next().filter(|n| !n.is_empty())?;
+    [whole, last].into_iter().flat_map(|n| [dir.join(n), dir.join("Footage").join(n)]).find(|c| c.is_file()).map(|c| c.to_string_lossy().to_string())
+}
+
+fn relink_footage(f: &mut Footage, dir: &Path) {
+    if f.path.is_empty() {
+        return;
+    }
+    let here = |x: &str| Path::new(x).exists();
+    if !here(&f.path)
+        && let Some(x) = beside(dir, &f.path)
+    {
+        f.path = x;
+    }
+    let ends = |f: &Footage| -> Vec<String> { f.sequence.first().into_iter().chain(f.sequence.last()).cloned().collect() };
+    if ends(f).iter().any(|x| !here(x) && beside(dir, x).is_some()) {
+        for x in f.sequence.iter_mut() {
+            if let Some(to) = beside(dir, x) {
+                *x = to;
             }
         }
     }
+    f.missing = !here(&f.path) && !ends(f).iter().any(|x| here(x));
+}
+
+pub fn relink(p: &mut Project, project_path: &str) {
+    let dir = Path::new(project_path).parent().unwrap_or(Path::new(""));
+    for f in super::deps::footage_mut(p) {
+        relink_footage(f, dir);
+    }
+    super::deps::each_lut(p, &mut |x| {
+        if !Path::new(x.trim()).exists()
+            && let Some(to) = beside(dir, x)
+        {
+            *x = to;
+        }
+    });
 }
 
 pub fn write_project(e: &Engine, path: &str) -> Result<(), String> {
@@ -148,11 +176,15 @@ pub fn increment_and_save(e: &mut Engine, _: &Json) -> Res {
     let cur = e.path.clone().ok_or("save the project first")?;
     let pb_ = Path::new(&cur);
     let stem = pb_.file_stem().and_then(|s| s.to_str()).unwrap_or("Project");
-    let base = stem.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end_matches([' ', '_']);
+    let base = stem.trim_end_matches(|c: char| c.is_ascii_digit());
+    let digits = &stem[base.len()..];
+    let (base, width, mut n) = match digits.parse::<u64>().ok().and_then(|n| n.checked_add(1)) {
+        Some(n) => (base.to_string(), digits.len(), n),
+        None => (format!("{stem} "), 1, 2),
+    };
     let dir = pb_.parent().map(Path::to_path_buf).unwrap_or_default();
-    let mut n = 2;
     let path = loop {
-        let cand = dir.join(format!("{base} {n}.{EXTENSION}"));
+        let cand = dir.join(format!("{base}{n:0width$}.{EXTENSION}"));
         if !cand.exists() {
             break cand;
         }
@@ -192,6 +224,7 @@ fn import_one(e: &mut Engine, path: &str, folder: Option<u64>, p: &Json, warning
 pub fn import_project(e: &mut Engine, path: &str, folder: Option<u64>) -> Result<u64, String> {
     let (mut sub, _) = read_project(path)?;
     relink(&mut sub, path);
+    sub.open_folder_loops();
     let pj = e.proj();
     let fid = pj.new_id();
     let name = Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or("Project").to_string();
@@ -246,7 +279,12 @@ pub fn import(e: &mut Engine, p: &Json) -> Res {
     let mut errors = vec![];
     let mut warnings = vec![];
     let mut comps = vec![];
+    let mut frames: HashSet<PathBuf> = HashSet::new();
+    let mut media: Vec<String> = vec![];
     for path in &paths {
+        if frames.contains(Path::new(path)) {
+            continue;
+        }
         let lower = path.to_ascii_lowercase();
         let r = match retain {
             Some(keep) if lower.ends_with(".psd") || lower.ends_with(".psb") => formats::import_psd_comp(e, path, keep, folder).map(|(c, its)| {
@@ -260,8 +298,18 @@ pub fn import(e: &mut Engine, p: &Json) -> Res {
             _ => import_one(e, path, folder, p, &mut warnings).map(|id| vec![id]),
         };
         match r {
-            Ok(ids) => items.extend(ids),
+            Ok(ids) => {
+                for id in &ids {
+                    if let Some(ItemKind::Footage(f)) = e.project.item(*id).map(|i| &i.kind) {
+                        frames.extend(f.sequence.iter().map(PathBuf::from));
+                    }
+                }
+                items.extend(ids);
+            }
             Err(err) => errors.push(err),
+        }
+        if !lower.ends_with(".fvxproj") {
+            media.push(path.clone());
         }
     }
     if items.is_empty() {
@@ -294,7 +342,6 @@ pub fn import(e: &mut Engine, p: &Json) -> Res {
         super::comp::open(e, &json!({"comp": c}))?;
     }
     e.state.project_selection = if comps.is_empty() { items.clone() } else { comps.clone() };
-    let media: Vec<String> = paths.iter().filter(|x| !x.to_ascii_lowercase().ends_with(".fvxproj")).cloned().collect();
     super::session::note_footage(e, &media);
     e.set_label("Import");
     Ok(json!({"items": items, "layers": layers, "errors": errors, "comps": comps, "warnings": warnings}))
@@ -453,8 +500,14 @@ pub fn replace_footage(e: &mut Engine, p: &Json) -> Res {
     let path = ps(p, "path").ok_or("pass `path`")?.to_string();
     let ids = items_param(e, p);
     let id = *ids.first().ok_or("select the footage to replace")?;
-    let f: Footage = media::probe(&path)?;
-    let name = Path::new(&path).file_name().and_then(|n| n.to_str()).unwrap_or(&path).to_string();
+    let moving = matches!(e.project.item(id).map(|i| &i.kind), Some(ItemKind::Footage(f)) if !f.is_still());
+    let mut warnings = vec![];
+    let mut q = p.clone();
+    q["sequence"] = json!(pb(p, "sequence").unwrap_or(moving));
+    let (f, name) = formats::probe(&path, &q, &mut warnings)?;
+    for w in &warnings {
+        e.toast(w, true);
+    }
     let media = e.media.clone();
     let pj = e.proj();
     let it = pj.item_mut(id).ok_or("no such item")?;
@@ -463,26 +516,37 @@ pub fn replace_footage(e: &mut Engine, p: &Json) -> Res {
     }
     it.kind = ItemKind::Footage(f);
     it.name = name;
-    Ok(json!({"item": id}))
+    Ok(json!({"item": id, "warnings": warnings}))
 }
 
 pub fn reload_footage(e: &mut Engine, p: &Json) -> Res {
     let ids = items_param(e, p);
     let mut n = 0;
+    let mut warnings = vec![];
+    let mut errors = vec![];
     for id in ids {
-        let path = match e.project.item(id).map(|i| &i.kind) {
-            Some(ItemKind::Footage(f)) => f.path.clone(),
+        let old = match e.project.item(id).map(|i| &i.kind) {
+            Some(ItemKind::Footage(f)) if !f.path.is_empty() => f.clone(),
             _ => continue,
         };
-        e.media.forget(&path);
-        if let Ok(f) = media::probe(&path) {
-            if let Some(it) = e.proj().item_mut(id) {
-                it.kind = ItemKind::Footage(f);
+        e.media.forget(&old.path);
+        match formats::reprobe(&old, &mut warnings) {
+            Ok(f) => {
+                if let Some(it) = e.proj().item_mut(id) {
+                    it.kind = ItemKind::Footage(f);
+                }
+                n += 1;
             }
-            n += 1;
+            Err(err) => errors.push(err),
         }
     }
-    Ok(json!({"reloaded": n}))
+    if n == 0 && !errors.is_empty() {
+        return Err(errors.join("; "));
+    }
+    for w in warnings.iter().chain(&errors) {
+        e.toast(w, true);
+    }
+    Ok(json!({"reloaded": n, "warnings": warnings, "errors": errors}))
 }
 
 pub fn new_comp_from_selection(e: &mut Engine, p: &Json) -> Res {

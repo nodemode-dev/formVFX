@@ -575,3 +575,21 @@ Living context for the engine service. Code carries almost no comments; the reas
 - **Keys.** FormVFX had its own sealed file. `form_secrets` tries the system keychain and then an AES-GCM file with its key in the user's config folder. The service name stays "FormVFX model providers", so keys already in a keychain are found. A key in the old `provider-keys.sealed` moves once, when the window first asks for the providers, and the old file and its salt are deleted only after the new store has read the key back. Android keeps its Keystore vault. `cryptography` was already shipped through SecretStorage on Linux; it is now named.
 - **Index.** `keys.json` says which providers have a key and its last four characters, so showing the providers opens no keychain. Keys saved before it existed are entered once, by a marker inside the file and not by the file being there, because using one key makes the file before the others are listed. FormVFX's older versions wrote to the keychain without a list of names, so each provider's key is read once when Settings first asks (`adopt_keys`, done when `keys-read.txt` exists); a refusal is asked again next time.
 - **Flags.** The interface is served from a free port, so the web view's storage began empty at each start and the dock tour came back. The flag is in `window-flags.json` in the data folder, for the window only. The shell keeps the window's own storage in one file and puts it back before the page runs.
+
+## apply_effect sets the effect it added (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `app/agent/tools.py` (`apply_effect`).
+- The tool counted the effects on the layer first, from a tree shape that `layer.tree` does not return, so the count was always 0 and the parameters went to `effects/#1`. `effect.apply` already says where the effect landed (`applied[0].index`), so the tool uses that and the count is gone.
+
+## An agent's render renders its own item, and a linked render says when it failed (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `app/agent/tools.py` (`render`), `app/engine/link.py` (`render`), `native/fvx-core/src/engine/export.rs` (`render`).
+- The `render` tool added an item and then ran the whole Render Queue, so whatever the person had queued was rendered with it. `renderQueue.render` takes `items` now, and the tool passes the one it added. Without `items` the command renders every item marked to render, as before.
+- The Live Link render opens the saved project in a second engine, where the project's own queue ran too, and it answered with the path whatever the result. It renders its item only, and a failed render is an error with FFmpeg's reason; an older file at that path had made a failure look like a success.
+- Checked with a project that has another queued item, through `tools.call` and `link.render`, with a good and an impossible output path.
+
+## Each drop has a folder of its own (0.84.0)
+
+- Kind: fix. Logged: v0.84.0 · 2026-12-25. Refers to `app/routers/files.py` (`upload`), `native/fvx-core/src/engine/cmd/help.rs` (`used_paths`, `storage_clear`).
+- Files dropped on the window were all kept in one `imports` folder. A frame that was there already got a number at the end of its name ("IMG_0001 1.png"), so a sequence dropped a second time fell apart into stills, and one numbered photo joined the frames of an earlier drop. `upload` makes a new `drop-...` folder each time and keeps the names.
+- Clearing the media storage looks into these folders too. It kept only the first frame of a sequence the open project uses, and no proxy; it keeps every frame and the proxies now.

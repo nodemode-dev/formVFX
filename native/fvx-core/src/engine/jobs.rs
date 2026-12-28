@@ -90,6 +90,9 @@ impl Jobs {
 }
 
 pub fn run(e: &mut Engine, kind: &str, layer: u64, label: &str, wait: bool, work: impl FnOnce(&Ctx) -> Result<Apply, String> + Send + 'static) -> Res {
+    if kind != "fill" {
+        e.unlocked(layer)?;
+    }
     for j in &e.jobs.active {
         if j.layer == layer && j.kind == kind {
             j.stop.store(true, Ordering::Relaxed);

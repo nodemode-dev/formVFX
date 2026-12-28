@@ -29,10 +29,11 @@ export function parseTimecode(text: string, fps: number): number | null {
   if (/^[+-]?\d*\.\d+s?$/.test(s) || /^\d+s$/.test(s)) return parseFloat(s);
   const parts = s.split(/[:;.]/).map((x) => Number(x));
   if (parts.some((x) => Number.isNaN(x))) return null;
-  const rate = Math.round(fps);
+  const rate = Math.max(1, Math.round(fps));
   while (parts.length < 4) parts.unshift(0);
-  const [h, m, sec, fr] = parts.slice(-4);
-  return h * 3600 + m * 60 + sec + fr / rate;
+  const [h, m, sec, fr] = parts.slice(-4).map(Math.abs);
+  const frames = (h * 3600 + m * 60 + sec) * rate + fr;
+  return (s.startsWith('-') ? -frames : frames) / fps;
 }
 
 export function seconds(t: number): string {

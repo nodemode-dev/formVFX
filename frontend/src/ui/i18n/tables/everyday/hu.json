@@ -195,5 +195,9 @@
   "steps": "lépés",
   "this chat": "ez a csevegés",
   "tokens": "token",
-  "untitled": "névtelen"
+  "untitled": "névtelen",
+  "Image Sequence": "Képsorozat",
+  "Numbered Images": "Számozott képek",
+  "Separate Stills": "Külön állóképek",
+  "These files are numbered. Import them as one image sequence, or each as a separate still?": "Ezek a fájlok számozottak. Egyetlen képsorozatként importálja őket, vagy mindegyiket külön állóképként?"
 }

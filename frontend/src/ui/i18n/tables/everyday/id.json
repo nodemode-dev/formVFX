@@ -195,5 +195,9 @@
   "steps": "langkah",
   "this chat": "obrolan ini",
   "tokens": "token",
-  "untitled": "tanpa judul"
+  "untitled": "tanpa judul",
+  "Image Sequence": "Urutan Gambar",
+  "Numbered Images": "Gambar Bernomor",
+  "Separate Stills": "Gambar Diam Terpisah",
+  "These files are numbered. Import them as one image sequence, or each as a separate still?": "File-file ini bernomor. Impor sebagai satu urutan gambar, atau masing-masing sebagai gambar diam terpisah?"
 }

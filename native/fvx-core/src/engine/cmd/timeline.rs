@@ -782,7 +782,7 @@ fn prerender(e: &Engine, cid: u64, lid: u64, dir: &Path) -> Result<(String, f64,
     it.modules.push(OutputModule { format: "prores".into(), prores_profile: "4444".into(), channels: "rgba".into(), output: out.to_string_lossy().to_string(), ..OutputModule::default() });
     let progress = Mutex::new(crate::engine::export::Progress::default());
     let stop = AtomicBool::new(false);
-    let path = crate::engine::rq::render_item(&pj, &e.media, &it, &progress, &stop, rayon::current_num_threads().clamp(1, 16))?;
+    let path = crate::engine::rq::render_item(&pj, &crate::engine::rq::project_name(e.path.as_deref()), &e.media, &it, &progress, &stop, rayon::current_num_threads().clamp(1, 16))?;
     Ok((path.lines().next().unwrap_or("").to_string(), start, end.max(start + fd)))
 }
 

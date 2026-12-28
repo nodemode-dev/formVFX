@@ -26,6 +26,7 @@ fn effect_uid(e: &Engine, cid: u64, lid: u64, p: &Json) -> Result<Option<u64>, S
 
 pub fn add(e: &mut Engine, p: &Json) -> Res {
     let (cid, lid) = track_layer(e, p)?;
+    e.unlocked(lid)?;
     let uid = match effect_uid(e, cid, lid, p)? {
         Some(u) => u,
         None => {

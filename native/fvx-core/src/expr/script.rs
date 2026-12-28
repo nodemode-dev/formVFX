@@ -904,7 +904,7 @@ fn f_remove(it: &mut Interp, this: &V, _: Vec<V>) -> R {
 fn f_copy(it: &mut Interp, this: &V, a: Vec<V>) -> R {
     let from = this_path(it, this)?;
     let to = path_arg(it, &arg(&a, 0))?;
-    Ok(V::Bool(std::fs::copy(from, to).is_ok()))
+    Ok(V::Bool(crate::engine::cmd::copy_file(std::path::Path::new(&from), std::path::Path::new(&to)).is_ok()))
 }
 
 fn f_rename(it: &mut Interp, this: &V, a: Vec<V>) -> R {
@@ -1742,7 +1742,7 @@ fn footage_replace(it: &mut Interp, this: &V, a: Vec<V>) -> R {
     let h = this_h(this)?;
     let H::Footage(id) = &*h else { return Ok(V::Undef) };
     let path = path_arg(it, &arg(&a, 0))?;
-    exec(it, "file.replaceFootage", json!({"path": path, "items": [id]}))?;
+    exec(it, "file.replaceFootage", json!({"path": path, "items": [id], "sequence": false}))?;
     Ok(V::Undef)
 }
 

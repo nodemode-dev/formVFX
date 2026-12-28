@@ -1,6 +1,7 @@
 import os
 import re
 import shutil
+import tempfile
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request, UploadFile
@@ -77,8 +78,9 @@ async def mkdir(request: Request) -> dict:
 
 @router.post("/upload")
 async def upload(files: list[UploadFile]) -> dict:
-    dest = config.data_dir() / "imports"
-    dest.mkdir(parents=True, exist_ok=True)
+    root = config.data_dir() / "imports"
+    root.mkdir(parents=True, exist_ok=True)
+    dest = Path(tempfile.mkdtemp(prefix="drop-", dir=root))
     paths = []
     for f in files:
         name = _SAFE.sub("_", Path(f.filename or "file").name) or "file"

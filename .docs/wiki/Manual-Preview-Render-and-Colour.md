@@ -26,6 +26,8 @@ FormVFX renders on the GPU or the CPU, whichever is faster for each composition;
 
 Each format has templates, and you can save your own.
 
+A movie or a sound file is written beside its output as `name.part.mp4` and gets its name when it is finished, so a render that stops or fails leaves an earlier file as it was. When you do not choose an output name, FormVFX takes one that is not in the queue or the folder yet.
+
 ## Other exports
 
 - **Composition > Save Frame As**: a still, PSD layers or a layered EXR. **Pre-render** and **Save Current Preview** render to a file.
@@ -37,7 +39,7 @@ On Android, renders go to the app's Renders folder, and tapping a finished rende
 
 ## Colour
 
-**File > Project Settings** sets 8, 16 or 32 bits per channel, the working space (sRGB to ACEScg) with Linearize Working Space and 1.0-gamma blending, and the colour engine (FormVFX's own, or OCIO with ACES 1.3 built in or any `.ocio` config). **View > Use Display Color Management** and **Simulate Output** check the result; Interpret Footage assigns footage profiles; output modules tag HDR (PQ, HLG) renders.
+**File > Project Settings** sets 8, 16 or 32 bits per channel, the working space (sRGB to ACEScg) with Linearize Working Space and 1.0-gamma blending, and the colour engine (FormVFX's own, or OCIO with ACES 1.3 built in or any `.ocio` config). **View > Use Display Color Management** and **Simulate Output** check the result; Interpret Footage assigns footage profiles; output modules tag HDR (PQ, HLG) renders. Movies hold Rec. 709 video and are tagged so, or Rec. 2020 video when the output profile is Rec. 2020, PQ or HLG.
 
 ## Live Link
 

@@ -191,7 +191,7 @@ pub fn paste(e: &mut Engine, p: &Json) -> Res {
 
 pub fn select_all(e: &mut Engine, p: &Json) -> Res {
     let (_, c) = e.comp_of(p)?;
-    let ids: Vec<u64> = c.layers.iter().map(|l| l.id).collect();
+    let ids: Vec<u64> = c.layers.iter().filter(|l| !l.switches.locked).map(|l| l.id).collect();
     select_only(e, &ids);
     Ok(json!({"layers": ids}))
 }
@@ -242,13 +242,15 @@ pub fn time_set(e: &mut Engine, p: &Json) -> Res {
         f / fr
     } else if let Some(tc) = ps(p, "timecode") {
         let parts: Vec<f64> = tc.split([':', ';']).filter_map(|x| x.parse().ok()).collect();
-        match parts.len() {
-            4 => parts[0] * 3600.0 + parts[1] * 60.0 + parts[2] + parts[3] / fr,
-            3 => parts[0] * 60.0 + parts[1] + parts[2] / fr,
-            2 => parts[0] + parts[1] / fr,
-            1 => parts[0] / fr,
+        let rate = fr.round().max(1.0);
+        let frames = match parts.len() {
+            4 => (parts[0] * 3600.0 + parts[1] * 60.0 + parts[2]) * rate + parts[3],
+            3 => (parts[0] * 60.0 + parts[1]) * rate + parts[2],
+            2 => parts[0] * rate + parts[1],
+            1 => parts[0],
             _ => return Err("bad timecode".into()),
-        }
+        };
+        frames / fr
     } else {
         return Err("pass `time` (seconds), `frame` or `timecode`".into());
     };
@@ -365,7 +367,11 @@ pub fn time_go(e: &mut Engine, p: &Json) -> Res {
 }
 
 pub fn view_channel(e: &mut Engine, p: &Json) -> Res {
-    e.state.viewer.channel = ps(p, "channel").unwrap_or("RGB").to_string();
+    let channel = ps(p, "channel").unwrap_or("RGB").to_string();
+    if !channel.eq_ignore_ascii_case(&e.state.viewer.channel) {
+        e.state.viewer.channel = channel;
+        e.emit(json!({"type": "purgeCaches"}));
+    }
     Ok(json!({"channel": e.state.viewer.channel}))
 }
 
@@ -385,7 +391,11 @@ pub fn view_roi(e: &mut Engine, p: &Json) -> Res {
 }
 
 pub fn view_exposure(e: &mut Engine, p: &Json) -> Res {
-    e.state.viewer.exposure = pf(p, "value").unwrap_or(0.0);
+    let v = pf(p, "value").unwrap_or(0.0);
+    if v != e.state.viewer.exposure {
+        e.state.viewer.exposure = v;
+        e.emit(json!({"type": "purgeCaches"}));
+    }
     Ok(json!({"exposure": e.state.viewer.exposure}))
 }
 

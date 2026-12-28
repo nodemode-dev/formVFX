@@ -754,6 +754,7 @@ fn item(e: &Engine, id: &str, label: Option<&str>, params: Json) -> Json {
         "edit.undo" => !e.history.undo.is_empty(),
         "edit.redo" => !e.history.redo.is_empty(),
         "file.save" | "file.saveAs" | "file.closeProject" => true,
+        "file.revert" => e.path.is_some(),
         "comp.settings" | "renderQueue.add" | "comp.saveFrameAs" | "comp.duplicate" | "layer.newText" | "layer.newSolid" | "layer.newLight" | "layer.newCamera" | "layer.newNull" | "layer.newShape" | "layer.newAdjustment" => e.state.active_comp.is_some(),
         "effect.apply" | "layer.precompose" | "layer.addMask" | "edit.duplicate" | "layer.split" | "effect.removeAll" => has_layers,
         "keys.toggleHold" | "keys.timeReverse" | "keys.exponentialScale" | "keys.interpolation" | "keys.velocity" | "keys.easyEase" | "keys.easyEaseIn" | "keys.easyEaseOut" | "keys.easingPreset" => has_keys,

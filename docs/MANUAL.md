@@ -27,6 +27,7 @@ formvfx is a motion graphics and visual effects compositor: a project of footage
 - Layer > New adds Text, Solid, Light, Camera, Null Object, Shape Layer, Adjustment Layer, Selection-Aware-Fill Layer and 3D Primitive (cube, sphere, plane, torus, cone, cylinder). Drag footage from the Project panel into the Timeline or viewer, or use File > Add Footage to Comp.
 - With Snapping on (the checkbox at the right of the toolbar), moving a layer or dragging its scale handles in the viewer snaps its edges and centre to the composition's edges and centre, to other layers' edges and centres, and to guides, with a line in the accent colour where it snaps. This works the same for footage, solids, text and shapes. Hold Ctrl (Cmd on macOS) while dragging to turn snapping the other way for that drag. Scale handles snap when the layer is 2D and not rotated at an angle (0, 90, 180 or 270 degrees).
 - Each layer has switches (video, audio, solo, lock, shy, collapse, quality, effects, frame blending, motion blur, adjustment, 3D), a blend mode (39 modes), a parent and a track matte. Layer > Pre-compose moves layers into a precomp.
+- The lock switch keeps a layer from being moved, changed, reordered or deleted until you unlock it, and Select All leaves it out. Its video, audio, solo and shy switches, name, comment and label still work, and so do the values in Template Controls. Edits to the whole composition, such as Composition Settings or Trim Comp to Work Area, include locked layers.
 - Track Matte (the Timeline's Track Matte column, or Track Matte in the Layer menu and the layer's right-click menu) cuts a layer with any other layer, above or below it. Choose the matte layer from the list, then its type: Alpha, Alpha Inverted, Luma or Luma Inverted. The matte layer is hidden while it is used and comes back when you choose another one or No Track Matte. Greyed layers have no picture to cut with. The matte works between its layer's in and out points; outside them an Alpha or Luma matte leaves nothing of the layer, and an inverted one leaves all of it.
 - Layer > Time: time stretch, time remapping, freeze frames and time reversal. Layer > Frame Blending includes Pixel Motion.
 - Layer > Layer Styles: the nine styles with Blending Options and Global Light.
@@ -122,12 +123,13 @@ Composition > Composition Flowchart shows the composition as a graph and works a
 ## Rendering and export
 
 - Composition > Add to Render Queue, then Render in the Render Queue panel. Render Settings set quality, resolution, proxies, effects, motion blur, frame blending, fields and time span; each item takes several output modules (H.264, HEVC, AV1, ProRes 422 to 4444 XQ, WebM, GIF, PNG, JPEG, TIFF and EXR sequences, WAV, AIFF) with templates. Renders run in the background.
+- A movie or a sound file is written beside its output as `name.part.mp4` and gets its name when it is finished, so a render that stops or fails leaves an earlier file as it was. When you do not choose an output name, formvfx takes one that is not in the queue or the folder yet.
 - Composition > Save Frame As writes a still, PSD layers or a layered EXR; Pre-render and Save Current Preview render to a file. File > Export writes Lottie JSON, editor timelines (XML, FCPXML, OTIO, EDL) and Slices from Guides. File > Watch Folder renders projects dropped into a folder.
 - Composition > Export as Motion Graphics Template and the Template Controls panel build templates (`.fvxtemplate` and `.mogrt`) with Primary Properties and Media Replacement.
 
 ## Colour
 
-File > Project Settings sets 8, 16 or 32 bits per channel, the working space (sRGB to ACEScg) with Linearize Working Space and 1.0-gamma blending, and the colour engine (formvfx's own or OCIO with ACES 1.3 built in or any `.ocio` config). View > Use Display Color Management and Simulate Output check the result; Interpret Footage assigns footage profiles; output modules tag HDR (PQ, HLG) renders.
+File > Project Settings sets 8, 16 or 32 bits per channel, the working space (sRGB to ACEScg) with Linearize Working Space and 1.0-gamma blending, and the colour engine (formvfx's own or OCIO with ACES 1.3 built in or any `.ocio` config). View > Use Display Color Management and Simulate Output check the result; Interpret Footage assigns footage profiles; output modules tag HDR (PQ, HLG) renders. Movies hold Rec. 709 video and are tagged so, or Rec. 2020 video when the output profile is Rec. 2020, PQ or HLG.
 
 ## Live Link
 

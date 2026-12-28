@@ -76,7 +76,7 @@ fn render_project(path: &Path, media: &Media, stop: &AtomicBool) -> Json {
             }
             let comp = pj.item(it.comp).map(|i| i.name.clone()).unwrap_or_default();
             let progress = Mutex::new(Progress::default());
-            let r = crate::engine::rq::render_item(&pj, media, &it, &progress, stop, rayon::current_num_threads().clamp(1, 16));
+            let r = crate::engine::rq::render_item(&pj, &crate::engine::rq::project_name(Some(&s)), media, &it, &progress, stop, rayon::current_num_threads().clamp(1, 16));
             items.push(match r {
                 Ok(o) => json!({"comp": comp, "status": "done", "output": o.lines().collect::<Vec<_>>()}),
                 Err(err) => json!({"comp": comp, "status": "failed", "error": err}),

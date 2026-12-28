@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.84.0
+
+A large fix release for saving, footage, layers and rendering. Some existing projects look different in it, because their pictures were wrong before: the first four points under Changed say which.
+
+### Changed
+
+- Render: movies hold the colours you see in the viewer. They are written as Rec. 709 video, or Rec. 2020 for a Rec. 2020, PQ or HLG output, and the file says so. Before, the colours were converted by an older rule than the one players use, so reds and greens were shifted. A new render of an existing project therefore looks different from its old file.
+- Footage: Interpret Footage set to Premultiplied takes effect and removes the dark fringe around soft edges. Before, it changed nothing, so a layer that uses such footage looks different now.
+- Adjustment layers follow their track matte. Before, their effects covered the whole picture even with a matte set.
+- Blend modes: Alpha Add leaves no grey line where two soft edges meet. Fully opaque layers look as before.
+- Render: RGB + Alpha in a format without transparency (H.264, HEVC, AV1, JPEG and ProRes below 4444) is laid over the composition's background. Before, soft edges turned hard and clear areas black.
+- Timeline: the Lock switch works. A locked layer cannot be moved, trimmed, changed, reordered or deleted until you unlock it, and Select All and Invert Selection leave it out. Its video, audio, solo and shy switches, name, comment and label still work.
+- Render Queue: when you do not choose an output name, FormVFX takes one that is not in the queue or the folder yet, so a second render of a composition no longer replaces the first.
+- Import: when you choose several numbered images, FormVFX asks whether they are one sequence or separate stills. Before, the same sequence came in once for every file.
+- Replace Footage can put a numbered sequence in place of a movie or a sequence.
+- Agents and scripts: `renderQueue.render` takes `items` to render only those, `file.replaceFootage` takes `sequence`, `view.channel` knows `rgbStraight`, and `file.revert` needs `discard` when there are unsaved changes. The `render` tool renders only the composition it was asked for, not the whole Render Queue.
+
+### Fixed
+
+- Collect Files: running it again on a project that was already collected keeps its footage. Before, it emptied every file in the folder. It also takes proxies and LUT files along, and a file used by several items is copied once.
+- File, Revert asks whether to save, drop or keep your unsaved changes. Before, it dropped them at once.
+- Render: a movie gets its name when it is finished, so stopping a render leaves the file from the last one as it was. Before, the old file was gone and the new one did not play.
+- Templates, extensions and Lottie files write only inside the folder made for them, and creating a project from a template no longer replaces a different file in its footage folder.
+- Keyframes: moving several at once keeps each value with its key. Before, neighbouring keyframes could swap values.
+- Keyframes: Delete and Copy work on the layer you clicked last. Before, they could remove or copy keyframes of the layer selected before it.
+- Layer, Transform: Center, Fit, Flip and Center Anchor Point keep a layer's animation and move it. Before, they deleted the keyframes. Reset also works on a position with separate dimensions.
+- Parenting: setting or removing a parent leaves the layer where it is, also when it is animated, flipped, in 3D, has separate dimensions or is a camera. Before, it jumped. Deleting a parent leaves its children in place.
+- Track mattes: pre-composing or deleting a matte layer no longer makes the layer it cut disappear. A matte pre-composed on its own stays the matte, and a hidden matte layer shows again when nothing uses it any more.
+- Moved projects: a collected folder that was moved, also to another computer or system, finds every frame of its image sequences, its proxies and its LUT files. Before, a sequence showed one frame.
+- Reload Footage keeps image sequences, PSD layers and your Interpret Footage settings, and always shows the file as it is now. Before, a sequence became one still, and an old picture could come back from the disk cache.
+- Consolidate Footage keeps two layers of one PSD file, two pages of a PDF or two colour profiles apart. Reduce Project and Remove Unused Footage keep compositions used as a texture and footage swapped in through Template Controls.
+- Preview: playback keeps going and loops on long compositions, and after an edit while it plays. Before, it stopped for good after the first pass when the work area was longer than 600 frames.
+- Viewer: the channel menu shows Red, Green, Blue, Alpha and RGB Straight. Before, it always showed the normal picture.
+- Time: confirming the time in Go to Time keeps the playhead where it is at 29.97 and 23.976 fps. Before, it moved back about two frames a minute.
+- Sound: a pre-composition's sound follows Time Remap, looped footage repeats its sound, and a faint crackle in previews and renders is gone.
+- Render: movies with sound keep their last frame at 29.97 and 23.976 fps, and two outputs of one item each keep their own sound.
+- Render Queue: a fault during a render fails that item and the queue goes on. Before, nothing could be rendered until a restart. A broken frame no longer stops the viewer.
+- Render Queue: a render that ends after you open another project no longer marks an item there as done, an item cannot be removed or edited while it renders, and Undo keeps finished items Done. Tracking and other analysis stop when you open another project.
+- Undo keeps working after a command that failed in the middle of its work, and that command changes nothing.
+- Render: `[projectName]` in an output name is the project's name. Before, it was empty.
+- Increment and Save goes from "Shot 010" to "Shot 011". Before, it saved "Shot 2".
+- Files dropped on the window keep their names, so an image sequence dropped a second time stays one sequence. Clearing the media storage keeps every frame of a sequence the open project uses, and its proxies. Before, only the first frame was kept.
+- Project panel: a folder can no longer be dropped into a folder inside it, which made both vanish, and a project saved like that shows its folders again. Interpret Footage in the right-click menu opens its form.
+- Align and Distribute are right for a layer with a scaled or turned parent, and a camera keeps its aim when the composition is resized.
+- Memory: movies that are not being watched no longer keep an FFmpeg process running, stills and sound that were not used for a while are let go before they fill the memory, and opening another project frees what the last one used.
+- Expressions: one that would use up all memory shows an error. Before, it closed the engine.
+- Windows: no console window flashes while FFmpeg works.
+- Agents: `apply_effect` sets the values on the effect it added. Before, it changed the first effect on the layer. A Live Link render that fails says why.
+
 ## 0.83.2
 
 A small fix release for track mattes.

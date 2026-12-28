@@ -195,5 +195,9 @@
   "steps": "bước",
   "this chat": "cuộc trò chuyện này",
   "tokens": "token",
-  "untitled": "chưa đặt tên"
+  "untitled": "chưa đặt tên",
+  "Image Sequence": "Chuỗi ảnh",
+  "Numbered Images": "Ảnh được đánh số",
+  "Separate Stills": "Ảnh tĩnh riêng",
+  "These files are numbered. Import them as one image sequence, or each as a separate still?": "Các tệp này được đánh số. Nhập chúng thành một chuỗi ảnh hay mỗi tệp thành một ảnh tĩnh riêng?"
 }

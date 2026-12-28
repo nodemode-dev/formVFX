@@ -17,7 +17,7 @@ File > Import > File, Multiple Files, Placeholder, Solid, Lottie, Timeline (XML,
 | Footage | Notes |
 | --- | --- |
 | Video and audio | Through FFmpeg. An installed FFmpeg is used; the desktop app downloads its own on first run when none is found; the Android app carries it |
-| Stills and numbered image sequences | Sequences are grouped automatically |
+| Stills and numbered image sequences | One frame brings in its whole sequence. When you choose several numbered images, FormVFX asks whether they are one sequence or separate stills |
 | OpenEXR | Any layer, and passes for the 3D Channel effects |
 | PSD | Merged, one layer, or a composition with groups as precomps |
 | PDF and .ai pages, SVG, Lottie | Vector footage or shape layers |
@@ -27,9 +27,10 @@ Drag footage from the Project panel into the Timeline or the viewer, or use File
 
 ## Footage settings
 
-- **Interpret Footage** sets frame rate, alpha, loops, pixel aspect and the colour profile.
+- **Interpret Footage** sets frame rate, alpha, loops, pixel aspect and the colour profile. Choose Premultiplied for footage whose colour is already multiplied by its transparency, when its soft edges look dark.
+- **Reload Footage** reads the files again after they changed on disk. A sequence stays a sequence, with any new frames, and your Interpret Footage settings stay.
 - **Proxies**: File > Set Proxy, Use Proxy and Create Proxy, for footage and compositions.
-- **File > Dependencies**: Collect Files, Consolidate Footage, Remove Unused Footage and Reduce Project. The Find Missing command (Cmd or Ctrl+K) lists missing footage, effects and fonts.
+- **File > Dependencies**: Collect Files, Consolidate Footage, Remove Unused Footage and Reduce Project. Collect Files puts the project, its footage, proxies and LUT files in one folder that you can move to another place or computer. The Find Missing command (Cmd or Ctrl+K) lists missing footage, effects and fonts.
 
 ## The Media Browser and the Footage panel
 

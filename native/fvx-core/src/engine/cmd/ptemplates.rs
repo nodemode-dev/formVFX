@@ -33,7 +33,7 @@ pub fn templates_dir() -> PathBuf {
 
 fn safe(s: &str) -> String {
     let t: String = s.chars().map(|c| if c.is_alphanumeric() || " -_.".contains(c) { c } else { '_' }).collect();
-    if t.trim().is_empty() { "Template".into() } else { t.trim().to_string() }
+    if t.trim().chars().all(|c| c == '.') { "Template".into() } else { t.trim().to_string() }
 }
 
 fn build_builtin(b: &Builtin) -> Result<Project, String> {
@@ -218,7 +218,7 @@ pub fn create(e: &mut Engine, p: &Json) -> Res {
             (doc.get("name").and_then(Json::as_str).unwrap_or("Template").to_string(), pj, files)
         }
     };
-    let embedded: Vec<(&String, &Vec<u8>)> = files.iter().filter(|(n, _)| n.starts_with("media/")).collect();
+    let embedded = super::essential::packed_media(&files)?;
     let mut extracted = 0;
     if !embedded.is_empty() {
         let dir = match (ps(p, "footageDir"), &project_path) {
@@ -227,12 +227,25 @@ pub fn create(e: &mut Engine, p: &Json) -> Res {
             (None, None) => crate::render::diskcache::data_dir().join("Template Footage").join(safe(&name)),
         };
         std::fs::create_dir_all(&dir).map_err(|x| format!("{}: {x}", dir.display()))?;
-        for (n, b) in &embedded {
-            let target = dir.join(&n["media/".len()..]);
-            std::fs::write(&target, b).map_err(|x| format!("{}: {x}", target.display()))?;
+        let holds = |t: &Path, b: &[u8]| std::fs::metadata(t).is_ok_and(|m| m.len() == b.len() as u64) && std::fs::read(t).is_ok_and(|x| x == b);
+        let mut placed: HashMap<&str, PathBuf> = HashMap::new();
+        for (n, b) in embedded {
+            let mut target = dir.join(n);
+            let mut k = 2;
+            while target.exists() && !holds(&target, b) {
+                target = dir.join(format!("{k}_{n}"));
+                k += 1;
+            }
+            if !target.exists() {
+                std::fs::write(&target, b).map_err(|x| format!("{}: {x}", target.display()))?;
+            }
+            placed.insert(n, target);
             extracted += 1;
         }
-        let at = |n: &str| if n.starts_with("media/") { dir.join(&n["media/".len()..]).to_string_lossy().to_string() } else { n.to_string() };
+        let at = |n: &str| match n.strip_prefix("media/") {
+            Some(x) => placed.get(x).cloned().or_else(|| Some(dir.join(Path::new(x).file_name()?))).map(|t| t.to_string_lossy().to_string()).unwrap_or_default(),
+            None => n.to_string(),
+        };
         for it in pj.items.iter_mut() {
             let fix = |f: &mut crate::model::Footage| {
                 f.path = at(&f.path);

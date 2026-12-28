@@ -137,7 +137,14 @@ fn layer_source(project: &Project, media: &Media, comp_id: u64, l: &Layer, start
     match &item.kind {
         ItemKind::Footage(f) if f.has_audio => {
             let Some(pcm) = media.audio(&f.path, rate) else { return };
-            let n = pcm.len() / 2;
+            let fps = if f.frame_rate > 0.0 { f.frame_rate } else { 30.0 };
+            let period = if f.loops <= 1 {
+                0.0
+            } else if f.has_video {
+                (f.duration * fps).round().max(1.0) / fps
+            } else {
+                f.duration
+            };
             let block = 1024usize;
             let mut i = 0;
             while i < frames {
@@ -146,7 +153,7 @@ fn layer_source(project: &Project, media: &Media, comp_id: u64, l: &Layer, start
                 let remap = l.props.get("timeRemap").map(|_| (Eval::new(project, comp_id, comp, ct).source_time(l), Eval::new(project, comp_id, comp, ct + len as f64 / r).source_time(l)));
                 for k in 0..len {
                     let t = start + (i + k) as f64 / r;
-                    if !l.is_active_at(t) {
+                    if !l.is_active_at(t) || remap.is_some_and(|(a, b)| a == b) {
                         continue;
                     }
                     let lt = match remap {
@@ -156,37 +163,58 @@ fn layer_source(project: &Project, media: &Media, comp_id: u64, l: &Layer, start
                     if lt < 0.0 {
                         continue;
                     }
-                    let si = (lt * r) as usize;
-                    if si >= n {
-                        continue;
-                    }
-                    out[(i + k) * 2] = pcm[si * 2];
-                    out[(i + k) * 2 + 1] = pcm[si * 2 + 1];
+                    let lt = if period > 0.0 { lt.rem_euclid(period) } else { lt };
+                    let s = sample(&pcm, lt * r);
+                    out[(i + k) * 2] = s[0];
+                    out[(i + k) * 2 + 1] = s[1];
                 }
                 i += len;
             }
         }
-        ItemKind::Comp(_) => {
-            let t1 = start + frames as f64 / r;
-            if (l.stretch - 100.0).abs() < 1e-9 {
-                mix_into(project, media, item.id, l.layer_time(start), rate, out, depth + 1, None);
-            } else {
-                let need = ((frames as f64) * (100.0 / l.stretch).abs()).ceil() as usize + 2;
-                let mut raw = vec![0.0f32; need * 2];
-                let lt0 = l.layer_time(start).min(l.layer_time(t1));
-                mix_into(project, media, item.id, lt0, rate, &mut raw, depth + 1, None);
-                for k in 0..frames {
-                    let lt = l.layer_time(start + k as f64 / r);
-                    let si = ((lt - lt0) * r) as usize;
-                    if si < need {
-                        out[k * 2] = raw[si * 2];
-                        out[k * 2 + 1] = raw[si * 2 + 1];
-                    }
+        ItemKind::Comp(sub) => {
+            let remapped = l.props.get("timeRemap").is_some();
+            if !remapped && (l.stretch - 100.0).abs() < 1e-9 {
+                return mix_into(project, media, item.id, l.layer_time(start), rate, out, depth + 1, None);
+            }
+            let block = 1024usize;
+            let source = |i: usize| {
+                let ct = start + i.min(frames) as f64 / r;
+                if remapped { Eval::new(project, comp_id, comp, ct).source_time(l) } else { super::comp::responsive_time(sub, l, ct) }
+            };
+            let times: Vec<f64> = (0..=frames.div_ceil(block)).map(|b| source(b * block)).collect();
+            let (mut lo, mut hi) = times.iter().fold((f64::MAX, f64::MIN), |(a, b), t| (a.min(*t), b.max(*t)));
+            if remapped {
+                (lo, hi) = (lo.max(0.0), hi.min(sub.duration));
+            }
+            if hi < lo {
+                return;
+            }
+            let mut raw = vec![0.0f32; (((hi - lo) * r).ceil() as usize + 2) * 2];
+            mix_into(project, media, item.id, lo, rate, &mut raw, depth + 1, None);
+            for (b, w) in times.windows(2).enumerate().filter(|(_, w)| w[0] != w[1]) {
+                let at = b * block;
+                let len = block.min(frames - at);
+                for k in 0..len {
+                    let s = sample(&raw, (w[0] + (w[1] - w[0]) * k as f64 / len as f64 - lo) * r);
+                    out[(at + k) * 2] = s[0];
+                    out[(at + k) * 2 + 1] = s[1];
                 }
             }
         }
         _ => {}
     }
+}
+
+fn sample(pcm: &[f32], pos: f64) -> [f32; 2] {
+    let n = pcm.len() / 2;
+    if !(-1.0..n as f64).contains(&pos) {
+        return [0.0; 2];
+    }
+    let i = pos.floor();
+    let k = (pos - i) as f32;
+    let at = |j: f64| if j >= 0.0 && (j as usize) < n { [pcm[j as usize * 2], pcm[j as usize * 2 + 1]] } else { [0.0; 2] };
+    let (a, b) = (at(i), at(i + 1.0));
+    [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]
 }
 
 pub fn peak_summary(buf: &[f32], bin: usize) -> Vec<[f32; 4]> {

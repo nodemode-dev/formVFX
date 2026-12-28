@@ -195,5 +195,9 @@
   "steps": "кроків",
   "this chat": "цей чат",
   "tokens": "токенів",
-  "untitled": "без назви"
+  "untitled": "без назви",
+  "Image Sequence": "Послідовність зображень",
+  "Numbered Images": "Пронумеровані зображення",
+  "Separate Stills": "Окремі зображення",
+  "These files are numbered. Import them as one image sequence, or each as a separate still?": "Ці файли пронумеровані. Імпортувати їх як одну послідовність зображень чи кожен як окреме нерухоме зображення?"
 }

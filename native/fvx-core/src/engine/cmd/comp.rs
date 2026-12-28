@@ -130,6 +130,7 @@ pub fn new(e: &mut Engine, p: &Json) -> Res {
             e.state.open_comps.push(id);
         }
         e.state.selected_layers.clear();
+        e.state.selected_keys.clear();
     }
     Ok(json!({"comp": id, "name": e.project.item(id).map(|i| i.name.clone())}))
 }
@@ -141,6 +142,7 @@ pub fn open(e: &mut Engine, p: &Json) -> Res {
         e.state.open_comps.push(id);
     }
     e.state.selected_layers.retain(|l| e.project.comp(id).is_some_and(|c| c.layer(*l).is_some()));
+    e.state.selected_keys.retain(|k| e.project.comp(id).is_some_and(|c| c.layer(k.layer).is_some()));
     e.emit(json!({"type": "openComp", "comp": id}));
     Ok(json!({"comp": id}))
 }
@@ -165,12 +167,7 @@ pub fn set_poster_time(e: &mut Engine, p: &Json) -> Res {
 
 pub fn reveal_in_project(e: &mut Engine, p: &Json) -> Res {
     let id = e.comp_id(p.get("comp"))?;
-    let mut open = vec![];
-    let mut at = e.project.item(id).and_then(|i| i.parent);
-    while let Some(f) = at {
-        open.push(f);
-        at = e.project.item(f).and_then(|i| i.parent);
-    }
+    let open = e.project.folders_of(id);
     e.state.project_selection = vec![id];
     e.frontend("window.panel", json!({"panel": "project"}));
     e.emit(json!({"type": "uiAction", "action": "revealItem", "item": id, "folders": open}));
@@ -225,12 +222,16 @@ pub fn settings(e: &mut Engine, p: &Json) -> Res {
             if l.parent.is_some() || l.frame_anchor.is_some() || rules.iter().any(|r| r.matches(l)) {
                 continue;
             }
-            if let Some(pr) = l.props.sub_mut("transform").and_then(|t| t.get_mut("position")) {
+            let Some(tr) = l.props.sub_mut("transform") else { continue };
+            for (id, d) in [("position", [dx, dy]), ("poi", [dx, dy]), ("xPosition", [dx, 0.0]), ("yPosition", [dy, 0.0])] {
+                let Some(pr) = tr.get_mut(id) else { continue };
                 let shift = |v: &mut crate::model::Value| {
-                    let mut q = v.vec3();
-                    q[0] += dx;
-                    q[1] += dy;
-                    *v = crate::model::Value::Vec3(q);
+                    *v = if let crate::model::Value::Num(x) = v {
+                        crate::model::Value::Num(*x + d[0])
+                    } else {
+                        let q = v.vec3();
+                        crate::model::Value::Vec3([q[0] + d[0], q[1] + d[1], q[2]])
+                    };
                 };
                 shift(&mut pr.value);
                 for k in pr.keys.iter_mut() {
