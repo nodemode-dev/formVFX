@@ -8,7 +8,7 @@ Engine: `native/fvx-core` (Rust, PyO3) loaded by `backend/` (FastAPI, Python 3.1
 - **No comments in code.** The reason behind a non-obvious decision goes in the HASHOUT log of the layer it touches (`native/fvx-core/HASHOUT_LOG.md`, `backend/HASHOUT_LOG.md`, `frontend/HASHOUT_LOG.md`, `android/HASHOUT_LOG.md`, `demo/HASHOUT_LOG.md`, `demos/keying/HASHOUT_LOG.md`, `demos/motion/HASHOUT_LOG.md`) as an entry anchored by file and symbol with the version. Read the log before changing that layer.
 - **No emoji, no em dashes** in code, interface text or markdown.
 - **Versions** are written with dots, `v0.82.1`, everywhere.
-- **Commits** follow Conventional Commits with the version in the summary, for example `fix(interface): keep the palette focused while typing (0.2.1)`, made as `nodemode-ai <mackin@nodemode.ai>`.
+- **Commits** follow Conventional Commits with the version in the summary, for example `fix(interface): keep the palette focused while typing (0.2.1)`. nodemode-ai's own work is committed as `nodemode-ai <mackin@nodemode.ai>`; a contributor, and any chat or agent working for one, commits under the contributor's own name and GitHub email, and nobody else's commits are re-authored, re-signed, squashed or rebased.
 - **Engine commands.** A change to the engine's commands, effects or MCP tools is followed in the same commit by `./formvfx agents sync`.
 - **Pull requests** merge into main with a merge commit through the owner's `fpush` or `formpr`. The branch model is in `.docs/BRANCHING.md`.
 
