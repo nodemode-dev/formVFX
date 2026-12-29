@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.view.InputDevice
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
@@ -220,7 +221,9 @@ class MainActivity : AppCompatActivity() {
         val start = Uri.parse(address.origin).buildUpon().path("/")
         incoming.forEach { start.appendQueryParameter("open", it) }
         incoming.clear()
-        view.loadUrl(start.build().toString())
+        CookieManager.getInstance().setCookie(address.origin, "formvfx-window=${address.key}; HttpOnly; SameSite=Strict; Path=/") {
+            if (web === view) view.loadUrl(start.build().toString())
+        }
     }
 
     private fun ours(uri: Uri): Boolean {

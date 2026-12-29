@@ -45,3 +45,13 @@ Contract C9: `EngineProvider.kt` is copied unchanged from `/home/claude/sprint/s
 ## 6. Signing and versions · _v0.82.0 (app/build.gradle.kts secret, signingConfigs, versionCode)
 
 The release key is read from `FORMAI_ANDROID_*`, then `FORMVFX_ANDROID_*`, then `FORMPDF_ANDROID_*`; without them the debug key signs, so a build needs no secret. `versionCode` is major times a million plus minor times a thousand plus patch.
+
+## 9. The engine answers its own window only · _v0.84.1 (backend/formvfx_android.py `OwnWindowOnly`; MainActivity.kt; backend/app/agent/consent.py `gate`)
+
+kind: fix · logged: v0.84.1 · 2026-12-29
+
+Every app on a device can reach 127.0.0.1. Whatever is under `/api/`, the live and viewer sockets too, needs the window key. The check wraps the whole app in the start file, so a route added later has it, and the desktop engine is untouched. `/api/rpc` is closed to callers without the key; agents use `/mcp`.
+
+Frames, sounds and sockets cannot carry a header. The shell sets the key as a cookie (HttpOnly, SameSite=Strict) before it loads the page, and the check takes it for GET, HEAD and sockets only; a change still needs the header. `/api/extensions/files/` stays open: a plugin's frame is sealed, has no origin and gets no cookie.
+
+`consent.gate` lets a reading tool through without a question, which is right on a computer where the caller already runs as the person. On Android (`FORMVFX_PLATFORM`) it asks for reading too, with the same dialog and the same answers. FormVFX's own chat and agent tabs carry their token and are not asked.
