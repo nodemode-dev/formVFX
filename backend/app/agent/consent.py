@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import secrets
 import time
 
@@ -163,7 +164,7 @@ async def _held(asking, gone):
 
 
 async def gate(source: str, token: str | None, mutating: bool, detail: str = "", what: str = "", gone=None) -> str | None:
-    if not mutating:
+    if not mutating and os.environ.get("FORMVFX_PLATFORM") != "android":
         return None
     if config.agents_policy() == "deny":
         return BLOCKED

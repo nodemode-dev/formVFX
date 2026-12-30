@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.84.1
+
+A small release for Android. On macOS, Windows and Linux nothing changes.
+
+### Changed
+
+- On Android the engine answers only FormVFX's own window. An outside agent has to be allowed in the window before it can read your project, not only before it changes it.
+
 ## 0.84.0
 
 A large fix release for saving, footage, layers and rendering. Some existing projects look different in it, because their pictures were wrong before: the first four points under Changed say which.
