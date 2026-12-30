@@ -123,6 +123,21 @@ Version 0.84.1 · Apache-2.0 · compositing engine: FormVFX's own, in Rust (`nat
 - **Color:** 8, 16 and 32-bit projects with colour management, OCIO and ACES.
 - **Tested:** backend and desktop-shell test suites under `backend/tests` and `frontend/tests`.
 
+<!-- formbench:start -->
+## FormBench
+
+<p>
+  <a href="https://formai.tools/benchmarks/formvfx/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://formai.tools/benchmarks/formvfx/score-dark.svg">
+      <img src="https://formai.tools/benchmarks/formvfx/score.svg" alt="FormVFX's current FormBench scores: Parity and Beyond" width="720">
+    </picture>
+  </a>
+</p>
+
+How FormVFX compares with what it replaces and with its open rivals, check by check: [formai.tools/benchmarks/formvfx](https://formai.tools/benchmarks/formvfx/). The picture always shows the newest scores.
+<!-- formbench:end -->
+
 ## Download
 
 | Platform | Download | Release |
